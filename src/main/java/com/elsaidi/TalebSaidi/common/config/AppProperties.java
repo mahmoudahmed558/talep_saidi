@@ -1,0 +1,84 @@
+package com.elsaidi.TalebSaidi.common.config;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import lombok.Getter;
+import lombok.Setter;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.validation.annotation.Validated;
+
+import java.util.List;
+
+@Getter
+@Setter
+@Validated
+@Configuration
+@ConfigurationProperties(prefix = "app")
+public class AppProperties {
+
+    private ApiProperties api = new ApiProperties();
+    private CorsProperties cors = new CorsProperties();
+    private SecurityProperties security = new SecurityProperties();
+    private OtpProperties otp = new OtpProperties();
+    private VideoProperties video = new VideoProperties();
+
+    @Getter
+    @Setter
+    public static class ApiProperties {
+        @NotBlank
+        private String version = "v1";
+
+        @NotBlank
+        private String basePath = "/api/v1";
+    }
+
+    @Getter
+    @Setter
+    public static class CorsProperties {
+        @NotEmpty
+        private List<String> allowedOrigins = List.of("http://localhost:5173");
+
+        @NotEmpty
+        private List<String> allowedMethods = List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
+
+        private long maxAge = 3600;
+    }
+
+    @Getter
+    @Setter
+    public static class SecurityProperties {
+        private JwtProperties jwt = new JwtProperties();
+    }
+
+    @Getter
+    @Setter
+    public static class JwtProperties {
+        @NotBlank
+        private String secret;
+
+        private long accessTokenExpirationMinutes = 60;
+        private long refreshTokenExpirationDays = 7;
+    }
+
+    @Getter
+    @Setter
+    public static class OtpProperties {
+        @NotBlank
+        private String provider = "mock";
+
+        private int length = 6;
+        private int expirationMinutes = 5;
+        private int maxAttempts = 5;
+    }
+
+    @Getter
+    @Setter
+    public static class VideoProperties {
+        @NotBlank
+        private String provider = "mock";
+
+        private long signedUrlExpirationMinutes = 180;
+    }
+}

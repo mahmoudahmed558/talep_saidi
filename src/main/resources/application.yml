@@ -1,0 +1,60 @@
+spring:
+  application:
+    name: TalebSaidi
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    locations: classpath:db/migration
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+
+# Custom Application Config with Boot-time Validation
+app:
+  api:
+    version: v1
+    base-path: /api/v1
+  cors:
+    allowed-origins:
+      - "http://localhost:5173"
+      - "http://localhost:3000"
+    allowed-methods:
+      - GET
+      - POST
+      - PUT
+      - PATCH
+      - DELETE
+      - OPTIONS
+    max-age: 3600
+  security:
+    jwt:
+      secret: ${JWT_SECRET:dGFsZWJfc2FpZGlfZGV2X3NlY3JldF9rZXlfZm9yX2p3dF90b2tlbl9nZW5lcmF0aW9uXzIwMjY=}
+      access-token-expiration-minutes: 60
+      refresh-token-expiration-days: 7
+  otp:
+    provider: ${OTP_PROVIDER:mock}
+    length: 6
+    expiration-minutes: 5
+    max-attempts: 5
+  video:
+    provider: ${VIDEO_PROVIDER:mock}
+    signed-url-expiration-minutes: 180
