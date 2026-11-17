@@ -13,29 +13,36 @@ public class ArchitectureRulesTest {
     @ArchTest
     public static final ArchRule commonMustNotDependOnBusinessModules =
             noClasses()
-                    .that().resideInAPackage("..common..")
+                    .that().resideInAPackage("com.elsaidi.TalebSaidi.common..")
                     .should().dependOnClassesThat()
                     .resideInAnyPackage(
-                            "..identity..", "..teacherspace..", "..catalog..",
-                            "..media..", "..enrollment..", "..learning..",
-                            "..assessment..", "..grading..", "..review..",
-                            "..notification..", "..audit.."
+                            "com.elsaidi.TalebSaidi.identity..",
+                            "com.elsaidi.TalebSaidi.teacherspace..",
+                            "com.elsaidi.TalebSaidi.catalog..",
+                            "com.elsaidi.TalebSaidi.media..",
+                            "com.elsaidi.TalebSaidi.enrollment..",
+                            "com.elsaidi.TalebSaidi.learning..",
+                            "com.elsaidi.TalebSaidi.assessment..",
+                            "com.elsaidi.TalebSaidi.grading..",
+                            "com.elsaidi.TalebSaidi.review..",
+                            "com.elsaidi.TalebSaidi.notification..",
+                            "com.elsaidi.TalebSaidi.audit.."
                     )
                     .because("Common module must be completely independent of all business modules");
 
     @ArchTest
     public static final ArchRule controllersMustNotAccessRepositoriesDirectly =
             noClasses()
-                    .that().resideInAPackage("..api..")
+                    .that().resideInAPackage("com.elsaidi.TalebSaidi..api..")
                     .should().dependOnClassesThat()
-                    .resideInAPackage("..infrastructure..")
+                    .resideInAPackage("com.elsaidi.TalebSaidi..infrastructure..")
                     .because("Controllers in API layer must interact through application services, never directly with infrastructure/repositories");
 
     @ArchTest
     public static final ArchRule domainMustNotDependOnOuterLayers =
             noClasses()
-                    .that().resideInAPackage("..domain..")
+                    .that().resideInAPackage("com.elsaidi.TalebSaidi..domain..")
                     .should().dependOnClassesThat()
-                    .resideInAnyPackage("..api..", "..infrastructure..")
+                    .resideInAnyPackage("com.elsaidi.TalebSaidi..api..", "com.elsaidi.TalebSaidi..infrastructure..")
                     .because("Domain model must remain clean and independent of web controllers and infrastructure adapters");
 }
