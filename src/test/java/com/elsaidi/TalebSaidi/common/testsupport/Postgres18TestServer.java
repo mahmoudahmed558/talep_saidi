@@ -8,17 +8,21 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.util.Comparator;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
- * Provides a real PostgreSQL 18 instance for integration testing.
+ * Provides a real PostgreSQL 18 database for integration testing.
  * <ul>
- *   <li>Prefers Testcontainers ({@code postgres:18-alpine}) when Docker daemon is running.</li>
- *   <li>Falls back to an isolated ephemeral PostgreSQL 18 cluster in {@code target/pg18-test-*}
- *       using local PostgreSQL 18 binaries ({@code initdb} / {@code pg_ctl}) when Docker is unavailable.</li>
+ *   <li>Starts a single shared PostgreSQL 18 cluster per JVM (Testcontainers {@code postgres:18-alpine}
+ *       when Docker is running, or an isolated local PostgreSQL 18 cluster in {@code target/pg18-test-*}).</li>
+ *   <li>Each {@link #start()} call provisions a brand-new isolated database ({@code CREATE DATABASE}) in ~15ms
+ *       and drops it on {@link #close()}.</li>
  * </ul>
  * Never uses H2 or in-memory emulators.
  */
@@ -26,25 +30,18 @@ public final class Postgres18TestServer implements AutoCloseable {
 
     private static final Path WINDOWS_PG18_BIN = Path.of("C:\\Program Files\\PostgreSQL\\18\\bin");
     private static volatile Boolean cachedDockerAvailable;
+    private static SharedCluster sharedCluster;
 
-    private final PostgreSQLContainer<?> container;
-    private final Path ephemeralDataDir;
-    private final Path pgBinDir;
+    private final String adminJdbcUrl;
+    private final String dbName;
     private final String jdbcUrl;
     private final String username;
     private final String password;
     private boolean closed = false;
 
-    private Postgres18TestServer(
-            PostgreSQLContainer<?> container,
-            Path ephemeralDataDir,
-            Path pgBinDir,
-            String jdbcUrl,
-            String username,
-            String password) {
-        this.container = container;
-        this.ephemeralDataDir = ephemeralDataDir;
-        this.pgBinDir = pgBinDir;
+    private Postgres18TestServer(String adminJdbcUrl, String dbName, String jdbcUrl, String username, String password) {
+        this.adminJdbcUrl = adminJdbcUrl;
+        this.dbName = dbName;
         this.jdbcUrl = jdbcUrl;
         this.username = username;
         this.password = password;
@@ -90,15 +87,67 @@ public final class Postgres18TestServer implements AutoCloseable {
         return null;
     }
 
+    public static synchronized Postgres18TestServer start() {
+        if (sharedCluster == null) {
+            sharedCluster = startSharedCluster();
+        }
+        String dbName = "taleb_test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        try (Connection conn = DriverManager.getConnection(
+                sharedCluster.adminJdbcUrl, sharedCluster.username, sharedCluster.password);
+             Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE DATABASE " + dbName);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to create isolated test database " + dbName, e);
+        }
+
+        String dbJdbcUrl = sharedCluster.baseUrlPrefix + dbName;
+        return new Postgres18TestServer(
+                sharedCluster.adminJdbcUrl,
+                dbName,
+                dbJdbcUrl,
+                sharedCluster.username,
+                sharedCluster.password
+        );
+    }
+
+    public String getJdbcUrl() {
+        return jdbcUrl;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    @Override
+    public synchronized void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        try (Connection conn = DriverManager.getConnection(adminJdbcUrl, username, password);
+             Statement stmt = conn.createStatement()) {
+            stmt.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
+        } catch (Exception ignored) {
+        }
+    }
+
     @SuppressWarnings("resource")
-    public static Postgres18TestServer start() {
+    private static SharedCluster startSharedCluster() {
         if (isDockerAvailable()) {
             PostgreSQLContainer<?> pg = new PostgreSQLContainer<>("postgres:18-alpine")
-                    .withDatabaseName("taleb_saidi_test")
+                    .withDatabaseName("postgres")
                     .withUsername("postgres")
                     .withPassword("postgres");
             pg.start();
-            return new Postgres18TestServer(pg, null, null, pg.getJdbcUrl(), pg.getUsername(), pg.getPassword());
+            String adminUrl = pg.getJdbcUrl();
+            String prefix = adminUrl.substring(0, adminUrl.lastIndexOf('/') + 1);
+            SharedCluster cluster = new SharedCluster(pg, null, null, adminUrl, prefix, pg.getUsername(), pg.getPassword());
+            Runtime.getRuntime().addShutdownHook(new Thread(cluster::shutdown));
+            return cluster;
         }
 
         Path binDir = findLocalPg18BinDir();
@@ -130,48 +179,58 @@ public final class Postgres18TestServer implements AutoCloseable {
                     "start"
             );
 
-            String url = "jdbc:postgresql://localhost:" + port + "/postgres";
-            Postgres18TestServer server = new Postgres18TestServer(null, dataDir, binDir, url, "postgres", "");
-            Runtime.getRuntime().addShutdownHook(new Thread(server::close));
-            return server;
+            String prefix = "jdbc:postgresql://localhost:" + port + "/";
+            String adminUrl = prefix + "postgres";
+            SharedCluster cluster = new SharedCluster(null, dataDir, binDir, adminUrl, prefix, "postgres", "");
+            Runtime.getRuntime().addShutdownHook(new Thread(cluster::shutdown));
+            return cluster;
         } catch (Exception e) {
-            throw new IllegalStateException("Failed to start ephemeral PostgreSQL 18 test cluster", e);
+            throw new IllegalStateException("Failed to start shared PostgreSQL 18 test cluster", e);
         }
     }
 
-    public String getJdbcUrl() {
-        return jdbcUrl;
-    }
+    private static final class SharedCluster {
+        private final PostgreSQLContainer<?> container;
+        private final Path ephemeralDataDir;
+        private final Path pgBinDir;
+        private final String adminJdbcUrl;
+        private final String baseUrlPrefix;
+        private final String username;
+        private final String password;
 
-    public String getUsername() {
-        return username;
-    }
-
-    public String getPassword() {
-        return password;
-    }
-
-    @Override
-    public synchronized void close() {
-        if (closed) {
-            return;
+        private SharedCluster(
+                PostgreSQLContainer<?> container,
+                Path ephemeralDataDir,
+                Path pgBinDir,
+                String adminJdbcUrl,
+                String baseUrlPrefix,
+                String username,
+                String password) {
+            this.container = container;
+            this.ephemeralDataDir = ephemeralDataDir;
+            this.pgBinDir = pgBinDir;
+            this.adminJdbcUrl = adminJdbcUrl;
+            this.baseUrlPrefix = baseUrlPrefix;
+            this.username = username;
+            this.password = password;
         }
-        closed = true;
 
-        if (container != null) {
-            container.stop();
-        } else if (ephemeralDataDir != null && pgBinDir != null && Files.exists(ephemeralDataDir)) {
-            try {
-                runProcess(
-                        pgBinDir.resolve("pg_ctl.exe").toString(),
-                        "-D", ephemeralDataDir.toString(),
-                        "-m", "immediate",
-                        "-w",
-                        "stop"
-                );
-            } catch (Exception ignored) {
+        private void shutdown() {
+            if (container != null) {
+                container.stop();
+            } else if (ephemeralDataDir != null && pgBinDir != null && Files.exists(ephemeralDataDir)) {
+                try {
+                    runProcess(
+                            pgBinDir.resolve("pg_ctl.exe").toString(),
+                            "-D", ephemeralDataDir.toString(),
+                            "-m", "immediate",
+                            "-w",
+                            "stop"
+                    );
+                } catch (Exception ignored) {
+                }
+                deleteDirectoryQuietly(ephemeralDataDir);
             }
-            deleteDirectoryQuietly(ephemeralDataDir);
         }
     }
 
@@ -182,10 +241,6 @@ public final class Postgres18TestServer implements AutoCloseable {
         }
     }
 
-    /**
-     * Redirects stdout/stderr to DISCARD so background daemon processes spawned by
-     * {@code pg_ctl.exe start} on Windows do not hold pipe handles open and block EOF.
-     */
     private static void runProcess(String... command) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
