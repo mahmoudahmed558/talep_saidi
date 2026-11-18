@@ -1,35 +1,25 @@
 package com.elsaidi.TalebSaidi.common.config;
 
+import com.elsaidi.TalebSaidi.common.testsupport.Postgres18TestServer;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
-import org.testcontainers.DockerClientFactory;
-import org.testcontainers.containers.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class FlywayMigrationIntegrationTest {
 
-    static boolean isDockerAvailable() {
-        try {
-            return DockerClientFactory.instance().isDockerAvailable();
-        } catch (Throwable t) {
-            return false;
-        }
+    static boolean isPostgres18Available() {
+        return Postgres18TestServer.isAvailable();
     }
 
     @Test
-    @EnabledIf("isDockerAvailable")
-    @DisplayName("Flyway should execute migrate and validate cleanly on empty PostgreSQL 18 container")
+    @EnabledIf("isPostgres18Available")
+    @DisplayName("Flyway should execute migrate and validate cleanly on empty PostgreSQL 18 database")
     void flyway_shouldMigrateAndValidateOnCleanPostgres18() {
-        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18-alpine")
-                .withDatabaseName("taleb_saidi_migration_test")
-                .withUsername("postgres")
-                .withPassword("postgres")) {
-            postgres.start();
-
+        try (Postgres18TestServer postgres = Postgres18TestServer.start()) {
             Flyway flyway = Flyway.configure()
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
@@ -37,10 +27,12 @@ class FlywayMigrationIntegrationTest {
                     .baselineVersion("0")
                     .validateOnMigrate(true)
                     .cleanDisabled(true)
+                    .outOfOrder(false)
                     .load();
 
             MigrateResult result = flyway.migrate();
             assertThat(result.success).isTrue();
+            assertThat(result.migrationsExecuted).isGreaterThanOrEqualTo(1);
 
             flyway.validate();
         }
