@@ -29,19 +29,24 @@ public class OtpDeliveryService {
     private final OtpChallengeService otpChallengeService;
     private final OtpChallengeRepository otpChallengeRepository;
     private final SmsProvider smsProvider;
+    private final OtpAbuseGuard otpAbuseGuard;
 
     @Autowired
     public OtpDeliveryService(
             OtpChallengeService otpChallengeService,
             OtpChallengeRepository otpChallengeRepository,
-            SmsProvider smsProvider) {
+            SmsProvider smsProvider,
+            OtpAbuseGuard otpAbuseGuard) {
         this.otpChallengeService = Objects.requireNonNull(otpChallengeService, "otpChallengeService must not be null");
         this.otpChallengeRepository = Objects.requireNonNull(otpChallengeRepository, "otpChallengeRepository must not be null");
         this.smsProvider = Objects.requireNonNull(smsProvider, "smsProvider must not be null");
+        this.otpAbuseGuard = Objects.requireNonNull(otpAbuseGuard, "otpAbuseGuard must not be null");
     }
 
     /**
      * Issues a new challenge and dispatches the OTP via the configured {@link SmsProvider}.
+     * Checks {@link OtpAbuseGuard} BEFORE creating the challenge or calling the SMS provider so exceeding
+     * any rate limit or global cap never triggers an SMS charge (ID-012).
      * If SMS dispatch fails, the challenge is immediately invalidated so it cannot be used or brute-forced,
      * and an exception is raised without revealing the OTP.
      *
@@ -51,7 +56,11 @@ public class OtpDeliveryService {
      */
     @Transactional
     public OtpDeliveryView requestOtp(String rawPhone, OtpPurpose purpose) {
-        OtpIssueResult issued = otpChallengeService.issueChallenge(rawPhone, purpose);
+        String normalizedPhone = PhoneNormalizer.normalize(rawPhone);
+        // Enforce OTP pumping / abuse limits BEFORE issuing challenge or sending SMS (ID-012)
+        otpAbuseGuard.checkBeforeDispatch(normalizedPhone);
+
+        OtpIssueResult issued = otpChallengeService.issueChallenge(normalizedPhone, purpose);
 
         SmsSendResult sendResult = smsProvider.sendOtp(issued.normalizedPhone(), issued.plainCode(), purpose);
 

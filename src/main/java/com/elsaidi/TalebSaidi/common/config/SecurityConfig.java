@@ -1,8 +1,12 @@
 package com.elsaidi.TalebSaidi.common.config;
 
 import com.elsaidi.TalebSaidi.common.security.AccessTokenAuthenticator;
+import com.elsaidi.TalebSaidi.common.security.AuthRateLimitFilter;
 import com.elsaidi.TalebSaidi.common.security.BearerTokenAuthenticationFilter;
+import com.elsaidi.TalebSaidi.common.security.CaptchaVerifier;
 import com.elsaidi.TalebSaidi.common.security.JsonSecurityErrorHandler;
+import com.elsaidi.TalebSaidi.common.security.PlatformRoles;
+import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -27,10 +31,15 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, AccessTokenAuthenticator accessTokenAuthenticator)
-            throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            AccessTokenAuthenticator accessTokenAuthenticator,
+            RateLimitStore rateLimitStore,
+            CaptchaVerifier captchaVerifier,
+            AppProperties appProperties) throws Exception {
         JsonSecurityErrorHandler errorHandler = new JsonSecurityErrorHandler();
-        // The filter is intentionally NOT a Spring bean to avoid double registration as a servlet filter.
+        // Filters are intentionally NOT Spring beans to avoid double registration as servlet filters.
+        AuthRateLimitFilter rateLimitFilter = new AuthRateLimitFilter(rateLimitStore, captchaVerifier, appProperties);
         BearerTokenAuthenticationFilter bearerFilter = new BearerTokenAuthenticationFilter(accessTokenAuthenticator);
         return http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -38,6 +47,7 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(errorHandler)
                         .accessDeniedHandler(errorHandler))
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
@@ -46,11 +56,18 @@ public class SecurityConfig {
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout",
+                                "/api/v1/auth/password/forgot",
+                                "/api/v1/auth/password/reset",
                                 "/actuator/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**"
                         ).permitAll()
+                        // Strict RBAC route namespaces (ID-011): SUPER_ADMIN separated from SUPPORT
+                        .requestMatchers("/api/v1/admin/**").hasRole(PlatformRoles.SUPER_ADMIN)
+                        .requestMatchers("/api/v1/support/**").hasAnyRole(PlatformRoles.SUPER_ADMIN, PlatformRoles.SUPPORT)
+                        .requestMatchers("/api/v1/teacher/**").hasAnyRole(PlatformRoles.TEACHER, PlatformRoles.MODERATOR)
+                        .requestMatchers("/api/v1/student/**").hasRole(PlatformRoles.STUDENT)
                         .anyRequest().authenticated()
                 )
                 .build();

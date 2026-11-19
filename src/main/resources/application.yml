@@ -98,3 +98,13 @@ app:
   video:
     provider: ${VIDEO_PROVIDER:mock}
     signed-url-expiration-minutes: 180
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    otp-per-phone-per-hour: ${OTP_RATE_LIMIT_PER_PHONE_HOUR:3}
+    otp-per-ip-per-hour: ${OTP_RATE_LIMIT_PER_IP_HOUR:15}
+    otp-global-daily-cap: ${OTP_GLOBAL_DAILY_CAP:5000}
+    otp-circuit-breaker-open: ${OTP_CIRCUIT_BREAKER_OPEN:false}
+    login-per-ip-per-minute: ${LOGIN_RATE_LIMIT_PER_IP_MIN:30}
+    register-per-ip-per-hour: ${REGISTER_RATE_LIMIT_PER_IP_HOUR:20}
+    captcha-enabled: ${CAPTCHA_ENABLED:false}
+    captcha-secret: ${TURNSTILE_SECRET:}

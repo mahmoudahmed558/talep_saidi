@@ -23,6 +23,7 @@ public class AppProperties {
     private SecurityProperties security = new SecurityProperties();
     private OtpProperties otp = new OtpProperties();
     private VideoProperties video = new VideoProperties();
+    private RateLimitProperties rateLimit = new RateLimitProperties();
 
     @Getter
     @Setter
@@ -136,5 +137,19 @@ public class AppProperties {
         private String provider = "mock";
 
         private long signedUrlExpirationMinutes = 180;
+    }
+
+    @Getter
+    @Setter
+    public static class RateLimitProperties {
+        private boolean enabled = true;
+        private int otpPerPhonePerHour = 3;
+        private int otpPerIpPerHour = 15;
+        private int otpGlobalDailyCap = 5000;
+        private boolean otpCircuitBreakerOpen = false;
+        private int loginPerIpPerMinute = 30;
+        private int registerPerIpPerHour = 20;
+        private boolean captchaEnabled = false;
+        private String captchaSecret = "";
     }
 }

@@ -2,12 +2,12 @@ package com.elsaidi.TalebSaidi.identity.api;
 
 import com.elsaidi.TalebSaidi.common.api.ApiResponse;
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
+import com.elsaidi.TalebSaidi.common.security.rbac.SupportOrSuperAdmin;
 import com.elsaidi.TalebSaidi.identity.application.DeviceManagementService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,8 +37,8 @@ public class DeviceController {
         return ResponseEntity.ok(ApiResponse.success("Devices retrieved successfully", devices));
     }
 
-    @PostMapping("/users/{userId}/devices/reset")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'SUPPORT')")
+    @PostMapping({"/users/{userId}/devices/reset"})
+    @SupportOrSuperAdmin
     @Operation(summary = "Reset all registered devices and active sessions for a user (SUPER_ADMIN / SUPPORT only)")
     public ResponseEntity<ApiResponse<DeviceResetResponse>> resetUserDevices(
             @PathVariable UUID userId,

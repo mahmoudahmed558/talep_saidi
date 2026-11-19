@@ -21,6 +21,8 @@ public enum ErrorCode {
     OTP_RATE_LIMITED("SEC-007", "Too many OTP attempts. Please wait before retrying", HttpStatus.TOO_MANY_REQUESTS),
     DEVICE_LIMIT_REACHED("SEC-008", "Maximum registered devices reached for this account. Please contact support to reset your device", HttpStatus.FORBIDDEN),
     DEVICE_REVOKED("SEC-009", "This device has been revoked. Please contact support to reset your device", HttpStatus.FORBIDDEN),
+    RATE_LIMIT_EXCEEDED("SEC-010", "Too many requests. Please slow down and try again later", HttpStatus.TOO_MANY_REQUESTS),
+    CAPTCHA_REQUIRED("SEC-011", "Human verification (CAPTCHA) failed or is required", HttpStatus.FORBIDDEN),
 
     // Identity & Account Lifecycle
     USER_NOT_FOUND("IDN-001", "User account not found", HttpStatus.NOT_FOUND),
