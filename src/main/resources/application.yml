@@ -67,6 +67,8 @@ app:
     length: 6
     expiration-minutes: 5
     max-attempts: 5
+    resend-cooldown-seconds: 60
+    hmac-secret: ${OTP_HMAC_SECRET:taleb_saidi_otp_hmac_secret_2026_v1}
   video:
     provider: ${VIDEO_PROVIDER:mock}
     signed-url-expiration-minutes: 180

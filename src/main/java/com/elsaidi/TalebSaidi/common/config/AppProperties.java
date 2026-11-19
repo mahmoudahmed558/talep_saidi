@@ -71,6 +71,10 @@ public class AppProperties {
         private int length = 6;
         private int expirationMinutes = 5;
         private int maxAttempts = 5;
+        private int resendCooldownSeconds = 60;
+
+        @NotBlank
+        private String hmacSecret = "taleb_saidi_otp_hmac_secret_2026_v1";
     }
 
     @Getter
