@@ -18,4 +18,5 @@
 | 2026-11-19 | 03_DATABASE | DB-012 | Backup & Restore runbook + automated pg_dump/restore test | PASS | `8c0dd69` |
 | 2026-11-19 | 04_IDENTITY_SECURITY | ID-001 | User & StudentProfile domain entities, enums, lifecycle, PhoneNormalizer, UserLifecycleService + 10 unit/integration tests | PASS | `e2fb3d3` |
 | 2026-11-19 | 04_IDENTITY_SECURITY | ID-002 | Egyptian phone normalization (E.164), carrier detection (010/011/012/015), @EgyptianPhone Bean Validation, PII masking, PhoneNumber VO + 34 tests | PASS | `6865b45` |
-| 2026-11-19 | 04_IDENTITY_SECURITY | ID-003 | OTP challenge lifecycle: OtpChallenge entity, CSPRNG + context-bound HMAC-SHA256 OtpCodeHasher, 5-min expiry, 60s resend cooldown, 5-attempt lockout, 10-thread single-use PESSIMISTIC_WRITE verification | PASS | Committed |
+| 2026-11-19 | 04_IDENTITY_SECURITY | ID-003 | OTP challenge lifecycle: OtpChallenge entity, CSPRNG + context-bound HMAC-SHA256 OtpCodeHasher, 5-min expiry, 60s resend cooldown, 5-attempt lockout, 10-thread single-use PESSIMISTIC_WRITE verification | PASS | `2a80d90` |
+| 2026-11-19 | 04_IDENTITY_SECURITY | ID-004 | Swappable SMS/OTP providers (MockLoggingSmsProvider, HttpSmsProvider with timeouts/retries), OtpDeliveryService, safe logging without secrets | PASS | Pending Commit |

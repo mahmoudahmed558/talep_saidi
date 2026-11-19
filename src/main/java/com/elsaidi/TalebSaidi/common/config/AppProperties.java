@@ -75,6 +75,20 @@ public class AppProperties {
 
         @NotBlank
         private String hmacSecret = "taleb_saidi_otp_hmac_secret_2026_v1";
+
+        private SmsProperties sms = new SmsProperties();
+
+        @Getter
+        @Setter
+        public static class SmsProperties {
+            private String endpointUrl = "https://api.sms-gateway.example.com/v1/messages";
+            private String apiKey = "sandbox-api-key";
+            private String senderId = "TalebSaidi";
+            private int connectTimeoutMs = 3000;
+            private int readTimeoutMs = 5000;
+            private int maxRetries = 2;
+            private int retryBackoffMs = 200;
+        }
     }
 
     @Getter

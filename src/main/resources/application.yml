@@ -69,6 +69,14 @@ app:
     max-attempts: 5
     resend-cooldown-seconds: 60
     hmac-secret: ${OTP_HMAC_SECRET:taleb_saidi_otp_hmac_secret_2026_v1}
+    sms:
+      endpoint-url: ${SMS_ENDPOINT_URL:https://api.sms-gateway.example.com/v1/messages}
+      api-key: ${SMS_API_KEY:sandbox-api-key}
+      sender-id: ${SMS_SENDER_ID:TalebSaidi}
+      connect-timeout-ms: 3000
+      read-timeout-ms: 5000
+      max-retries: 2
+      retry-backoff-ms: 200
   video:
     provider: ${VIDEO_PROVIDER:mock}
     signed-url-expiration-minutes: 180
