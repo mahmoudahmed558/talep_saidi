@@ -20,6 +20,12 @@ public enum ErrorCode {
     OTP_INVALID_OR_EXPIRED("SEC-006", "OTP is invalid or has expired", HttpStatus.BAD_REQUEST),
     OTP_RATE_LIMITED("SEC-007", "Too many OTP attempts. Please wait before retrying", HttpStatus.TOO_MANY_REQUESTS),
 
+    // Identity & Account Lifecycle
+    USER_NOT_FOUND("IDN-001", "User account not found", HttpStatus.NOT_FOUND),
+    PHONE_ALREADY_REGISTERED("IDN-002", "Phone number is already registered", HttpStatus.CONFLICT),
+    EMAIL_ALREADY_REGISTERED("IDN-003", "Email address is already registered", HttpStatus.CONFLICT),
+    ACCOUNT_STATE_INVALID("IDN-004", "Operation not allowed for current account state", HttpStatus.BAD_REQUEST),
+
     // Business Rules & Concurrency
     CONCURRENCY_CONFLICT("BIZ-001", "Resource was modified by another transaction. Please retry", HttpStatus.CONFLICT),
     ACTIVATION_CODE_ALREADY_USED("BIZ-002", "Activation code has already been redeemed", HttpStatus.CONFLICT),

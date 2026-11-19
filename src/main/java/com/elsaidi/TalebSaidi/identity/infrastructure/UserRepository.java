@@ -1,0 +1,30 @@
+package com.elsaidi.TalebSaidi.identity.infrastructure;
+
+import com.elsaidi.TalebSaidi.identity.domain.User;
+import com.elsaidi.TalebSaidi.identity.domain.UserRole;
+import com.elsaidi.TalebSaidi.identity.domain.UserStatus;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface UserRepository extends JpaRepository<User, UUID> {
+
+    Optional<User> findByPhone(String phone);
+
+    Optional<User> findByEmailIgnoreCase(String email);
+
+    boolean existsByPhone(String phone);
+
+    boolean existsByEmailIgnoreCase(String email);
+
+    List<User> findAllByRoleAndStatus(UserRole role, UserStatus status);
+
+    @EntityGraph(attributePaths = "studentProfile")
+    Optional<User> findWithProfileById(UUID id);
+
+    @EntityGraph(attributePaths = "studentProfile")
+    Optional<User> findWithProfileByPhone(String phone);
+}

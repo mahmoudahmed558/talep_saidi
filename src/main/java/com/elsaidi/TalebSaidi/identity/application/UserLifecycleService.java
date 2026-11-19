@@ -1,0 +1,148 @@
+package com.elsaidi.TalebSaidi.identity.application;
+
+import com.elsaidi.TalebSaidi.common.exception.BusinessException;
+import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
+import com.elsaidi.TalebSaidi.identity.api.UserAccountView;
+import com.elsaidi.TalebSaidi.identity.domain.GradeLevel;
+import com.elsaidi.TalebSaidi.identity.domain.PhoneNormalizer;
+import com.elsaidi.TalebSaidi.identity.domain.User;
+import com.elsaidi.TalebSaidi.identity.domain.UserRole;
+import com.elsaidi.TalebSaidi.identity.infrastructure.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Application service orchestrating account creation, student profile linking,
+ * lifecycle transitions (activate/suspend/reactivate/soft-disable), and retrieval.
+ */
+@Service
+@RequiredArgsConstructor
+public class UserLifecycleService {
+
+    private final UserRepository userRepository;
+
+    @Transactional
+    public UserAccountView createPendingAccount(
+            String rawPhone,
+            String email,
+            String passwordHash,
+            String fullName,
+            UserRole role) {
+        String normalizedPhone = PhoneNormalizer.normalize(rawPhone);
+        ensureUniqueIdentifiers(normalizedPhone, email);
+
+        User user = User.createPending(normalizedPhone, email, passwordHash, fullName, role);
+        User saved = userRepository.saveAndFlush(user);
+        return toView(saved);
+    }
+
+    @Transactional
+    public UserAccountView createStudentAccount(
+            String rawPhone,
+            String email,
+            String passwordHash,
+            String fullName,
+            GradeLevel gradeLevel,
+            String governorate,
+            String parentPhone,
+            boolean activeImmediately) {
+        String normalizedPhone = PhoneNormalizer.normalize(rawPhone);
+        ensureUniqueIdentifiers(normalizedPhone, email);
+
+        User user = activeImmediately
+                ? User.createActive(normalizedPhone, email, passwordHash, fullName, UserRole.STUDENT, Instant.now())
+                : User.createPending(normalizedPhone, email, passwordHash, fullName, UserRole.STUDENT);
+
+        user.attachStudentProfile(gradeLevel, governorate, parentPhone);
+        User saved = userRepository.saveAndFlush(user);
+        return toView(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public UserAccountView getById(UUID userId) {
+        User user = userRepository.findWithProfileById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        return toView(user);
+    }
+
+    @Transactional(readOnly = true)
+    public UserAccountView getByPhone(String rawPhone) {
+        String normalizedPhone = PhoneNormalizer.normalize(rawPhone);
+        User user = userRepository.findWithProfileByPhone(normalizedPhone)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        return toView(user);
+    }
+
+    @Transactional
+    public UserAccountView activateAccount(UUID userId, Instant verifiedAt) {
+        User user = findUserOrThrow(userId);
+        user.activate(verifiedAt);
+        User saved = userRepository.saveAndFlush(user);
+        return toView(saved);
+    }
+
+    @Transactional
+    public UserAccountView suspendAccount(UUID userId) {
+        User user = findUserOrThrow(userId);
+        user.suspend();
+        User saved = userRepository.saveAndFlush(user);
+        return toView(saved);
+    }
+
+    @Transactional
+    public UserAccountView reactivateAccount(UUID userId) {
+        User user = findUserOrThrow(userId);
+        user.reactivate();
+        User saved = userRepository.saveAndFlush(user);
+        return toView(saved);
+    }
+
+    @Transactional
+    public UserAccountView softDisableAccount(UUID userId) {
+        User user = findUserOrThrow(userId);
+        user.softDisableAndAnonymize();
+        User saved = userRepository.saveAndFlush(user);
+        return toView(saved);
+    }
+
+    private User findUserOrThrow(UUID userId) {
+        return userRepository.findWithProfileById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+    }
+
+    private void ensureUniqueIdentifiers(String normalizedPhone, String email) {
+        if (userRepository.existsByPhone(normalizedPhone)) {
+            throw new BusinessException(ErrorCode.PHONE_ALREADY_REGISTERED);
+        }
+        if (email != null && !email.isBlank() && userRepository.existsByEmailIgnoreCase(email.trim())) {
+            throw new BusinessException(ErrorCode.EMAIL_ALREADY_REGISTERED);
+        }
+    }
+
+    private static UserAccountView toView(User user) {
+        UserAccountView.StudentProfileView profileView = null;
+        if (user.getStudentProfile() != null) {
+            profileView = new UserAccountView.StudentProfileView(
+                    user.getStudentProfile().getGradeLevel(),
+                    user.getStudentProfile().getGovernorate(),
+                    user.getStudentProfile().getParentPhone()
+            );
+        }
+        return new UserAccountView(
+                user.getId(),
+                user.getPhone(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getRole(),
+                user.getStatus(),
+                user.getPhoneVerifiedAt(),
+                user.getCreatedAt(),
+                user.getUpdatedAt(),
+                profileView
+        );
+    }
+}
