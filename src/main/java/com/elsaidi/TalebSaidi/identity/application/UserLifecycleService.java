@@ -24,6 +24,7 @@ import java.util.UUID;
 public class UserLifecycleService {
 
     private final UserRepository userRepository;
+    private final ActiveSessionStore activeSessionStore;
 
     @Transactional
     public UserAccountView createPendingAccount(
@@ -90,6 +91,7 @@ public class UserLifecycleService {
         User user = findUserOrThrow(userId);
         user.suspend();
         User saved = userRepository.saveAndFlush(user);
+        activeSessionStore.evictSession(userId);
         return toView(saved);
     }
 
@@ -106,6 +108,7 @@ public class UserLifecycleService {
         User user = findUserOrThrow(userId);
         user.softDisableAndAnonymize();
         User saved = userRepository.saveAndFlush(user);
+        activeSessionStore.evictSession(userId);
         return toView(saved);
     }
 

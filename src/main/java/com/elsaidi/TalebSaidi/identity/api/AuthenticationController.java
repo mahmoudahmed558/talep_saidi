@@ -38,8 +38,13 @@ public class AuthenticationController {
 
     @PostMapping("/login")
     @Operation(summary = "Authenticate; returns an access token and sets the HttpOnly refresh cookie")
-    public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
-        AuthenticationService.LoginOutcome outcome = authenticationService.login(request);
+    public ResponseEntity<ApiResponse<LoginResponse>> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest) {
+        LoginRequest enriched = request.withFallbackDevice(
+                httpRequest.getHeader("X-Device-Fingerprint"),
+                httpRequest.getHeader("X-Device-Label"));
+        AuthenticationService.LoginOutcome outcome = authenticationService.login(enriched);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookieSupport.build(outcome.refreshToken().rawToken()))
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")

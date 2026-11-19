@@ -3,8 +3,10 @@ package com.elsaidi.TalebSaidi.identity.infrastructure;
 import com.elsaidi.TalebSaidi.identity.domain.User;
 import com.elsaidi.TalebSaidi.identity.domain.UserRole;
 import com.elsaidi.TalebSaidi.identity.domain.UserStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -41,4 +43,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "UPDATE users SET active_session_id = NULL WHERE id = :userId", nativeQuery = true)
     int clearActiveSessionById(@Param("userId") UUID userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.id = :userId")
+    Optional<User> findByIdForUpdate(@Param("userId") UUID userId);
+
+    @Query("SELECT u.activeSessionId FROM User u WHERE u.id = :userId AND u.status = com.elsaidi.TalebSaidi.identity.domain.UserStatus.ACTIVE")
+    Optional<UUID> findActiveSessionIdIfActive(@Param("userId") UUID userId);
 }

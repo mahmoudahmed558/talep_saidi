@@ -76,6 +76,10 @@ app:
     login:
       max-failed-attempts: 5
       lock-duration-minutes: 15
+    device:
+      max-student-devices: ${MAX_STUDENT_DEVICES:1}
+      enforce-device-limit-for-students-only: true
+      fingerprint-pepper: ${DEVICE_FINGERPRINT_PEPPER:taleb_saidi_device_fp_pepper_2026_v1}
   otp:
     provider: ${OTP_PROVIDER:mock}
     length: 6

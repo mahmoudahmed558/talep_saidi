@@ -39,17 +39,27 @@ public class PasswordHashService {
     private final PasswordEncoder passwordEncoder;
     private final AppProperties appProperties;
     private final UserRepository userRepository;
+    private final ActiveSessionStore activeSessionStore;
     private final String dummyHash;
 
     @Autowired
     public PasswordHashService(
             PasswordEncoder passwordEncoder,
             AppProperties appProperties,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            ActiveSessionStore activeSessionStore) {
         this.passwordEncoder = Objects.requireNonNull(passwordEncoder, "passwordEncoder must not be null");
         this.appProperties = Objects.requireNonNull(appProperties, "appProperties must not be null");
         this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
+        this.activeSessionStore = activeSessionStore;
         this.dummyHash = this.passwordEncoder.encode("TalebSaidi_Dummy_Timing_Equalizer_2026!");
+    }
+
+    public PasswordHashService(
+            PasswordEncoder passwordEncoder,
+            AppProperties appProperties,
+            UserRepository userRepository) {
+        this(passwordEncoder, appProperties, userRepository, null);
     }
 
     /**
@@ -175,6 +185,9 @@ public class PasswordHashService {
         user.clearActiveSession();
         userRepository.saveAndFlush(user);
         userRepository.revokeActiveRefreshTokens(userId, Instant.now());
+        if (activeSessionStore != null) {
+            activeSessionStore.evictSession(userId);
+        }
 
         log.info("Changed password and revoked active sessions/tokens for userId={} phone={}",
                 userId, PhoneNormalizer.maskSafe(user.getPhone()));

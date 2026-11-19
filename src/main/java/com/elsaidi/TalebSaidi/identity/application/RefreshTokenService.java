@@ -42,6 +42,7 @@ public class RefreshTokenService {
 
     private final RefreshTokenRepository refreshTokenRepository;
     private final UserRepository userRepository;
+    private final ActiveSessionStore activeSessionStore;
     private final AppProperties appProperties;
 
     public record IssuedRefreshToken(String rawToken, Instant expiresAt, UUID familyId) {
@@ -51,21 +52,26 @@ public class RefreshTokenService {
         }
     }
 
-    public record RotationResult(UUID userId, IssuedRefreshToken next) {
+    public record RotationResult(UUID userId, UUID deviceId, IssuedRefreshToken next) {
     }
 
     @Transactional
     public IssuedRefreshToken issueNewFamily(UUID userId, Instant now) {
-        return issue(userId, UUID.randomUUID(), now);
+        return issue(userId, UUID.randomUUID(), null, now);
     }
 
-    private IssuedRefreshToken issue(UUID userId, UUID familyId, Instant now) {
+    @Transactional
+    public IssuedRefreshToken issueNewFamily(UUID userId, UUID deviceId, Instant now) {
+        return issue(userId, UUID.randomUUID(), deviceId, now);
+    }
+
+    private IssuedRefreshToken issue(UUID userId, UUID familyId, UUID deviceId, Instant now) {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         Instant expiresAt = now.plus(Duration.ofDays(
                 Math.max(1, appProperties.getSecurity().getJwt().getRefreshTokenExpirationDays())));
-        refreshTokenRepository.saveAndFlush(RefreshToken.create(userId, familyId, null, sha256Hex(raw), now, expiresAt));
+        refreshTokenRepository.saveAndFlush(RefreshToken.create(userId, familyId, deviceId, sha256Hex(raw), now, expiresAt));
         return new IssuedRefreshToken(raw, expiresAt, familyId);
     }
 
@@ -82,8 +88,8 @@ public class RefreshTokenService {
 
         if (refreshTokenRepository.markUsedIfActive(hash, now) == 1) {
             RefreshToken used = refreshTokenRepository.findByTokenHash(hash).orElseThrow(this::invalid);
-            IssuedRefreshToken next = issue(used.getUserId(), used.getFamilyId(), now);
-            return new RotationResult(used.getUserId(), next);
+            IssuedRefreshToken next = issue(used.getUserId(), used.getFamilyId(), used.getDeviceId(), now);
+            return new RotationResult(used.getUserId(), used.getDeviceId(), next);
         }
 
         RefreshToken existing = refreshTokenRepository.findByTokenHash(hash).orElseThrow(this::invalid);
@@ -91,6 +97,7 @@ public class RefreshTokenService {
             int revoked = refreshTokenRepository.revokeLiveTokensInFamily(existing.getFamilyId(), now);
             if (revoked > 0) {
                 userRepository.clearActiveSessionById(existing.getUserId());
+                activeSessionStore.evictSession(existing.getUserId());
             }
             log.warn("AUTH_EVENT=REFRESH_REUSE_DETECTED userId={} familyId={} familyWasLive={}",
                     existing.getUserId(), existing.getFamilyId(), revoked > 0);

@@ -53,6 +53,8 @@ public class AuthenticationService {
     private final AppProperties appProperties;
     private final JwtTokenService jwtTokenService;
     private final RefreshTokenService refreshTokenService;
+    private final DeviceManagementService deviceManagementService;
+    private final ActiveSessionStore activeSessionStore;
     private volatile Clock clock;
 
     @Autowired
@@ -61,12 +63,16 @@ public class AuthenticationService {
             PasswordHashService passwordHashService,
             AppProperties appProperties,
             JwtTokenService jwtTokenService,
-            RefreshTokenService refreshTokenService) {
+            RefreshTokenService refreshTokenService,
+            DeviceManagementService deviceManagementService,
+            ActiveSessionStore activeSessionStore) {
         this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
         this.passwordHashService = Objects.requireNonNull(passwordHashService, "passwordHashService must not be null");
         this.appProperties = Objects.requireNonNull(appProperties, "appProperties must not be null");
         this.jwtTokenService = Objects.requireNonNull(jwtTokenService, "jwtTokenService must not be null");
         this.refreshTokenService = Objects.requireNonNull(refreshTokenService, "refreshTokenService must not be null");
+        this.deviceManagementService = Objects.requireNonNull(deviceManagementService, "deviceManagementService must not be null");
+        this.activeSessionStore = Objects.requireNonNull(activeSessionStore, "activeSessionStore must not be null");
         this.clock = Clock.systemUTC();
     }
 
@@ -122,17 +128,22 @@ public class AuthenticationService {
             log.info("AUTH_EVENT=PASSWORD_REHASHED userId={} phone={}", user.getId(), maskedPhone);
         }
 
+        // Enforce 1-device-per-student limit (ID-010, D-021) before establishing session
+        UUID deviceId = deviceManagementService.registerOrVerifyOnLogin(
+                user, request.deviceFingerprint(), request.deviceLabel(), now);
+
         UUID sessionId = UUID.randomUUID();
         user.recordSuccessfulLogin(sessionId);
         userRepository.saveAndFlush(user);
+        activeSessionStore.cacheActiveSession(user.getId(), sessionId);
 
         // Single active session (D-013): every refresh token of the previous session dies now.
         int revoked = userRepository.revokeActiveRefreshTokens(user.getId(), now);
-        IssuedRefreshToken refresh = refreshTokenService.issueNewFamily(user.getId(), now);
+        IssuedRefreshToken refresh = refreshTokenService.issueNewFamily(user.getId(), deviceId, now);
         AccessTokenView access = toView(jwtTokenService.issue(user.getId(), user.getRole().name(), sessionId, now), now);
 
-        log.info("AUTH_EVENT=LOGIN_SUCCESS userId={} phone={} role={} sessionId={} previousRefreshTokensRevoked={}",
-                user.getId(), maskedPhone, user.getRole(), sessionId, revoked);
+        log.info("AUTH_EVENT=LOGIN_SUCCESS userId={} phone={} role={} sessionId={} deviceId={} previousRefreshTokensRevoked={}",
+                user.getId(), maskedPhone, user.getRole(), sessionId, deviceId, revoked);
 
         LoginResponse body = new LoginResponse(
                 user.getId(),
@@ -159,12 +170,15 @@ public class AuthenticationService {
 
         Optional<User> userOpt = userRepository.findById(rotation.userId());
         User user = userOpt.orElse(null);
-        if (user == null || user.getStatus() != UserStatus.ACTIVE || user.getActiveSessionId() == null) {
+        if (user == null || user.getStatus() != UserStatus.ACTIVE || user.getActiveSessionId() == null
+                || !deviceManagementService.isDeviceActive(rotation.deviceId())) {
             userRepository.revokeActiveRefreshTokens(rotation.userId(), now);
-            log.warn("AUTH_EVENT=REFRESH_REJECTED reason=ACCOUNT_NOT_ACTIVE_OR_NO_SESSION userId={}", rotation.userId());
+            activeSessionStore.evictSession(rotation.userId());
+            log.warn("AUTH_EVENT=REFRESH_REJECTED reason=ACCOUNT_OR_DEVICE_NOT_ACTIVE userId={}", rotation.userId());
             throw new BusinessException(ErrorCode.SESSION_EXPIRED, "Session has expired. Please log in again");
         }
 
+        activeSessionStore.cacheActiveSession(user.getId(), user.getActiveSessionId());
         AccessTokenView access = toView(
                 jwtTokenService.issue(user.getId(), user.getRole().name(), user.getActiveSessionId(), now), now);
         log.info("AUTH_EVENT=REFRESH_SUCCESS userId={} sessionId={}", user.getId(), user.getActiveSessionId());
@@ -208,6 +222,7 @@ public class AuthenticationService {
             cleared = true;
         }
         int revoked = userRepository.revokeActiveRefreshTokens(user.getId(), now);
+        activeSessionStore.evictSession(user.getId());
         log.info("AUTH_EVENT=LOGOUT_SUCCESS userId={} phone={} sessionCleared={} revokedRefreshTokens={}",
                 user.getId(), PhoneNormalizer.maskSafe(user.getPhone()), cleared, revoked);
     }

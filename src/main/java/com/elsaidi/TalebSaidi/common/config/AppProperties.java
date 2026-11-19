@@ -52,6 +52,15 @@ public class AppProperties {
         private JwtProperties jwt = new JwtProperties();
         private PasswordProperties password = new PasswordProperties();
         private LoginProperties login = new LoginProperties();
+        private DeviceProperties device = new DeviceProperties();
+    }
+
+    @Getter
+    @Setter
+    public static class DeviceProperties {
+        private int maxStudentDevices = 1;
+        private boolean enforceDeviceLimitForStudentsOnly = true;
+        private String fingerprintPepper = "taleb_saidi_device_fp_pepper_2026_v1";
     }
 
     @Getter
