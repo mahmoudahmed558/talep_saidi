@@ -17,8 +17,9 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(12);
+    public PasswordEncoder passwordEncoder(AppProperties appProperties) {
+        int strength = Math.max(12, appProperties.getSecurity().getPassword().getBcryptStrength());
+        return new BCryptPasswordEncoder(strength);
     }
 
     @Bean
@@ -30,6 +31,9 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/ping/**",
                                 "/api/v1/auth/register/**",
+                                "/api/v1/auth/login",
+                                "/api/v1/auth/logout",
+                                "/api/v1/auth/users/*/change-password",
                                 "/actuator/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",

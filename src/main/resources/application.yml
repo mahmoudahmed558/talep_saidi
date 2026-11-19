@@ -62,6 +62,13 @@ app:
       secret: ${JWT_SECRET:dGFsZWJfc2FpZGlfZGV2X3NlY3JldF9rZXlfZm9yX2p3dF90b2tlbl9nZW5lcmF0aW9uXzIwMjY=}
       access-token-expiration-minutes: 60
       refresh-token-expiration-days: 7
+    password:
+      bcrypt-strength: 12
+      min-length: 8
+      max-length: 72
+    login:
+      max-failed-attempts: 5
+      lock-duration-minutes: 15
   otp:
     provider: ${OTP_PROVIDER:mock}
     length: 6

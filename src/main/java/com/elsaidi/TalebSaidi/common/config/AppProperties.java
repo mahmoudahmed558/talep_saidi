@@ -50,6 +50,23 @@ public class AppProperties {
     @Setter
     public static class SecurityProperties {
         private JwtProperties jwt = new JwtProperties();
+        private PasswordProperties password = new PasswordProperties();
+        private LoginProperties login = new LoginProperties();
+    }
+
+    @Getter
+    @Setter
+    public static class PasswordProperties {
+        private int bcryptStrength = 12;
+        private int minLength = 8;
+        private int maxLength = 72;
+    }
+
+    @Getter
+    @Setter
+    public static class LoginProperties {
+        private int maxFailedAttempts = 5;
+        private int lockDurationMinutes = 15;
     }
 
     @Getter

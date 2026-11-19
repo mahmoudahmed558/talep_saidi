@@ -5,7 +5,11 @@ import com.elsaidi.TalebSaidi.identity.domain.UserRole;
 import com.elsaidi.TalebSaidi.identity.domain.UserStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +19,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByPhone(String phone);
 
     Optional<User> findByEmailIgnoreCase(String email);
+
+    Optional<User> findByActiveSessionId(UUID activeSessionId);
 
     boolean existsByPhone(String phone);
 
@@ -27,4 +33,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     @EntityGraph(attributePaths = "studentProfile")
     Optional<User> findWithProfileByPhone(String phone);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "UPDATE refresh_tokens SET revoked_at = :now WHERE user_id = :userId AND revoked_at IS NULL", nativeQuery = true)
+    int revokeActiveRefreshTokens(@Param("userId") UUID userId, @Param("now") Instant now);
 }

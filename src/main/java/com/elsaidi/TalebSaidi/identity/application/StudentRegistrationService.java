@@ -40,7 +40,7 @@ public class StudentRegistrationService {
     private final UserLifecycleService userLifecycleService;
     private final UserRepository userRepository;
     private final OtpDeliveryService otpDeliveryService;
-    private final PasswordEncoder passwordEncoder;
+    private final PasswordHashService passwordHashService;
 
     /**
      * Registers a new student in {@link UserStatus#PENDING} state and dispatches the registration OTP.
@@ -62,7 +62,7 @@ public class StudentRegistrationService {
             }
         }
 
-        String passwordHash = passwordEncoder.encode(request.password());
+        String passwordHash = passwordHashService.hash(request.password());
 
         final UserAccountView createdAccount;
         try {
