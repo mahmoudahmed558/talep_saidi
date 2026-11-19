@@ -311,7 +311,7 @@ class V006ExamFreezeAndTuningMigrationTest {
                     EXPLAIN (ANALYZE, BUFFERS)
                     SELECT ac.id, ac.batch_id, ac.status
                     FROM activation_codes ac
-                    WHERE ac.code_hash = repeat('a', 64) AND ac.status = 'NEW'
+                    WHERE ac.code_hash = repeat('a', 64)::char(64) AND ac.status = 'NEW'
                     """, "ux_activation_code_hash");
 
             assertExplainUsesIndex(stmt, """

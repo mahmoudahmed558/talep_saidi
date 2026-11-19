@@ -32,11 +32,12 @@ FROM lessons
 WHERE course_id = '00000000-0000-7000-8000-000000000001'::uuid
   AND status = 'PENDING_REVIEW';
 
--- 4. Atomic activation code lookup/redemption predicate (Expected: Index Scan on activation_codes_code_hash_key)
+-- 4. Atomic activation code lookup/redemption predicate (Expected: Index Scan on ux_activation_code_hash)
+-- Note: cast parameter to ::char(64) so PostgreSQL uses bpchareq on ux_activation_code_hash instead of casting code_hash::text
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT ac.id, ac.batch_id, ac.status
 FROM activation_codes ac
-WHERE ac.code_hash = repeat('a', 64)
+WHERE ac.code_hash = repeat('a', 64)::char(64)
   AND ac.status = 'NEW'
   AND ac.batch_id IN (
       SELECT id
