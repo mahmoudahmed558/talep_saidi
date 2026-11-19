@@ -91,6 +91,7 @@ public class UserLifecycleService {
         User user = findUserOrThrow(userId);
         user.suspend();
         User saved = userRepository.saveAndFlush(user);
+        userRepository.revokeActiveRefreshTokens(userId, Instant.now());
         activeSessionStore.evictSession(userId);
         return toView(saved);
     }
@@ -108,6 +109,7 @@ public class UserLifecycleService {
         User user = findUserOrThrow(userId);
         user.softDisableAndAnonymize();
         User saved = userRepository.saveAndFlush(user);
+        userRepository.revokeActiveRefreshTokens(userId, Instant.now());
         activeSessionStore.evictSession(userId);
         return toView(saved);
     }

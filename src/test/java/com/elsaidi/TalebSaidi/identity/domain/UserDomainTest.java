@@ -151,4 +151,30 @@ class UserDomainTest {
         assertThat(user.getFailedLoginCount()).isZero();
         assertThat(user.getLockedUntil()).isNull();
     }
+
+    @Test
+    @DisplayName("ID-013: completePasswordReset replaces hash, clears active session and lockout, and rejects non-ACTIVE accounts")
+    void completePasswordReset_enforcesActiveStatusAndClearsSessionAndLockout() {
+        User active = User.createActive("01066667777", null, "$2a$12$oldHash", "Student", UserRole.STUDENT, Instant.now());
+        active.recordSuccessfulLogin(UUID.randomUUID());
+        active.recordFailedLogin(Instant.now(), 1, Duration.ofMinutes(15));
+        assertThat(active.getActiveSessionId()).isNotNull();
+        assertThat(active.getLockedUntil()).isNotNull();
+
+        active.completePasswordReset("$2a$12$newHash");
+        assertThat(active.getPasswordHash()).isEqualTo("$2a$12$newHash");
+        assertThat(active.getActiveSessionId()).isNull();
+        assertThat(active.getFailedLoginCount()).isZero();
+        assertThat(active.getLockedUntil()).isNull();
+
+        User pending = User.createPending("01066668888", null, "$2a$12$oldHash", "Pending", UserRole.STUDENT);
+        assertThatThrownBy(() -> pending.completePasswordReset("$2a$12$newHash"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.ACCOUNT_STATE_INVALID);
+
+        active.suspend();
+        assertThatThrownBy(() -> active.completePasswordReset("$2a$12$anotherHash"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.ACCOUNT_STATE_INVALID);
+    }
 }

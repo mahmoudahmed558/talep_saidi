@@ -27,7 +27,10 @@ management:
         include: health,info,metrics
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
+      show-components: when-authorized
+      roles:
+        - SUPER_ADMIN
       probes:
         enabled: true
 
@@ -79,6 +82,7 @@ app:
     device:
       max-student-devices: ${MAX_STUDENT_DEVICES:1}
       enforce-device-limit-for-students-only: true
+      revoke-devices-on-password-reset: ${REVOKE_DEVICES_ON_PASSWORD_RESET:false}
       fingerprint-pepper: ${DEVICE_FINGERPRINT_PEPPER:taleb_saidi_device_fp_pepper_2026_v1}
   otp:
     provider: ${OTP_PROVIDER:mock}

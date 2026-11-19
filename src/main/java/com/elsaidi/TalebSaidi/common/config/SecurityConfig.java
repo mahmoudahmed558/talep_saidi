@@ -9,11 +9,14 @@ import com.elsaidi.TalebSaidi.common.security.PlatformRoles;
 import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -30,6 +33,17 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder(strength);
     }
 
+    /**
+     * Disables Spring Boot's default {@code inMemoryUserDetailsManager} so no random development password
+     * is ever generated or printed to startup logs (ID-014). All authentication flows through JWT / Auth API.
+     */
+    @Bean
+    public UserDetailsService statelessUserDetailsService() {
+        return username -> {
+            throw new UsernameNotFoundException("Stateless JWT authentication only");
+        };
+    }
+
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
@@ -42,6 +56,7 @@ public class SecurityConfig {
         AuthRateLimitFilter rateLimitFilter = new AuthRateLimitFilter(rateLimitStore, captchaVerifier, appProperties);
         BearerTokenAuthenticationFilter bearerFilter = new BearerTokenAuthenticationFilter(accessTokenAuthenticator);
         return http
+                .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
@@ -58,11 +73,14 @@ public class SecurityConfig {
                                 "/api/v1/auth/logout",
                                 "/api/v1/auth/password/forgot",
                                 "/api/v1/auth/password/reset",
-                                "/actuator/**",
+                                "/actuator/health",
+                                "/actuator/health/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**"
                         ).permitAll()
+                        // Restrict non-health actuator endpoints (metrics/info) to SUPER_ADMIN (ID-014)
+                        .requestMatchers("/actuator/**").hasRole(PlatformRoles.SUPER_ADMIN)
                         // Strict RBAC route namespaces (ID-011): SUPER_ADMIN separated from SUPPORT
                         .requestMatchers("/api/v1/admin/**").hasRole(PlatformRoles.SUPER_ADMIN)
                         .requestMatchers("/api/v1/support/**").hasAnyRole(PlatformRoles.SUPER_ADMIN, PlatformRoles.SUPPORT)

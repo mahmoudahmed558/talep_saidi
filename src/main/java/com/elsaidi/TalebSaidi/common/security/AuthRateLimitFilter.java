@@ -79,6 +79,27 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                         writeError(request, response, ex.getErrorCode(), 0);
                         return;
                     }
+                    if ("/api/v1/auth/password/forgot".equals(uri)) {
+                        RateLimitStore.RateLimitDecision decision = rateLimitStore.tryConsume(
+                                "ip:pwforgot:" + clientIp, props.getOtpPerIpPerHour(), Duration.ofHours(1));
+                        if (!decision.allowed()) {
+                            log.warn("SECURITY_ALERT=RATE_LIMIT_EXCEEDED endpoint={} clientIp={} count={} limit={}",
+                                    uri, clientIp, decision.currentCount(), decision.limit());
+                            writeError(request, response, ErrorCode.RATE_LIMIT_EXCEEDED, decision.retryAfterSeconds());
+                            return;
+                        }
+                    }
+                } else if ("/api/v1/auth/password/reset".equals(uri)
+                        || "/api/v1/auth/register/verify".equals(uri)
+                        || "/api/v1/auth/register/verify-otp".equals(uri)) {
+                    RateLimitStore.RateLimitDecision decision = rateLimitStore.tryConsume(
+                            "ip:otpverify:" + clientIp, props.getLoginPerIpPerMinute(), Duration.ofMinutes(1));
+                    if (!decision.allowed()) {
+                        log.warn("SECURITY_ALERT=RATE_LIMIT_EXCEEDED endpoint={} clientIp={} count={} limit={}",
+                                uri, clientIp, decision.currentCount(), decision.limit());
+                        writeError(request, response, ErrorCode.RATE_LIMIT_EXCEEDED, decision.retryAfterSeconds());
+                        return;
+                    }
                 }
             }
             chain.doFilter(request, response);

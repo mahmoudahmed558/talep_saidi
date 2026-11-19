@@ -104,6 +104,7 @@ public class AuthenticationController {
         passwordHashService.changePassword(principal.userId(), request.currentPassword(), request.newPassword());
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookieSupport.clear())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(ApiResponse.success("Password changed successfully", null));
     }
 }

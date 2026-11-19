@@ -61,6 +61,7 @@ public class AppProperties {
     public static class DeviceProperties {
         private int maxStudentDevices = 1;
         private boolean enforceDeviceLimitForStudentsOnly = true;
+        private boolean revokeDevicesOnPasswordReset = false;
         private String fingerprintPepper = "taleb_saidi_device_fp_pepper_2026_v1";
     }
 

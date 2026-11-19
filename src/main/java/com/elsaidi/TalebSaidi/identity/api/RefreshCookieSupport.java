@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
 import java.time.Duration;
 
 /**
@@ -71,8 +72,32 @@ public class RefreshCookieSupport {
             throw new BusinessException(ErrorCode.ACCESS_DENIED, "Missing anti-CSRF request header");
         }
         String origin = request.getHeader("Origin");
-        if (origin != null && !appProperties.getCors().getAllowedOrigins().contains(origin)) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED, "Origin is not allowed");
+        if (origin != null) {
+            if (!appProperties.getCors().getAllowedOrigins().contains(origin)) {
+                throw new BusinessException(ErrorCode.ACCESS_DENIED, "Origin is not allowed");
+            }
+            return;
+        }
+        String referer = request.getHeader("Referer");
+        if (referer != null && !referer.isBlank()) {
+            String refererOrigin = extractOrigin(referer);
+            if (refererOrigin == null || !appProperties.getCors().getAllowedOrigins().contains(refererOrigin)) {
+                throw new BusinessException(ErrorCode.ACCESS_DENIED, "Referer origin is not allowed");
+            }
+        }
+    }
+
+    private static String extractOrigin(String url) {
+        try {
+            URI uri = URI.create(url.trim());
+            if (uri.getScheme() == null || uri.getHost() == null) {
+                return null;
+            }
+            return uri.getPort() > 0
+                    ? uri.getScheme() + "://" + uri.getHost() + ":" + uri.getPort()
+                    : uri.getScheme() + "://" + uri.getHost();
+        } catch (IllegalArgumentException ex) {
+            return null;
         }
     }
 }

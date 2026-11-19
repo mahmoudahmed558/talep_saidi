@@ -206,6 +206,23 @@ public class User extends BaseEntity {
         this.passwordHash = requireNonBlank(newPasswordHash, "passwordHash");
     }
 
+    /**
+     * Completes an OTP-verified password recovery (ID-013): replaces password hash, terminates any active session,
+     * and clears prior brute-force lockout counters so the verified account owner can immediately re-authenticate.
+     */
+    public void completePasswordReset(String newPasswordHash) {
+        if (this.status != UserStatus.ACTIVE) {
+            throw new BusinessException(
+                    ErrorCode.ACCOUNT_STATE_INVALID,
+                    "Password reset is only permitted for ACTIVE accounts"
+            );
+        }
+        this.passwordHash = requireNonBlank(newPasswordHash, "passwordHash");
+        this.activeSessionId = null;
+        this.failedLoginCount = 0;
+        this.lockedUntil = null;
+    }
+
     public void recordFailedLogin(Instant now, int maxAttempts, Duration lockDuration) {
         if (this.status == UserStatus.DELETED) {
             return;
