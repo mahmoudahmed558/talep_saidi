@@ -16,4 +16,5 @@
 | 2026-11-19 | 03_DATABASE | DB-010 | Transactions & Concurrency strategy + 10-thread test | PASS | `8c0dd69` |
 | 2026-11-19 | 03_DATABASE | DB-011 | PostgreSQL 18 compatibility audit & architecture test | PASS | `8c0dd69` |
 | 2026-11-19 | 03_DATABASE | DB-012 | Backup & Restore runbook + automated pg_dump/restore test | PASS | `8c0dd69` |
-| 2026-11-19 | 04_IDENTITY_SECURITY | ID-001 | User & StudentProfile domain entities, enums, lifecycle, PhoneNormalizer, UserLifecycleService + 10 unit/integration tests | PASS | Pending Commit |
+| 2026-11-19 | 04_IDENTITY_SECURITY | ID-001 | User & StudentProfile domain entities, enums, lifecycle, PhoneNormalizer, UserLifecycleService + 10 unit/integration tests | PASS | `e2fb3d3` |
+| 2026-11-19 | 04_IDENTITY_SECURITY | ID-002 | Egyptian phone normalization (E.164), carrier detection (010/011/012/015), @EgyptianPhone Bean Validation, PII masking, PhoneNumber VO + 34 tests | PASS | Pending Commit |
