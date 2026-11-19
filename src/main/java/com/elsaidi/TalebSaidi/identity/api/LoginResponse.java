@@ -7,7 +7,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Public response DTO returned upon successful authentication (ID-006).
+ * Public response DTO returned upon successful authentication (ID-006, ID-008).
+ * The refresh token is never included: it is set as an HttpOnly cookie by the controller.
  */
 public record LoginResponse(
         UUID userId,
@@ -17,6 +18,7 @@ public record LoginResponse(
         String fullName,
         UserRole role,
         UserStatus status,
-        Instant loginAt
+        Instant loginAt,
+        AccessTokenView accessToken
 ) {
 }

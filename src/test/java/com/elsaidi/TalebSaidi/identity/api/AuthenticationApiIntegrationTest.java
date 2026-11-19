@@ -98,7 +98,7 @@ class AuthenticationApiIntegrationTest {
         mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
                 .apply(springSecurity())
                 .build();
-        baseTime = Instant.parse("2026-11-19T17:30:00Z");
+        baseTime = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         authenticationService.setClock(Clock.fixed(baseTime, ZoneOffset.UTC));
     }
 
@@ -314,7 +314,7 @@ class AuthenticationApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        UUID sessionId = UUID.fromString(objectMapper.readTree(loginJson).at("/data/sessionId").asText());
+        String accessToken = objectMapper.readTree(loginJson).at("/data/accessToken/accessToken").asText();
 
         // Seed an active refresh_token row in PostgreSQL for this user
         UUID refreshId = UUID.randomUUID();
@@ -328,10 +328,10 @@ class AuthenticationApiIntegrationTest {
         );
 
         // 1st Logout call
-        LogoutRequest logoutReq = new LogoutRequest(created.id(), sessionId);
+        // Logout identity comes from the verified bearer token only (no client-supplied ids)
         mockMvc.perform(post("/api/v1/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(logoutReq)))
+                        .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
@@ -349,7 +349,7 @@ class AuthenticationApiIntegrationTest {
         // 2nd & 3rd Repeated Logout calls (خروج متكرر) -> must succeed idempotently with 200 OK
         mockMvc.perform(post("/api/v1/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(logoutReq)))
+                        .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
@@ -376,28 +376,33 @@ class AuthenticationApiIntegrationTest {
                 true
         );
 
-        // Establish active session
-        mockMvc.perform(post("/api/v1/auth/login")
+        // Establish active session and capture the bearer token
+        String changePwLoginJson = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest(phone, oldPass))))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String accessToken = objectMapper.readTree(changePwLoginJson).at("/data/accessToken/accessToken").asText();
 
         // 1. Wrong current password -> 401 SEC-004
-        mockMvc.perform(post("/api/v1/auth/users/" + created.id() + "/change-password")
+        mockMvc.perform(post("/api/v1/auth/change-password")
+                        .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ChangePasswordRequest("WrongCurrent#1", newPass))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("SEC-004"));
 
         // 2. Identical new password -> 400 GEN-002
-        mockMvc.perform(post("/api/v1/auth/users/" + created.id() + "/change-password")
+        mockMvc.perform(post("/api/v1/auth/change-password")
+                        .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ChangePasswordRequest(oldPass, oldPass))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("GEN-002"));
 
         // 3. Valid password change -> 200 OK
-        mockMvc.perform(post("/api/v1/auth/users/" + created.id() + "/change-password")
+        mockMvc.perform(post("/api/v1/auth/change-password")
+                        .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ChangePasswordRequest(oldPass, newPass))))
                 .andExpect(status().isOk())

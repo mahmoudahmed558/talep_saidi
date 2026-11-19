@@ -37,4 +37,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "UPDATE refresh_tokens SET revoked_at = :now WHERE user_id = :userId AND revoked_at IS NULL", nativeQuery = true)
     int revokeActiveRefreshTokens(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "UPDATE users SET active_session_id = NULL WHERE id = :userId", nativeQuery = true)
+    int clearActiveSessionById(@Param("userId") UUID userId);
 }

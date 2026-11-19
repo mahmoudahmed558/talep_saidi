@@ -60,8 +60,15 @@ app:
   security:
     jwt:
       secret: ${JWT_SECRET:dGFsZWJfc2FpZGlfZGV2X3NlY3JldF9rZXlfZm9yX2p3dF90b2tlbl9nZW5lcmF0aW9uXzIwMjY=}
-      access-token-expiration-minutes: 60
+      issuer: taleb-saidi
+      audience: taleb-saidi-api
+      access-token-expiration-minutes: 15
       refresh-token-expiration-days: 7
+      refresh-cookie:
+        name: refresh_token
+        secure: ${REFRESH_COOKIE_SECURE:true}
+        same-site: Strict
+        path: /api/v1/auth
     password:
       bcrypt-strength: 12
       min-length: 8

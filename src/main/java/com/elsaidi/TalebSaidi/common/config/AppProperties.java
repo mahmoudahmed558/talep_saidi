@@ -75,8 +75,20 @@ public class AppProperties {
         @NotBlank
         private String secret;
 
-        private long accessTokenExpirationMinutes = 60;
+        private String issuer = "taleb-saidi";
+        private String audience = "taleb-saidi-api";
+        private long accessTokenExpirationMinutes = 15;
         private long refreshTokenExpirationDays = 7;
+        private RefreshCookieProperties refreshCookie = new RefreshCookieProperties();
+    }
+
+    @Getter
+    @Setter
+    public static class RefreshCookieProperties {
+        private String name = "refresh_token";
+        private boolean secure = true;
+        private String sameSite = "Strict";
+        private String path = "/api/v1/auth";
     }
 
     @Getter
