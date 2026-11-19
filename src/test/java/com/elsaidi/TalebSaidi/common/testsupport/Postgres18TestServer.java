@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Comparator;
 import java.util.UUID;
@@ -114,12 +115,53 @@ public final class Postgres18TestServer implements AutoCloseable {
         return jdbcUrl;
     }
 
+    public String getDbName() {
+        return dbName;
+    }
+
+    public String getHost() {
+        String sub = jdbcUrl.substring("jdbc:postgresql://".length());
+        int slash = sub.indexOf('/');
+        String hostPort = sub.substring(0, slash);
+        int colon = hostPort.indexOf(':');
+        return colon >= 0 ? hostPort.substring(0, colon) : hostPort;
+    }
+
+    public int getPort() {
+        String sub = jdbcUrl.substring("jdbc:postgresql://".length());
+        int slash = sub.indexOf('/');
+        String hostPort = sub.substring(0, slash);
+        int colon = hostPort.indexOf(':');
+        return colon >= 0 ? Integer.parseInt(hostPort.substring(colon + 1)) : 5432;
+    }
+
     public String getUsername() {
         return username;
     }
 
     public String getPassword() {
         return password;
+    }
+
+    public void createDatabase(String name) {
+        try (Connection conn = DriverManager.getConnection(adminJdbcUrl, username, password);
+             Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE DATABASE " + name);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to create database " + name, e);
+        }
+    }
+
+    public void dropDatabase(String name) {
+        try (Connection conn = DriverManager.getConnection(adminJdbcUrl, username, password);
+             Statement stmt = conn.createStatement()) {
+            stmt.execute("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)");
+        } catch (Exception ignored) {
+        }
+    }
+
+    public String getJdbcUrlFor(String name) {
+        return jdbcUrl.substring(0, jdbcUrl.lastIndexOf('/') + 1) + name;
     }
 
     @Override
