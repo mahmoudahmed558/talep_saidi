@@ -4,6 +4,7 @@ import com.elsaidi.TalebSaidi.identity.domain.User;
 import com.elsaidi.TalebSaidi.identity.domain.UserRole;
 import com.elsaidi.TalebSaidi.identity.domain.UserStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -12,6 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,4 +52,23 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     @Query("SELECT u.activeSessionId FROM User u WHERE u.id = :userId AND u.status = com.elsaidi.TalebSaidi.identity.domain.UserStatus.ACTIVE")
     Optional<UUID> findActiveSessionIdIfActive(@Param("userId") UUID userId);
+
+    List<User> findAllByIdIn(Collection<UUID> ids);
+
+    @EntityGraph(attributePaths = "studentProfile")
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.role = com.elsaidi.TalebSaidi.identity.domain.UserRole.STUDENT
+              AND u.status <> com.elsaidi.TalebSaidi.identity.domain.UserStatus.DELETED
+              AND (
+                  LOWER(u.fullName) LIKE LOWER(CONCAT('%', :term, '%'))
+                  OR u.phone = :normalizedPhone
+                  OR u.phone LIKE CONCAT('%', :term, '%')
+              )
+            ORDER BY u.createdAt DESC
+            """)
+    List<User> searchStudents(
+            @Param("term") String term,
+            @Param("normalizedPhone") String normalizedPhone,
+            Pageable pageable);
 }

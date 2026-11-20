@@ -1,19 +1,27 @@
 package com.elsaidi.TalebSaidi.teacherspace.application;
 
+import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
+import com.elsaidi.TalebSaidi.common.security.StaffPermission;
 import com.elsaidi.TalebSaidi.common.security.TenantDatabaseSessionHelper;
 import com.elsaidi.TalebSaidi.identity.api.UserAccountView;
+import com.elsaidi.TalebSaidi.identity.api.UserSummaryView;
+import com.elsaidi.TalebSaidi.identity.application.PasswordHashService;
 import com.elsaidi.TalebSaidi.identity.application.UserLifecycleService;
 import com.elsaidi.TalebSaidi.identity.domain.UserRole;
 import com.elsaidi.TalebSaidi.teacherspace.api.CreateTeacherSpaceRequest;
+import com.elsaidi.TalebSaidi.teacherspace.api.InviteStaffRequest;
 import com.elsaidi.TalebSaidi.teacherspace.api.PublicTeacherProfileView;
 import com.elsaidi.TalebSaidi.teacherspace.api.TeacherProfileView;
 import com.elsaidi.TalebSaidi.teacherspace.api.TeacherStaffView;
+import com.elsaidi.TalebSaidi.teacherspace.api.TeamMemberView;
 import com.elsaidi.TalebSaidi.teacherspace.api.UpdateTeacherLimitsRequest;
 import com.elsaidi.TalebSaidi.teacherspace.api.UpdateTeacherProfileRequest;
+import com.elsaidi.TalebSaidi.teacherspace.domain.StaffPermissionGrant;
 import com.elsaidi.TalebSaidi.teacherspace.domain.TeacherProfile;
 import com.elsaidi.TalebSaidi.teacherspace.domain.TeacherStaff;
+import com.elsaidi.TalebSaidi.teacherspace.infrastructure.StaffPermissionRepository;
 import com.elsaidi.TalebSaidi.teacherspace.infrastructure.TeacherProfileRepository;
 import com.elsaidi.TalebSaidi.teacherspace.infrastructure.TeacherStaffRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,12 +30,18 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Core tenant orchestration service for teacher space lifecycle (TEN-001)
- * and assistant membership linkage (TEN-002, BR-03).
+ * Core tenant orchestration service for teacher space lifecycle (TEN-001),
+ * assistant membership linkage (TEN-002, BR-03), team onboarding & audit (TEN-005),
+ * and server-side quota enforcement (TEN-006).
  */
 @Slf4j
 @Service
@@ -36,8 +50,13 @@ public class TeacherSpaceService {
 
     private final TeacherProfileRepository teacherProfileRepository;
     private final TeacherStaffRepository teacherStaffRepository;
+    private final StaffPermissionRepository staffPermissionRepository;
     private final UserLifecycleService userLifecycleService;
+    private final PasswordHashService passwordHashService;
+    private final StaffPermissionService staffPermissionService;
+    private final TeacherQuotaService teacherQuotaService;
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
+    private final AuditTrailPublisher auditTrailPublisher;
 
     @Transactional
     public TeacherProfileView createTeacherSpace(CreateTeacherSpaceRequest request) {
@@ -62,10 +81,18 @@ public class TeacherSpaceService {
                 request.subject(),
                 request.bio(),
                 request.maxStudents(),
-                request.maxStaff()
+                request.maxStaff(),
+                request.maxVideoAssets(),
+                request.maxVideoMinutes()
         );
 
         TeacherProfile saved = teacherProfileRepository.saveAndFlush(profile);
+        auditTrailPublisher.publish(
+                "TEACHER_SPACE_CREATED",
+                "TEACHER_PROFILE",
+                saved.getUserId().toString(),
+                Map.of("slug", saved.getSlug(), "maxStudents", saved.getMaxStudents(), "maxStaff", saved.getMaxStaff())
+        );
         log.info("Created teacher space tenant: teacherId={}, slug={}", saved.getUserId(), saved.getSlug());
         return toProfileView(saved);
     }
@@ -75,6 +102,7 @@ public class TeacherSpaceService {
         TeacherProfile profile = findTeacherProfileOrThrow(teacherId);
         profile.activate();
         TeacherProfile saved = teacherProfileRepository.saveAndFlush(profile);
+        auditTrailPublisher.publish("TEACHER_SPACE_ACTIVATED", "TEACHER_PROFILE", teacherId.toString(), Map.of());
         log.info("Activated teacher space tenant: teacherId={}", teacherId);
         return toProfileView(saved);
     }
@@ -84,6 +112,7 @@ public class TeacherSpaceService {
         TeacherProfile profile = findTeacherProfileOrThrow(teacherId);
         profile.suspend();
         TeacherProfile saved = teacherProfileRepository.saveAndFlush(profile);
+        auditTrailPublisher.publish("TEACHER_SPACE_SUSPENDED", "TEACHER_PROFILE", teacherId.toString(), Map.of());
         log.warn("Suspended teacher space tenant: teacherId={}", teacherId);
         return toProfileView(saved);
     }
@@ -97,15 +126,33 @@ public class TeacherSpaceService {
         }
         profile.updateProfile(request.displayName(), request.subject(), request.bio());
         TeacherProfile saved = teacherProfileRepository.saveAndFlush(profile);
+        auditTrailPublisher.publish("TEACHER_PROFILE_UPDATED", "TEACHER_PROFILE", teacherId.toString(), Map.of());
         return toProfileView(saved);
     }
 
     @Transactional
     public TeacherProfileView updateTeacherLimits(UUID teacherId, UpdateTeacherLimitsRequest request) {
         TeacherProfile profile = findTeacherProfileOrThrow(teacherId);
-        profile.updateLimits(request.maxStudents(), request.maxStaff());
+        profile.updateLimits(
+                request.maxStudents(),
+                request.maxStaff(),
+                request.maxVideoAssets(),
+                request.maxVideoMinutes()
+        );
         TeacherProfile saved = teacherProfileRepository.saveAndFlush(profile);
-        log.info("Updated limits for teacher {}: maxStudents={}, maxStaff={}", teacherId, request.maxStudents(), request.maxStaff());
+        auditTrailPublisher.publish(
+                "TEACHER_LIMITS_UPDATED",
+                "TEACHER_PROFILE",
+                teacherId.toString(),
+                Map.of(
+                        "maxStudents", saved.getMaxStudents(),
+                        "maxStaff", saved.getMaxStaff(),
+                        "maxVideoAssets", saved.getMaxVideoAssets(),
+                        "maxVideoMinutes", saved.getMaxVideoMinutes()
+                )
+        );
+        log.info("Updated limits for teacher {}: maxStudents={}, maxStaff={}, maxVideoAssets={}, maxVideoMinutes={}",
+                teacherId, saved.getMaxStudents(), saved.getMaxStaff(), saved.getMaxVideoAssets(), saved.getMaxVideoMinutes());
         return toProfileView(saved);
     }
 
@@ -142,16 +189,7 @@ public class TeacherSpaceService {
 
     @Transactional
     public TeacherStaffView addStaffMember(UUID teacherId, UUID staffUserId) {
-        tenantDbSessionHelper.bindTransactionTenant(teacherId);
-        TeacherProfile profile = findTeacherProfileOrThrow(teacherId);
-        if (!profile.isActive()) {
-            throw new BusinessException(ErrorCode.TEACHER_SUSPENDED, "Cannot add staff to a suspended teacher space");
-        }
-
-        long currentStaffCount = teacherStaffRepository.countByTeacherId(teacherId);
-        if (currentStaffCount >= profile.getMaxStaff()) {
-            throw new BusinessException(ErrorCode.STAFF_LIMIT_EXCEEDED, "Teacher space has reached maximum staff limit of " + profile.getMaxStaff());
-        }
+        teacherQuotaService.assertCanAddStaff(teacherId);
 
         UserAccountView staffAccount = userLifecycleService.getById(staffUserId);
         if (staffAccount.role() != UserRole.MODERATOR) {
@@ -165,6 +203,12 @@ public class TeacherSpaceService {
         TeacherStaff staff = TeacherStaff.create(teacherId, staffUserId);
         try {
             TeacherStaff saved = teacherStaffRepository.saveAndFlush(staff);
+            auditTrailPublisher.publish(
+                    "STAFF_ADDED",
+                    "TEACHER_STAFF",
+                    saved.getId().toString(),
+                    Map.of("teacherId", teacherId.toString(), "staffUserId", staffUserId.toString())
+            );
             log.info("Added staff member: staffId={}, teacherId={}, staffUserId={}", saved.getId(), teacherId, staffUserId);
             return toStaffView(saved);
         } catch (DataIntegrityViolationException ex) {
@@ -174,11 +218,70 @@ public class TeacherSpaceService {
     }
 
     @Transactional
+    public TeamMemberView inviteStaffMember(UUID teacherId, InviteStaffRequest request) {
+        teacherQuotaService.assertCanAddStaff(teacherId);
+
+        String passwordHash = passwordHashService.hash(request.temporaryPassword());
+        UserAccountView createdUser = userLifecycleService.createAccount(
+                request.phone(),
+                request.email(),
+                passwordHash,
+                request.fullName(),
+                UserRole.MODERATOR,
+                true
+        );
+
+        TeacherStaff staff = teacherStaffRepository.saveAndFlush(TeacherStaff.create(teacherId, createdUser.id()));
+
+        Set<StaffPermission> initialPermissions = EnumSet.noneOf(StaffPermission.class);
+        if (request.bundle() != null) {
+            initialPermissions.addAll(request.bundle().getPermissions());
+        }
+        if (request.permissions() != null && !request.permissions().isEmpty()) {
+            initialPermissions.addAll(request.permissions());
+        }
+        if (!initialPermissions.isEmpty()) {
+            staffPermissionService.grantPermissions(teacherId, createdUser.id(), initialPermissions);
+        }
+
+        auditTrailPublisher.publish(
+                "STAFF_INVITED",
+                "TEACHER_STAFF",
+                staff.getId().toString(),
+                Map.of(
+                        "teacherId", teacherId.toString(),
+                        "staffUserId", createdUser.id().toString(),
+                        "maskedPhone", createdUser.maskedPhone(),
+                        "permissions", initialPermissions.stream().map(Enum::name).sorted().toList()
+                )
+        );
+        log.info("Invited and bound new assistant staffId={} staffUserId={} to teacherId={}",
+                staff.getId(), createdUser.id(), teacherId);
+
+        return new TeamMemberView(
+                staff.getId(),
+                staff.getTeacherId(),
+                createdUser.id(),
+                createdUser.fullName(),
+                createdUser.maskedPhone(),
+                staff.getStatus(),
+                Collections.unmodifiableSet(initialPermissions),
+                staff.getCreatedAt()
+        );
+    }
+
+    @Transactional
     public TeacherStaffView disableStaffMember(UUID teacherId, UUID staffUserId) {
         tenantDbSessionHelper.bindTransactionTenant(teacherId);
         TeacherStaff staff = findStaffOrThrow(teacherId, staffUserId);
         staff.disable();
         TeacherStaff saved = teacherStaffRepository.saveAndFlush(staff);
+        auditTrailPublisher.publish(
+                "STAFF_DISABLED",
+                "TEACHER_STAFF",
+                saved.getId().toString(),
+                Map.of("teacherId", teacherId.toString(), "staffUserId", staffUserId.toString())
+        );
         log.info("Disabled staff member: teacherId={}, staffUserId={}", teacherId, staffUserId);
         return toStaffView(saved);
     }
@@ -189,6 +292,12 @@ public class TeacherSpaceService {
         TeacherStaff staff = findStaffOrThrow(teacherId, staffUserId);
         staff.enable();
         TeacherStaff saved = teacherStaffRepository.saveAndFlush(staff);
+        auditTrailPublisher.publish(
+                "STAFF_ENABLED",
+                "TEACHER_STAFF",
+                saved.getId().toString(),
+                Map.of("teacherId", teacherId.toString(), "staffUserId", staffUserId.toString())
+        );
         log.info("Enabled staff member: teacherId={}, staffUserId={}", teacherId, staffUserId);
         return toStaffView(saved);
     }
@@ -200,6 +309,45 @@ public class TeacherSpaceService {
         return teacherStaffRepository.findAllByTeacherId(teacherId).stream()
                 .map(this::toStaffView)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeamMemberView> listTeamMembers(UUID teacherId) {
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
+        findTeacherProfileOrThrow(teacherId);
+
+        List<TeacherStaff> staffRows = teacherStaffRepository.findAllByTeacherId(teacherId);
+        if (staffRows.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> staffIds = staffRows.stream().map(TeacherStaff::getId).toList();
+        List<UUID> staffUserIds = staffRows.stream().map(TeacherStaff::getStaffUserId).toList();
+
+        Map<UUID, UserSummaryView> userSummaries = userLifecycleService.getSummariesByIds(staffUserIds);
+        Map<UUID, Set<StaffPermission>> permissionsByStaffId = new HashMap<>();
+        for (StaffPermissionGrant grant : staffPermissionRepository.findAllByIdStaffIdIn(staffIds)) {
+            permissionsByStaffId
+                    .computeIfAbsent(grant.getStaffId(), k -> EnumSet.noneOf(StaffPermission.class))
+                    .add(grant.getPermission());
+        }
+
+        return staffRows.stream().map(row -> {
+            UserSummaryView userSummary = userSummaries.get(row.getStaffUserId());
+            String fullName = userSummary != null ? userSummary.fullName() : "";
+            String maskedPhone = userSummary != null ? userSummary.maskedPhone() : "";
+            Set<StaffPermission> perms = permissionsByStaffId.getOrDefault(row.getId(), Collections.emptySet());
+            return new TeamMemberView(
+                    row.getId(),
+                    row.getTeacherId(),
+                    row.getStaffUserId(),
+                    fullName,
+                    maskedPhone,
+                    row.getStatus(),
+                    Collections.unmodifiableSet(perms),
+                    row.getCreatedAt()
+            );
+        }).toList();
     }
 
     private TeacherProfile findTeacherProfileOrThrow(UUID teacherId) {
@@ -222,6 +370,8 @@ public class TeacherSpaceService {
                 p.getStatus(),
                 p.getMaxStudents(),
                 p.getMaxStaff(),
+                p.getMaxVideoAssets(),
+                p.getMaxVideoMinutes(),
                 p.getCreatedAt()
         );
     }

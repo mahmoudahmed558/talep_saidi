@@ -3,6 +3,7 @@ package com.elsaidi.TalebSaidi.teacherspace.api;
 import com.elsaidi.TalebSaidi.common.api.ApiResponse;
 import com.elsaidi.TalebSaidi.common.security.TeacherScope;
 import com.elsaidi.TalebSaidi.common.security.rbac.TeacherOnly;
+import com.elsaidi.TalebSaidi.teacherspace.application.TeacherQuotaService;
 import com.elsaidi.TalebSaidi.teacherspace.application.TeacherSpaceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,6 +36,7 @@ import java.util.UUID;
 public class TeacherSpaceController {
 
     private final TeacherSpaceService teacherSpaceService;
+    private final TeacherQuotaService teacherQuotaService;
     private final TeacherScope teacherScope;
 
     @GetMapping("/profile")
@@ -43,6 +45,14 @@ public class TeacherSpaceController {
         UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
         TeacherProfileView view = teacherSpaceService.getTeacherProfile(effectiveTeacherId);
         return ResponseEntity.ok(ApiResponse.success("Teacher profile retrieved successfully", view));
+    }
+
+    @GetMapping("/quotas")
+    @Operation(summary = "Get current capacity quotas and live usage (students, staff, video) for this space")
+    public ResponseEntity<ApiResponse<TeacherQuotaUsageView>> getMyQuotaUsage() {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        TeacherQuotaUsageView usage = teacherQuotaService.getQuotaUsage(effectiveTeacherId);
+        return ResponseEntity.ok(ApiResponse.success("Teacher quota usage retrieved successfully", usage));
     }
 
     @PutMapping("/profile")
@@ -62,6 +72,14 @@ public class TeacherSpaceController {
         return ResponseEntity.ok(ApiResponse.success("Staff list retrieved successfully", staffList));
     }
 
+    @GetMapping("/team")
+    @Operation(summary = "List enriched team roster including assistant names, masked phones, status, and live permissions")
+    public ResponseEntity<ApiResponse<List<TeamMemberView>>> listTeam() {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        List<TeamMemberView> team = teacherSpaceService.listTeamMembers(effectiveTeacherId);
+        return ResponseEntity.ok(ApiResponse.success("Team roster retrieved successfully", team));
+    }
+
     @PostMapping("/staff")
     @Operation(summary = "Bind an assistant (MODERATOR) to this teacher space (strictly 1 teacher per assistant)")
     public ResponseEntity<ApiResponse<TeacherStaffView>> addStaff(
@@ -70,6 +88,16 @@ public class TeacherSpaceController {
         TeacherStaffView view = teacherSpaceService.addStaffMember(effectiveTeacherId, request.staffUserId());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Staff member added successfully", view));
+    }
+
+    @PostMapping("/staff/invite")
+    @Operation(summary = "Invite/create a new assistant (MODERATOR) directly inside the authenticated teacher space with starter permissions")
+    public ResponseEntity<ApiResponse<TeamMemberView>> inviteStaff(
+            @Valid @RequestBody InviteStaffRequest request) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        TeamMemberView view = teacherSpaceService.inviteStaffMember(effectiveTeacherId, request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Staff member invited successfully", view));
     }
 
     @PatchMapping("/staff/{staffUserId}/disable")

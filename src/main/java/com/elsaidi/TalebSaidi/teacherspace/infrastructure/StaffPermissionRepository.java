@@ -18,6 +18,8 @@ public interface StaffPermissionRepository extends JpaRepository<StaffPermission
 
     List<StaffPermissionGrant> findAllByIdStaffId(UUID staffId);
 
+    List<StaffPermissionGrant> findAllByIdStaffIdIn(Collection<UUID> staffIds);
+
     boolean existsByIdStaffIdAndIdPermission(UUID staffId, StaffPermission permission);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

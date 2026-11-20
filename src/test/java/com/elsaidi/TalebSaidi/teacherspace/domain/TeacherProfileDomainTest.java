@@ -37,6 +37,8 @@ class TeacherProfileDomainTest {
         assertThat(profile.isActive()).isTrue();
         assertThat(profile.getMaxStudents()).isEqualTo(TeacherProfile.DEFAULT_MAX_STUDENTS);
         assertThat(profile.getMaxStaff()).isEqualTo(TeacherProfile.DEFAULT_MAX_STAFF);
+        assertThat(profile.getMaxVideoAssets()).isEqualTo(TeacherProfile.DEFAULT_MAX_VIDEO_ASSETS);
+        assertThat(profile.getMaxVideoMinutes()).isEqualTo(TeacherProfile.DEFAULT_MAX_VIDEO_MINUTES);
         assertThat(profile.getCreatedAt()).isNotNull();
     }
 
@@ -158,8 +160,20 @@ class TeacherProfileDomainTest {
         assertThat(profile.getSubject()).isEqualTo("تاريخ وجغرافيا");
         assertThat(profile.getBio()).isEqualTo("نبذة محدثة");
 
-        profile.updateLimits(30000, 15);
+        profile.updateLimits(30000, 15, 1200, 24000);
         assertThat(profile.getMaxStudents()).isEqualTo(30000);
         assertThat(profile.getMaxStaff()).isEqualTo(15);
+        assertThat(profile.getMaxVideoAssets()).isEqualTo(1200);
+        assertThat(profile.getMaxVideoMinutes()).isEqualTo(24000);
+
+        assertThatThrownBy(() -> profile.updateLimits(30000, 15, -1, 100))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.VALIDATION_FAILED);
+
+        assertThatThrownBy(() -> profile.updateLimits(30000, 15, 10, -5))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.VALIDATION_FAILED);
     }
 }

@@ -205,11 +205,14 @@ class CrossTenantMatrixIntegrationTest {
             // Self-scoped identity endpoints (ID-011)
             "GET /api/v1/teacher/me",
             "GET /api/v1/teacher/owner-profile",
-            // Self-scoped teacher space & staff management endpoints (TEN-001, TEN-002)
+            // Self-scoped teacher space & staff management endpoints (TEN-001, TEN-002, TEN-005, TEN-006)
             "GET /api/v1/teacher/profile",
+            "GET /api/v1/teacher/quotas",
             "PUT /api/v1/teacher/profile",
             "GET /api/v1/teacher/staff",
+            "GET /api/v1/teacher/team",
             "POST /api/v1/teacher/staff",
+            "POST /api/v1/teacher/staff/invite",
             "PATCH /api/v1/teacher/staff/{staffUserId}/disable",
             "PATCH /api/v1/teacher/staff/{staffUserId}/enable",
             // Permission catalog & per-staff permission endpoints (TEN-003)

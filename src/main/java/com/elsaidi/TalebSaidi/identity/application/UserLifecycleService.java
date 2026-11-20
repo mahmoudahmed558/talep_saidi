@@ -3,6 +3,7 @@ package com.elsaidi.TalebSaidi.identity.application;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.identity.api.UserAccountView;
+import com.elsaidi.TalebSaidi.identity.api.UserSummaryView;
 import com.elsaidi.TalebSaidi.identity.domain.GradeLevel;
 import com.elsaidi.TalebSaidi.identity.domain.PhoneNormalizer;
 import com.elsaidi.TalebSaidi.identity.domain.User;
@@ -13,7 +14,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Application service orchestrating account creation, student profile linking,
@@ -95,6 +101,21 @@ public class UserLifecycleService {
         User user = userRepository.findWithProfileByPhone(normalizedPhone)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         return toView(user);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, UserSummaryView> getSummariesByIds(Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return userRepository.findAllByIdIn(userIds).stream()
+                .map(u -> new UserSummaryView(
+                        u.getId(),
+                        u.getFullName(),
+                        PhoneNormalizer.maskSafe(u.getPhone()),
+                        u.getRole(),
+                        u.getStatus()))
+                .collect(Collectors.toMap(UserSummaryView::id, Function.identity()));
     }
 
     @Transactional

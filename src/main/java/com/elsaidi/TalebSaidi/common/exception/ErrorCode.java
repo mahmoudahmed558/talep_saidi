@@ -51,7 +51,13 @@ public enum ErrorCode {
     USER_NOT_TEACHER("TEN-008", "Target user does not have TEACHER role", HttpStatus.BAD_REQUEST),
     STAFF_PERMISSION_DENIED("TEN-009", "Staff member does not hold the required permission", HttpStatus.FORBIDDEN),
     STAFF_SUSPENDED("TEN-010", "Staff membership is suspended or inactive", HttpStatus.FORBIDDEN),
-    INVALID_PERMISSION_KEY("TEN-011", "Unknown or unsupported staff permission key", HttpStatus.BAD_REQUEST);
+    INVALID_PERMISSION_KEY("TEN-011", "Unknown or unsupported staff permission key", HttpStatus.BAD_REQUEST),
+    STUDENT_QUOTA_EXCEEDED("TEN-012", "Teacher space has reached maximum student quota", HttpStatus.CONFLICT),
+    VIDEO_QUOTA_EXCEEDED("TEN-013", "Teacher space has reached maximum video quota", HttpStatus.CONFLICT),
+
+    // Support Scope Operations
+    SUPPORT_TARGET_NOT_STUDENT("SUP-001", "Support operations are strictly restricted to STUDENT accounts", HttpStatus.FORBIDDEN),
+    SUPPORT_REASON_REQUIRED("SUP-002", "A valid operational reason is required for support actions", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;

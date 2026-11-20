@@ -122,6 +122,11 @@ public class DeviceManagementService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public long countActiveDevices(UUID userId) {
+        return deviceRepository.countByUserIdAndStatus(userId, DeviceStatus.ACTIVE);
+    }
+
     /**
      * Revokes all active devices, terminates the active session (DB + Redis), and revokes all active
      * refresh tokens for {@code targetUserId} so the student can bind a new device on next login.

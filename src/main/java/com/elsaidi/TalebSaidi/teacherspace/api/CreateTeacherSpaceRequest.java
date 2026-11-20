@@ -34,6 +34,24 @@ public record CreateTeacherSpaceRequest(
 
         @Min(value = 0, message = "maxStaff cannot be negative")
         @Max(value = 100, message = "maxStaff exceeds allowed ceiling")
-        Integer maxStaff
+        Integer maxStaff,
+
+        @Min(value = 0, message = "maxVideoAssets cannot be negative")
+        @Max(value = 100000, message = "maxVideoAssets exceeds allowed ceiling")
+        Integer maxVideoAssets,
+
+        @Min(value = 0, message = "maxVideoMinutes cannot be negative")
+        @Max(value = 1000000, message = "maxVideoMinutes exceeds allowed ceiling")
+        Integer maxVideoMinutes
 ) {
+    public CreateTeacherSpaceRequest(
+            UUID userId,
+            String displayName,
+            String slug,
+            String subject,
+            String bio,
+            Integer maxStudents,
+            Integer maxStaff) {
+        this(userId, displayName, slug, subject, bio, maxStudents, maxStaff, null, null);
+    }
 }

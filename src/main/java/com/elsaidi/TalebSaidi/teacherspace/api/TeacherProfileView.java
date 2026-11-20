@@ -14,6 +14,8 @@ public record TeacherProfileView(
         TeacherStatus status,
         int maxStudents,
         int maxStaff,
+        int maxVideoAssets,
+        int maxVideoMinutes,
         Instant createdAt
 ) {
 }

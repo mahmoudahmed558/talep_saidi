@@ -30,6 +30,8 @@ public class TeacherProfile {
 
     public static final int DEFAULT_MAX_STUDENTS = 20000;
     public static final int DEFAULT_MAX_STAFF = 10;
+    public static final int DEFAULT_MAX_VIDEO_ASSETS = 500;
+    public static final int DEFAULT_MAX_VIDEO_MINUTES = 6000;
     private static final Pattern SLUG_PATTERN = Pattern.compile("^[a-z0-9]+(?:-[a-z0-9]+)*$");
 
     @Id
@@ -58,6 +60,12 @@ public class TeacherProfile {
     @Column(name = "max_staff", nullable = false)
     private int maxStaff = DEFAULT_MAX_STAFF;
 
+    @Column(name = "max_video_assets", nullable = false)
+    private int maxVideoAssets = DEFAULT_MAX_VIDEO_ASSETS;
+
+    @Column(name = "max_video_minutes", nullable = false)
+    private int maxVideoMinutes = DEFAULT_MAX_VIDEO_MINUTES;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -68,7 +76,9 @@ public class TeacherProfile {
             String subject,
             String bio,
             int maxStudents,
-            int maxStaff) {
+            int maxStaff,
+            int maxVideoAssets,
+            int maxVideoMinutes) {
         this.userId = Objects.requireNonNull(userId, "userId must not be null");
         this.displayName = validateDisplayName(displayName);
         this.slug = normalizeAndValidateSlug(slug);
@@ -76,7 +86,9 @@ public class TeacherProfile {
         this.bio = bio != null ? bio.trim() : null;
         this.status = TeacherStatus.ACTIVE;
         this.maxStudents = validateMaxStudents(maxStudents);
-        this.maxStaff = validateMaxStaff(maxStaff);
+        this.maxStaff = validateNonNegativeQuota(maxStaff, "maxStaff");
+        this.maxVideoAssets = validateNonNegativeQuota(maxVideoAssets, "maxVideoAssets");
+        this.maxVideoMinutes = validateNonNegativeQuota(maxVideoMinutes, "maxVideoMinutes");
         this.createdAt = Instant.now();
     }
 
@@ -88,9 +100,34 @@ public class TeacherProfile {
             String bio,
             Integer maxStudents,
             Integer maxStaff) {
+        return create(userId, displayName, slug, subject, bio, maxStudents, maxStaff, null, null);
+    }
+
+    public static TeacherProfile create(
+            UUID userId,
+            String displayName,
+            String slug,
+            String subject,
+            String bio,
+            Integer maxStudents,
+            Integer maxStaff,
+            Integer maxVideoAssets,
+            Integer maxVideoMinutes) {
         int effectiveMaxStudents = (maxStudents != null) ? maxStudents : DEFAULT_MAX_STUDENTS;
         int effectiveMaxStaff = (maxStaff != null) ? maxStaff : DEFAULT_MAX_STAFF;
-        return new TeacherProfile(userId, displayName, slug, subject, bio, effectiveMaxStudents, effectiveMaxStaff);
+        int effectiveMaxVideoAssets = (maxVideoAssets != null) ? maxVideoAssets : DEFAULT_MAX_VIDEO_ASSETS;
+        int effectiveMaxVideoMinutes = (maxVideoMinutes != null) ? maxVideoMinutes : DEFAULT_MAX_VIDEO_MINUTES;
+        return new TeacherProfile(
+                userId,
+                displayName,
+                slug,
+                subject,
+                bio,
+                effectiveMaxStudents,
+                effectiveMaxStaff,
+                effectiveMaxVideoAssets,
+                effectiveMaxVideoMinutes
+        );
     }
 
     public void activate() {
@@ -119,7 +156,17 @@ public class TeacherProfile {
 
     public void updateLimits(int maxStudents, int maxStaff) {
         this.maxStudents = validateMaxStudents(maxStudents);
-        this.maxStaff = validateMaxStaff(maxStaff);
+        this.maxStaff = validateNonNegativeQuota(maxStaff, "maxStaff");
+    }
+
+    public void updateLimits(int maxStudents, int maxStaff, Integer maxVideoAssets, Integer maxVideoMinutes) {
+        updateLimits(maxStudents, maxStaff);
+        if (maxVideoAssets != null) {
+            this.maxVideoAssets = validateNonNegativeQuota(maxVideoAssets, "maxVideoAssets");
+        }
+        if (maxVideoMinutes != null) {
+            this.maxVideoMinutes = validateNonNegativeQuota(maxVideoMinutes, "maxVideoMinutes");
+        }
     }
 
     public static String normalizeAndValidateSlug(String rawSlug) {
@@ -165,9 +212,9 @@ public class TeacherProfile {
         return limit;
     }
 
-    private static int validateMaxStaff(int limit) {
+    private static int validateNonNegativeQuota(int limit, String fieldName) {
         if (limit < 0) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "maxStaff cannot be negative");
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, fieldName + " cannot be negative");
         }
         return limit;
     }

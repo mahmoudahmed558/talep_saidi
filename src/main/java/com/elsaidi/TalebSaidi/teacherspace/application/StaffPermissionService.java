@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.teacherspace.application;
 
+import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.common.security.PermissionBundle;
@@ -22,6 +23,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -41,6 +43,7 @@ public class StaffPermissionService {
     private final TeacherStaffRepository teacherStaffRepository;
     private final StaffPermissionRepository staffPermissionRepository;
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
+    private final AuditTrailPublisher auditTrailPublisher;
 
     @Transactional(readOnly = true)
     public PermissionCatalogResponse getCatalog() {
@@ -75,6 +78,16 @@ public class StaffPermissionService {
         staffPermissionRepository.flush();
 
         Set<StaffPermission> updated = loadGrantedPermissions(staff.getId());
+        auditTrailPublisher.publish(
+                "STAFF_PERMISSION_GRANTED",
+                "TEACHER_STAFF",
+                staff.getId().toString(),
+                Map.of(
+                        "teacherId", teacherId.toString(),
+                        "staffUserId", staffUserId.toString(),
+                        "granted", permissions.stream().map(Enum::name).sorted().toList()
+                )
+        );
         log.info("Granted permissions {} to staffUserId={} in teacherId={}", permissions, staffUserId, teacherId);
         return toView(staff, updated);
     }
@@ -91,6 +104,16 @@ public class StaffPermissionService {
         }
 
         Set<StaffPermission> updated = loadGrantedPermissions(staff.getId());
+        auditTrailPublisher.publish(
+                "STAFF_PERMISSION_REVOKED",
+                "TEACHER_STAFF",
+                staff.getId().toString(),
+                Map.of(
+                        "teacherId", teacherId.toString(),
+                        "staffUserId", staffUserId.toString(),
+                        "revoked", permissions.stream().map(Enum::name).sorted().toList()
+                )
+        );
         log.info("Revoked permissions {} from staffUserId={} in teacherId={}", permissions, staffUserId, teacherId);
         return toView(staff, updated);
     }
@@ -108,16 +131,37 @@ public class StaffPermissionService {
         staffPermissionRepository.flush();
 
         Set<StaffPermission> updated = loadGrantedPermissions(staff.getId());
+        auditTrailPublisher.publish(
+                "STAFF_PERMISSIONS_REPLACED",
+                "TEACHER_STAFF",
+                staff.getId().toString(),
+                Map.of(
+                        "teacherId", teacherId.toString(),
+                        "staffUserId", staffUserId.toString(),
+                        "permissions", updated.stream().map(Enum::name).sorted().toList()
+                )
+        );
         log.info("Replaced permissions for staffUserId={} in teacherId={} with {}", staffUserId, teacherId, updated);
         return toView(staff, updated);
     }
 
     @Transactional
     public StaffPermissionsView applyBundle(UUID teacherId, UUID staffUserId, PermissionBundle bundle, boolean merge) {
-        if (merge) {
-            return grantPermissions(teacherId, staffUserId, bundle.getPermissions());
-        }
-        return replacePermissions(teacherId, staffUserId, bundle.getPermissions());
+        StaffPermissionsView view = merge
+                ? grantPermissions(teacherId, staffUserId, bundle.getPermissions())
+                : replacePermissions(teacherId, staffUserId, bundle.getPermissions());
+        auditTrailPublisher.publish(
+                "STAFF_PERMISSION_BUNDLE_APPLIED",
+                "TEACHER_STAFF",
+                view.staffId().toString(),
+                Map.of(
+                        "teacherId", teacherId.toString(),
+                        "staffUserId", staffUserId.toString(),
+                        "bundle", bundle.name(),
+                        "merge", merge
+                )
+        );
+        return view;
     }
 
     private void requireActiveTeacherSpace(UUID teacherId) {
