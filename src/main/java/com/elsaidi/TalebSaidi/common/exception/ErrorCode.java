@@ -57,7 +57,14 @@ public enum ErrorCode {
 
     // Support Scope Operations
     SUPPORT_TARGET_NOT_STUDENT("SUP-001", "Support operations are strictly restricted to STUDENT accounts", HttpStatus.FORBIDDEN),
-    SUPPORT_REASON_REQUIRED("SUP-002", "A valid operational reason is required for support actions", HttpStatus.BAD_REQUEST);
+    SUPPORT_REASON_REQUIRED("SUP-002", "A valid operational reason is required for support actions", HttpStatus.BAD_REQUEST),
+
+    // Catalog & Content
+    COURSE_NOT_FOUND("CAT-001", "Course not found", HttpStatus.NOT_FOUND),
+    COURSE_SLUG_ALREADY_EXISTS("CAT-002", "Course slug is already in use within this teacher space", HttpStatus.CONFLICT),
+    COURSE_STATE_INVALID("CAT-003", "Operation is not allowed for the current course status", HttpStatus.BAD_REQUEST),
+    SECTION_NOT_FOUND("CAT-004", "Course section not found", HttpStatus.NOT_FOUND),
+    SECTION_REORDER_INVALID("CAT-005", "Reorder request must contain exact unique section IDs belonging to this course", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;

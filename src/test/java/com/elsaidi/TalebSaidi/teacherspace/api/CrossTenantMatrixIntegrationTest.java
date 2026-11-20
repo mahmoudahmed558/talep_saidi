@@ -85,6 +85,8 @@ class CrossTenantMatrixIntegrationTest {
     private static UUID moderatorAId;
     private static UUID teacherBId;
     private static UUID moderatorBId;
+    private static UUID teacherACourseId;
+    private static UUID teacherASectionId;
     private static String teacherAToken;
     private static String moderatorAToken;
     private static String teacherBToken;
@@ -192,6 +194,23 @@ class CrossTenantMatrixIntegrationTest {
                             .header("Authorization", "Bearer " + teacherBToken))
                     .andExpect(status().isOk());
 
+            // Seed Tenant A course + section for cross-tenant catalog matrix tests
+            MvcResult courseRes = mockMvc.perform(post("/api/v1/teacher/courses")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"Tenant A Physics Course\",\"slug\":\"tenant-a-physics\",\"gradeLevel\":\"SEC_3\",\"priceMinor\":15000}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            teacherACourseId = UUID.fromString(objectMapper.readTree(courseRes.getResponse().getContentAsString()).at("/data/id").asText());
+
+            MvcResult secRes = mockMvc.perform(post("/api/v1/teacher/courses/" + teacherACourseId + "/sections")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"Tenant A Section 1\"}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            teacherASectionId = UUID.fromString(objectMapper.readTree(secRes.getResponse().getContentAsString()).at("/data/id").asText());
+
             fixtureReady = true;
         }
     }
@@ -225,7 +244,22 @@ class CrossTenantMatrixIntegrationTest {
             // Tenant scope & explicit cross-tenant guard endpoints (TEN-004)
             "GET /api/v1/teacher/scope",
             "GET /api/v1/teacher/spaces/{teacherId}/profile",
-            "GET /api/v1/teacher/spaces/{teacherId}/access-check/{permission}"
+            "GET /api/v1/teacher/spaces/{teacherId}/access-check/{permission}",
+            // Catalog Course endpoints (CAT-001)
+            "POST /api/v1/teacher/courses",
+            "GET /api/v1/teacher/courses",
+            "GET /api/v1/teacher/courses/{courseId}",
+            "PUT /api/v1/teacher/courses/{courseId}",
+            "PATCH /api/v1/teacher/courses/{courseId}/archive",
+            "PATCH /api/v1/teacher/courses/{courseId}/restore",
+            // Catalog Section endpoints (CAT-002)
+            "GET /api/v1/teacher/courses/{courseId}/sections",
+            "POST /api/v1/teacher/courses/{courseId}/sections",
+            "PUT /api/v1/teacher/courses/{courseId}/sections/{sectionId}",
+            "PUT /api/v1/teacher/courses/{courseId}/sections/reorder",
+            "PATCH /api/v1/teacher/courses/{courseId}/sections/{sectionId}/hide",
+            "PATCH /api/v1/teacher/courses/{courseId}/sections/{sectionId}/unhide",
+            "POST /api/v1/teacher/courses/{courseId}/sections/{sectionId}/move"
     );
 
     @Test
@@ -267,7 +301,19 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/EXAM_DRAFT", null),
                 Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/ESSAY_GRADE", null),
                 Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/STUDENTS_VIEW", null),
-                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/REPORTS_VIEW", null)
+                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/REPORTS_VIEW", null),
+                // Direct-ID cross-tenant attacks targeting Tenant A's course & section (CAT-001, CAT-002)
+                Arguments.of("GET", "/api/v1/teacher/courses/{courseId}", null),
+                Arguments.of("PUT", "/api/v1/teacher/courses/{courseId}", "{\"title\":\"Hacked Course\"}"),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/archive", null),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/restore", null),
+                Arguments.of("GET", "/api/v1/teacher/courses/{courseId}/sections", null),
+                Arguments.of("POST", "/api/v1/teacher/courses/{courseId}/sections", "{\"title\":\"Injected Section\"}"),
+                Arguments.of("PUT", "/api/v1/teacher/courses/{courseId}/sections/{sectionId}", "{\"title\":\"Hacked Section\"}"),
+                Arguments.of("PUT", "/api/v1/teacher/courses/{courseId}/sections/reorder", "{\"sectionIds\":[\"00000000-0000-0000-0000-000000000001\"]}"),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/sections/{sectionId}/hide", null),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/sections/{sectionId}/unhide", null),
+                Arguments.of("POST", "/api/v1/teacher/courses/{courseId}/sections/{sectionId}/move", "{\"targetCourseId\":\"00000000-0000-0000-0000-000000000001\"}")
         );
     }
 
@@ -277,7 +323,9 @@ class CrossTenantMatrixIntegrationTest {
     void crossTenantActorsCannotTouchTenantAResources(String method, String pathTemplate, String jsonBody) throws Exception {
         String resolvedPath = pathTemplate
                 .replace("{teacherId}", teacherAId.toString())
-                .replace("{staffUserId}", moderatorAId.toString());
+                .replace("{staffUserId}", moderatorAId.toString())
+                .replace("{courseId}", teacherACourseId.toString())
+                .replace("{sectionId}", teacherASectionId.toString());
 
         for (String attackerToken : new String[]{teacherBToken, moderatorBToken, studentToken, supportToken}) {
             var reqBuilder = request(HttpMethod.valueOf(method), resolvedPath)
