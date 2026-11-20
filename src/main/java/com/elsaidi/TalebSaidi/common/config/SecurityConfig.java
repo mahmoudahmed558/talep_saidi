@@ -7,6 +7,8 @@ import com.elsaidi.TalebSaidi.common.security.CaptchaVerifier;
 import com.elsaidi.TalebSaidi.common.security.JsonSecurityErrorHandler;
 import com.elsaidi.TalebSaidi.common.security.PlatformRoles;
 import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
+import com.elsaidi.TalebSaidi.common.security.TeacherScopeFilter;
+import com.elsaidi.TalebSaidi.common.security.TeacherScopeResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -48,6 +50,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             AccessTokenAuthenticator accessTokenAuthenticator,
+            TeacherScopeResolver teacherScopeResolver,
             RateLimitStore rateLimitStore,
             CaptchaVerifier captchaVerifier,
             AppProperties appProperties) throws Exception {
@@ -55,6 +58,7 @@ public class SecurityConfig {
         // Filters are intentionally NOT Spring beans to avoid double registration as servlet filters.
         AuthRateLimitFilter rateLimitFilter = new AuthRateLimitFilter(rateLimitStore, captchaVerifier, appProperties);
         BearerTokenAuthenticationFilter bearerFilter = new BearerTokenAuthenticationFilter(accessTokenAuthenticator);
+        TeacherScopeFilter teacherScopeFilter = new TeacherScopeFilter(teacherScopeResolver);
         return http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
@@ -64,6 +68,7 @@ public class SecurityConfig {
                         .accessDeniedHandler(errorHandler))
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(teacherScopeFilter, BearerTokenAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/api/v1/ping/**",

@@ -2,6 +2,7 @@ package com.elsaidi.TalebSaidi.teacherspace.application;
 
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
+import com.elsaidi.TalebSaidi.common.security.TenantDatabaseSessionHelper;
 import com.elsaidi.TalebSaidi.identity.api.UserAccountView;
 import com.elsaidi.TalebSaidi.identity.application.UserLifecycleService;
 import com.elsaidi.TalebSaidi.identity.domain.UserRole;
@@ -36,6 +37,7 @@ public class TeacherSpaceService {
     private final TeacherProfileRepository teacherProfileRepository;
     private final TeacherStaffRepository teacherStaffRepository;
     private final UserLifecycleService userLifecycleService;
+    private final TenantDatabaseSessionHelper tenantDbSessionHelper;
 
     @Transactional
     public TeacherProfileView createTeacherSpace(CreateTeacherSpaceRequest request) {
@@ -88,7 +90,11 @@ public class TeacherSpaceService {
 
     @Transactional
     public TeacherProfileView updateTeacherProfile(UUID teacherId, UpdateTeacherProfileRequest request) {
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
         TeacherProfile profile = findTeacherProfileOrThrow(teacherId);
+        if (!profile.isActive()) {
+            throw new BusinessException(ErrorCode.TEACHER_SUSPENDED, "Cannot update a suspended teacher space");
+        }
         profile.updateProfile(request.displayName(), request.subject(), request.bio());
         TeacherProfile saved = teacherProfileRepository.saveAndFlush(profile);
         return toProfileView(saved);
@@ -136,6 +142,7 @@ public class TeacherSpaceService {
 
     @Transactional
     public TeacherStaffView addStaffMember(UUID teacherId, UUID staffUserId) {
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
         TeacherProfile profile = findTeacherProfileOrThrow(teacherId);
         if (!profile.isActive()) {
             throw new BusinessException(ErrorCode.TEACHER_SUSPENDED, "Cannot add staff to a suspended teacher space");
@@ -168,6 +175,7 @@ public class TeacherSpaceService {
 
     @Transactional
     public TeacherStaffView disableStaffMember(UUID teacherId, UUID staffUserId) {
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
         TeacherStaff staff = findStaffOrThrow(teacherId, staffUserId);
         staff.disable();
         TeacherStaff saved = teacherStaffRepository.saveAndFlush(staff);
@@ -177,6 +185,7 @@ public class TeacherSpaceService {
 
     @Transactional
     public TeacherStaffView enableStaffMember(UUID teacherId, UUID staffUserId) {
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
         TeacherStaff staff = findStaffOrThrow(teacherId, staffUserId);
         staff.enable();
         TeacherStaff saved = teacherStaffRepository.saveAndFlush(staff);
@@ -186,6 +195,7 @@ public class TeacherSpaceService {
 
     @Transactional(readOnly = true)
     public List<TeacherStaffView> listStaffMembers(UUID teacherId) {
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
         findTeacherProfileOrThrow(teacherId);
         return teacherStaffRepository.findAllByTeacherId(teacherId).stream()
                 .map(this::toStaffView)

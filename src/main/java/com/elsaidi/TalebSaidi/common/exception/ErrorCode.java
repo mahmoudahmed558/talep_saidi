@@ -48,7 +48,10 @@ public enum ErrorCode {
     STAFF_NOT_FOUND("TEN-005", "Staff member not found in teacher space", HttpStatus.NOT_FOUND),
     INVALID_STAFF_ROLE("TEN-006", "Assigned staff user must have MODERATOR role", HttpStatus.BAD_REQUEST),
     TEACHER_SUSPENDED("TEN-007", "Teacher space is suspended", HttpStatus.FORBIDDEN),
-    USER_NOT_TEACHER("TEN-008", "Target user does not have TEACHER role", HttpStatus.BAD_REQUEST);
+    USER_NOT_TEACHER("TEN-008", "Target user does not have TEACHER role", HttpStatus.BAD_REQUEST),
+    STAFF_PERMISSION_DENIED("TEN-009", "Staff member does not hold the required permission", HttpStatus.FORBIDDEN),
+    STAFF_SUSPENDED("TEN-010", "Staff membership is suspended or inactive", HttpStatus.FORBIDDEN),
+    INVALID_PERMISSION_KEY("TEN-011", "Unknown or unsupported staff permission key", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;

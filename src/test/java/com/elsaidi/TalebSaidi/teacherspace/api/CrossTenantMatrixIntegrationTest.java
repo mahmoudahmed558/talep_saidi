@@ -1,0 +1,383 @@
+package com.elsaidi.TalebSaidi.teacherspace.api;
+
+import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
+import com.elsaidi.TalebSaidi.common.security.StaffPermission;
+import com.elsaidi.TalebSaidi.common.security.TenantContext;
+import com.elsaidi.TalebSaidi.common.security.TenantDatabaseSessionHelper;
+import com.elsaidi.TalebSaidi.common.testsupport.Postgres18TestServer;
+import com.elsaidi.TalebSaidi.identity.api.LoginRequest;
+import com.elsaidi.TalebSaidi.identity.api.UserAccountView;
+import com.elsaidi.TalebSaidi.identity.application.PasswordHashService;
+import com.elsaidi.TalebSaidi.identity.application.UserLifecycleService;
+import com.elsaidi.TalebSaidi.identity.domain.GradeLevel;
+import com.elsaidi.TalebSaidi.identity.domain.UserRole;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Automated Cross-Tenant Isolation Matrix (TEN-004, final.pdf §12.5 p. 99).
+ *
+ * <p>Guarantees two critical security properties:
+ * <ol>
+ *   <li><strong>Completeness guard:</strong> Dynamically inspects Spring's {@link RequestMappingHandlerMapping}
+ *       for EVERY endpoint under {@code /api/v1/teacher/**}; adding any new teacher-space endpoint without
+ *       registering it in this matrix causes the test suite to fail immediately.</li>
+ *   <li><strong>Zero cross-tenant leakage:</strong> Verifies that Teacher B and Moderator B (even with FULL
+ *       permissions and spoofed headers/query params) NEVER access or mutate Teacher A's resources.</li>
+ * </ol></p>
+ */
+@SpringBootTest
+@EnabledIf("isPostgres18Available")
+class CrossTenantMatrixIntegrationTest {
+
+    private static Postgres18TestServer postgres;
+
+    @Autowired private WebApplicationContext webApplicationContext;
+    @Autowired @Qualifier("requestMappingHandlerMapping") private RequestMappingHandlerMapping handlerMapping;
+    @Autowired private UserLifecycleService userLifecycleService;
+    @Autowired private PasswordHashService passwordHashService;
+    @Autowired private RateLimitStore rateLimitStore;
+    @Autowired private TenantDatabaseSessionHelper tenantDbSessionHelper;
+    @Autowired private TransactionTemplate transactionTemplate;
+
+    private MockMvc mockMvc;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    // Shared two-tenant fixture initialized once against Postgres18TestServer
+    private static boolean fixtureReady = false;
+    private static UUID teacherAId;
+    private static UUID moderatorAId;
+    private static UUID teacherBId;
+    private static UUID moderatorBId;
+    private static String teacherAToken;
+    private static String moderatorAToken;
+    private static String teacherBToken;
+    private static String moderatorBToken;
+    private static String studentToken;
+    private static String supportToken;
+
+    private static final String TENANT_A_SECRET_NAME = "SECRET_TEACHER_ALPHA_NAME";
+    private static final String TENANT_A_SLUG = "tenant-alpha-secret";
+
+    static boolean isPostgres18Available() {
+        return Postgres18TestServer.isAvailable();
+    }
+
+    @BeforeAll
+    static void startPostgres() {
+        fixtureReady = false;
+        postgres = Postgres18TestServer.start();
+    }
+
+    @AfterAll
+    static void stopPostgres() {
+        fixtureReady = false;
+        if (postgres != null) {
+            postgres.close();
+        }
+    }
+
+    @DynamicPropertySource
+    static void configureProperties(DynamicPropertyRegistry registry) {
+        if (postgres != null) {
+            registry.add("spring.datasource.url", postgres::getJdbcUrl);
+            registry.add("spring.datasource.username", postgres::getUsername);
+            registry.add("spring.datasource.password", postgres::getPassword);
+        }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        rateLimitStore.resetLocalCounters();
+        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
+                .apply(springSecurity())
+                .build();
+
+        if (!fixtureReady) {
+            String pass = "TenantMatrix#2026";
+            String hash = passwordHashService.hash(pass);
+
+            userLifecycleService.createAccount("01055441101", "mx-admin@test.com", hash, "Admin", UserRole.SUPER_ADMIN, true);
+            String adminToken = loginAndGetToken("01055441101", pass);
+
+            UserAccountView tA = userLifecycleService.createAccount("01055441102", "mx-ta@test.com", hash, "Teacher A", UserRole.TEACHER, true);
+            teacherAId = tA.id();
+            teacherAToken = loginAndGetToken("01055441102", pass);
+
+            UserAccountView mA = userLifecycleService.createAccount("01055441103", "mx-ma@test.com", hash, "Moderator A", UserRole.MODERATOR, true);
+            moderatorAId = mA.id();
+            moderatorAToken = loginAndGetToken("01055441103", pass);
+
+            UserAccountView tB = userLifecycleService.createAccount("01055441104", "mx-tb@test.com", hash, "Teacher B", UserRole.TEACHER, true);
+            teacherBId = tB.id();
+            teacherBToken = loginAndGetToken("01055441104", pass);
+
+            UserAccountView mB = userLifecycleService.createAccount("01055441105", "mx-mb@test.com", hash, "Moderator B", UserRole.MODERATOR, true);
+            moderatorBId = mB.id();
+            moderatorBToken = loginAndGetToken("01055441105", pass);
+
+            userLifecycleService.createStudentAccount("01055441106", null, hash, "Student", GradeLevel.SEC_3, "أسيوط", null, true);
+            studentToken = loginAndGetToken("01055441106", pass);
+
+            userLifecycleService.createAccount("01055441107", "mx-sup@test.com", hash, "Support", UserRole.SUPPORT, true);
+            supportToken = loginAndGetToken("01055441107", pass);
+
+            // Provision Tenant A & Tenant B spaces
+            mockMvc.perform(post("/api/v1/admin/teachers")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new CreateTeacherSpaceRequest(
+                                    teacherAId, TENANT_A_SECRET_NAME, TENANT_A_SLUG, "فيزياء", "سر أستاذ أ", 5000, 5))))
+                    .andExpect(status().isCreated());
+
+            mockMvc.perform(post("/api/v1/admin/teachers")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new CreateTeacherSpaceRequest(
+                                    teacherBId, "TEACHER_BETA_NAME", "tenant-beta", "كيمياء", "نبذة أستاذ ب", 5000, 5))))
+                    .andExpect(status().isCreated());
+
+            // Bind Moderator A -> Teacher A (FULL bundle) and Moderator B -> Teacher B (FULL bundle)
+            mockMvc.perform(post("/api/v1/teacher/staff")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new AddStaffRequest(moderatorAId))))
+                    .andExpect(status().isCreated());
+            mockMvc.perform(put("/api/v1/teacher/staff/" + moderatorAId + "/permissions/bundle/FULL")
+                            .header("Authorization", "Bearer " + teacherAToken))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(post("/api/v1/teacher/staff")
+                            .header("Authorization", "Bearer " + teacherBToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new AddStaffRequest(moderatorBId))))
+                    .andExpect(status().isCreated());
+            mockMvc.perform(put("/api/v1/teacher/staff/" + moderatorBId + "/permissions/bundle/FULL")
+                            .header("Authorization", "Bearer " + teacherBToken))
+                    .andExpect(status().isOk());
+
+            fixtureReady = true;
+        }
+    }
+
+    /**
+     * Canonical registry of EVERY endpoint currently mounted under {@code /api/v1/teacher/**}.
+     * Comparing discovered mappings against this set guarantees no new teacher-space endpoint
+     * can ever be shipped without explicit cross-tenant matrix coverage (final.pdf §12.5 rule 5).
+     */
+    private static final Set<String> REGISTERED_TEACHER_ENDPOINTS = Set.of(
+            // Self-scoped identity endpoints (ID-011)
+            "GET /api/v1/teacher/me",
+            "GET /api/v1/teacher/owner-profile",
+            // Self-scoped teacher space & staff management endpoints (TEN-001, TEN-002)
+            "GET /api/v1/teacher/profile",
+            "PUT /api/v1/teacher/profile",
+            "GET /api/v1/teacher/staff",
+            "POST /api/v1/teacher/staff",
+            "PATCH /api/v1/teacher/staff/{staffUserId}/disable",
+            "PATCH /api/v1/teacher/staff/{staffUserId}/enable",
+            // Permission catalog & per-staff permission endpoints (TEN-003)
+            "GET /api/v1/teacher/staff/permissions/catalog",
+            "GET /api/v1/teacher/staff/{staffUserId}/permissions",
+            "POST /api/v1/teacher/staff/{staffUserId}/permissions/grant",
+            "POST /api/v1/teacher/staff/{staffUserId}/permissions/revoke",
+            "PUT /api/v1/teacher/staff/{staffUserId}/permissions",
+            "PUT /api/v1/teacher/staff/{staffUserId}/permissions/bundle/{bundle}",
+            // Tenant scope & explicit cross-tenant guard endpoints (TEN-004)
+            "GET /api/v1/teacher/scope",
+            "GET /api/v1/teacher/spaces/{teacherId}/profile",
+            "GET /api/v1/teacher/spaces/{teacherId}/access-check/{permission}"
+    );
+
+    @Test
+    @DisplayName("TEN-004 Completeness Guard: EVERY /api/v1/teacher/** endpoint in Spring MVC is covered by the Cross-Tenant Matrix")
+    void allTeacherSpaceEndpointsAreCoveredInMatrix() {
+        Set<String> discovered = new TreeSet<>();
+        handlerMapping.getHandlerMethods().forEach((mappingInfo, handlerMethod) -> {
+            Set<String> patterns = mappingInfo.getPatternValues();
+            Set<RequestMethod> methods = mappingInfo.getMethodsCondition().getMethods();
+            for (String pattern : patterns) {
+                if (pattern.startsWith("/api/v1/teacher/")) {
+                    for (RequestMethod method : methods) {
+                        discovered.add(method.name() + " " + pattern);
+                    }
+                }
+            }
+        });
+
+        assertThat(discovered)
+                .as("Every /api/v1/teacher/** endpoint MUST be explicitly covered in CrossTenantMatrixIntegrationTest")
+                .containsExactlyInAnyOrderElementsOf(REGISTERED_TEACHER_ENDPOINTS);
+    }
+
+    static Stream<Arguments> crossTenantTargetEndpoints() {
+        return Stream.of(
+                // Direct-ID cross-tenant attacks targeting Tenant A's staffUserId
+                Arguments.of("PATCH", "/api/v1/teacher/staff/{staffUserId}/disable", null),
+                Arguments.of("PATCH", "/api/v1/teacher/staff/{staffUserId}/enable", null),
+                Arguments.of("GET", "/api/v1/teacher/staff/{staffUserId}/permissions", null),
+                Arguments.of("POST", "/api/v1/teacher/staff/{staffUserId}/permissions/grant", "{\"permissions\":[\"CONTENT_WRITE\"]}"),
+                Arguments.of("POST", "/api/v1/teacher/staff/{staffUserId}/permissions/revoke", "{\"permissions\":[\"CONTENT_WRITE\"]}"),
+                Arguments.of("PUT", "/api/v1/teacher/staff/{staffUserId}/permissions", "{\"permissions\":[]}"),
+                Arguments.of("PUT", "/api/v1/teacher/staff/{staffUserId}/permissions/bundle/CONTENT", null),
+                // Direct-ID cross-tenant attacks targeting Tenant A's teacherId
+                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/profile", null),
+                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/CONTENT_WRITE", null),
+                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/VIDEO_UPLOAD", null),
+                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/QUESTION_WRITE", null),
+                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/EXAM_DRAFT", null),
+                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/ESSAY_GRADE", null),
+                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/STUDENTS_VIEW", null),
+                Arguments.of("GET", "/api/v1/teacher/spaces/{teacherId}/access-check/REPORTS_VIEW", null)
+        );
+    }
+
+    @ParameterizedTest(name = "Cross-Tenant Matrix: {0} {1}")
+    @MethodSource("crossTenantTargetEndpoints")
+    @DisplayName("TEN-004: Teacher B, Moderator B (FULL), Student, and Support CANNOT access/mutate ANY Tenant A resource")
+    void crossTenantActorsCannotTouchTenantAResources(String method, String pathTemplate, String jsonBody) throws Exception {
+        String resolvedPath = pathTemplate
+                .replace("{teacherId}", teacherAId.toString())
+                .replace("{staffUserId}", moderatorAId.toString());
+
+        for (String attackerToken : new String[]{teacherBToken, moderatorBToken, studentToken, supportToken}) {
+            var reqBuilder = request(HttpMethod.valueOf(method), resolvedPath)
+                    .header("Authorization", "Bearer " + attackerToken)
+                    // Attempt header + query spoofing of Tenant A
+                    .header("X-Teacher-Id", teacherAId.toString())
+                    .queryParam("teacherId", teacherAId.toString());
+
+            if (jsonBody != null) {
+                reqBuilder.contentType(MediaType.APPLICATION_JSON).content(jsonBody);
+            }
+
+            MvcResult result = mockMvc.perform(reqBuilder).andReturn();
+            int status = result.getResponse().getStatus();
+            String body = result.getResponse().getContentAsString();
+
+            assertThat(status)
+                    .as("Attacker calling %s %s must be denied with 403 or 404", method, resolvedPath)
+                    .isIn(403, 404);
+            var json = objectMapper.readTree(body);
+            assertThat(json.has("data") && !json.get("data").isNull())
+                    .as("Denied cross-tenant response must NEVER contain a data payload")
+                    .isFalse();
+            assertThat(json.path("message").asText())
+                    .as("Error message must NEVER leak Tenant A identifiers or secret data")
+                    .doesNotContain(TENANT_A_SECRET_NAME)
+                    .doesNotContain(TENANT_A_SLUG)
+                    .doesNotContain(teacherAId.toString())
+                    .doesNotContain(moderatorAId.toString());
+            assertThat(body)
+                    .as("Response body must NEVER leak Tenant A secret fields")
+                    .doesNotContain(TENANT_A_SECRET_NAME)
+                    .doesNotContain(TENANT_A_SLUG);
+        }
+    }
+
+    @Test
+    @DisplayName("TEN-004: Self-scoped endpoints strictly resolve server-side effectiveTeacherId, ignore spoofed headers, and clear ThreadLocal")
+    void selfScopedEndpoints_ignoreSpoofedTenantHeadersAndClearContext() throws Exception {
+        // Teacher B with spoofed X-Teacher-Id=teacherA still gets strictly Teacher B's own profile & staff
+        MvcResult profileRes = mockMvc.perform(get("/api/v1/teacher/profile")
+                        .header("Authorization", "Bearer " + teacherBToken)
+                        .header("X-Teacher-Id", teacherAId.toString())
+                        .queryParam("teacherId", teacherAId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.userId").value(teacherBId.toString()))
+                .andExpect(jsonPath("$.data.slug").value("tenant-beta"))
+                .andReturn();
+        assertThat(profileRes.getResponse().getContentAsString()).doesNotContain(TENANT_A_SECRET_NAME);
+
+        // Teacher B's staff list contains ONLY Moderator B, never Moderator A
+        MvcResult staffRes = mockMvc.perform(get("/api/v1/teacher/staff")
+                        .header("Authorization", "Bearer " + teacherBToken)
+                        .header("X-Teacher-Id", teacherAId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].staffUserId").value(moderatorBId.toString()))
+                .andReturn();
+        assertThat(staffRes.getResponse().getContentAsString()).doesNotContain(moderatorAId.toString());
+
+        // Moderator B resolving /api/v1/teacher/scope with spoofed X-Teacher-Id=teacherA resolves strictly to Teacher B
+        mockMvc.perform(get("/api/v1/teacher/scope")
+                        .header("Authorization", "Bearer " + moderatorBToken)
+                        .header("X-Teacher-Id", teacherAId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.effectiveTeacherId").value(teacherBId.toString()))
+                .andExpect(jsonPath("$.data.actorUserId").value(moderatorBId.toString()))
+                .andExpect(jsonPath("$.data.owner").value(false));
+
+        // Positive sanity check: Moderator A CAN access Teacher A's own space profile
+        mockMvc.perform(get("/api/v1/teacher/spaces/" + teacherAId + "/profile")
+                        .header("Authorization", "Bearer " + moderatorAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.userId").value(teacherAId.toString()))
+                .andExpect(jsonPath("$.data.slug").value(TENANT_A_SLUG));
+
+        // Moderator A CANNOT invoke owner-only mutation endpoints even in own space
+        mockMvc.perform(put("/api/v1/teacher/profile")
+                        .header("Authorization", "Bearer " + moderatorAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateTeacherProfileRequest("Hacked", "Sub", "Bio"))))
+                .andExpect(status().isForbidden());
+
+        // TenantContext ThreadLocal is ALWAYS cleared after HTTP filter completes
+        assertThat(TenantContext.getTenantId()).isNull();
+
+        // PostgreSQL transaction-local tenant context binds inside TX and clears cleanly on commit
+        String insideTx = transactionTemplate.execute(status -> {
+            tenantDbSessionHelper.bindTransactionTenant(teacherAId);
+            return tenantDbSessionHelper.currentTransactionTenant();
+        });
+        assertThat(insideTx).isEqualTo(teacherAId.toString());
+
+        String outsideTx = transactionTemplate.execute(status -> tenantDbSessionHelper.currentTransactionTenant());
+        assertThat(outsideTx).isNullOrEmpty();
+    }
+
+    private String loginAndGetToken(String phone, String password) throws Exception {
+        MvcResult res = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(phone, password))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(res.getResponse().getContentAsString())
+                .at("/data/accessToken/accessToken").asText();
+    }
+}
