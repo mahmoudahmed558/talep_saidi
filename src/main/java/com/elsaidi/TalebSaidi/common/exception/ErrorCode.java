@@ -64,7 +64,11 @@ public enum ErrorCode {
     COURSE_SLUG_ALREADY_EXISTS("CAT-002", "Course slug is already in use within this teacher space", HttpStatus.CONFLICT),
     COURSE_STATE_INVALID("CAT-003", "Operation is not allowed for the current course status", HttpStatus.BAD_REQUEST),
     SECTION_NOT_FOUND("CAT-004", "Course section not found", HttpStatus.NOT_FOUND),
-    SECTION_REORDER_INVALID("CAT-005", "Reorder request must contain exact unique section IDs belonging to this course", HttpStatus.BAD_REQUEST);
+    SECTION_REORDER_INVALID("CAT-005", "Reorder request must contain exact unique section IDs belonging to this course", HttpStatus.BAD_REQUEST),
+    LEARNING_PATH_NOT_FOUND("CAT-006", "Learning path not found", HttpStatus.NOT_FOUND),
+    LEARNING_PATH_COURSE_INVALID("CAT-007", "Course cannot be added to learning path because it does not exist or belongs to another teacher", HttpStatus.BAD_REQUEST),
+    LEARNING_PATH_REORDER_INVALID("CAT-008", "Reorder request must contain exact unique course IDs belonging to this learning path", HttpStatus.BAD_REQUEST),
+    LEARNING_PATH_STATE_INVALID("CAT-009", "Operation is not allowed for the current learning path status", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;

@@ -40,4 +40,34 @@ public interface CourseRepository extends JpaRepository<Course, UUID> {
             @Param("status") CourseStatus status,
             @Param("gradeLevel") CourseGradeLevel gradeLevel,
             Pageable pageable);
+
+    @Query("""
+            SELECT c FROM Course c
+            WHERE c.status = com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PUBLISHED
+              AND (:gradeLevel IS NULL OR c.gradeLevel = :gradeLevel)
+              AND (:teacherId IS NULL OR c.teacherId = :teacherId)
+              AND (c.teacherId IN :allowedTeacherIds)
+            """)
+    Page<Course> findPublicCourses(
+            @Param("gradeLevel") CourseGradeLevel gradeLevel,
+            @Param("teacherId") UUID teacherId,
+            @Param("allowedTeacherIds") java.util.Collection<UUID> allowedTeacherIds,
+            Pageable pageable);
+
+    @Query("""
+            SELECT c FROM Course c
+            WHERE c.status = com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PUBLISHED
+              AND (:gradeLevel IS NULL OR c.gradeLevel = :gradeLevel)
+              AND (:teacherId IS NULL OR c.teacherId = :teacherId)
+              AND (c.teacherId IN :allowedTeacherIds)
+              AND (LOWER(c.title) LIKE LOWER(CONCAT('%', :query, '%')) OR LOWER(c.description) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Course> findPublicCoursesWithQuery(
+            @Param("gradeLevel") CourseGradeLevel gradeLevel,
+            @Param("teacherId") UUID teacherId,
+            @Param("allowedTeacherIds") java.util.Collection<UUID> allowedTeacherIds,
+            @Param("query") String query,
+            Pageable pageable);
+
+    Optional<Course> findByIdAndStatus(UUID id, CourseStatus status);
 }

@@ -87,6 +87,7 @@ class CrossTenantMatrixIntegrationTest {
     private static UUID moderatorBId;
     private static UUID teacherACourseId;
     private static UUID teacherASectionId;
+    private static UUID teacherALearningPathId;
     private static String teacherAToken;
     private static String moderatorAToken;
     private static String teacherBToken;
@@ -211,6 +212,14 @@ class CrossTenantMatrixIntegrationTest {
                     .andReturn();
             teacherASectionId = UUID.fromString(objectMapper.readTree(secRes.getResponse().getContentAsString()).at("/data/id").asText());
 
+            MvcResult pathRes = mockMvc.perform(post("/api/v1/teacher/learning-paths")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"Tenant A Learning Path\",\"description\":\"Physics path\"}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            teacherALearningPathId = UUID.fromString(objectMapper.readTree(pathRes.getResponse().getContentAsString()).at("/data/id").asText());
+
             fixtureReady = true;
         }
     }
@@ -259,7 +268,19 @@ class CrossTenantMatrixIntegrationTest {
             "PUT /api/v1/teacher/courses/{courseId}/sections/reorder",
             "PATCH /api/v1/teacher/courses/{courseId}/sections/{sectionId}/hide",
             "PATCH /api/v1/teacher/courses/{courseId}/sections/{sectionId}/unhide",
-            "POST /api/v1/teacher/courses/{courseId}/sections/{sectionId}/move"
+            "POST /api/v1/teacher/courses/{courseId}/sections/{sectionId}/move",
+            // Catalog Learning Path endpoints (CAT-004)
+            "POST /api/v1/teacher/learning-paths",
+            "GET /api/v1/teacher/learning-paths",
+            "GET /api/v1/teacher/learning-paths/{id}",
+            "PUT /api/v1/teacher/learning-paths/{id}",
+            "PUT /api/v1/teacher/learning-paths/{id}/courses",
+            "PUT /api/v1/teacher/learning-paths/{id}/courses/reorder",
+            "POST /api/v1/teacher/learning-paths/{id}/courses",
+            "DELETE /api/v1/teacher/learning-paths/{id}/courses/{courseId}",
+            "PATCH /api/v1/teacher/learning-paths/{id}/publish",
+            "PATCH /api/v1/teacher/learning-paths/{id}/archive",
+            "PATCH /api/v1/teacher/learning-paths/{id}/restore"
     );
 
     @Test
@@ -313,7 +334,17 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("PUT", "/api/v1/teacher/courses/{courseId}/sections/reorder", "{\"sectionIds\":[\"00000000-0000-0000-0000-000000000001\"]}"),
                 Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/sections/{sectionId}/hide", null),
                 Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/sections/{sectionId}/unhide", null),
-                Arguments.of("POST", "/api/v1/teacher/courses/{courseId}/sections/{sectionId}/move", "{\"targetCourseId\":\"00000000-0000-0000-0000-000000000001\"}")
+                Arguments.of("POST", "/api/v1/teacher/courses/{courseId}/sections/{sectionId}/move", "{\"targetCourseId\":\"00000000-0000-0000-0000-000000000001\"}"),
+                // Direct-ID cross-tenant attacks targeting Tenant A's learning paths (CAT-004)
+                Arguments.of("GET", "/api/v1/teacher/learning-paths/{id}", null),
+                Arguments.of("PUT", "/api/v1/teacher/learning-paths/{id}", "{\"title\":\"Hacked Path\",\"version\":0}"),
+                Arguments.of("PUT", "/api/v1/teacher/learning-paths/{id}/courses", "{\"courseIds\":[\"00000000-0000-0000-0000-000000000001\"]}"),
+                Arguments.of("PUT", "/api/v1/teacher/learning-paths/{id}/courses/reorder", "{\"orderedCourseIds\":[\"00000000-0000-0000-0000-000000000001\"]}"),
+                Arguments.of("POST", "/api/v1/teacher/learning-paths/{id}/courses", "{\"courseId\":\"00000000-0000-0000-0000-000000000001\"}"),
+                Arguments.of("DELETE", "/api/v1/teacher/learning-paths/{id}/courses/{courseId}", null),
+                Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/publish", null),
+                Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/archive", null),
+                Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/restore", null)
         );
     }
 
@@ -325,7 +356,8 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{teacherId}", teacherAId.toString())
                 .replace("{staffUserId}", moderatorAId.toString())
                 .replace("{courseId}", teacherACourseId.toString())
-                .replace("{sectionId}", teacherASectionId.toString());
+                .replace("{sectionId}", teacherASectionId.toString())
+                .replace("{id}", teacherALearningPathId.toString());
 
         for (String attackerToken : new String[]{teacherBToken, moderatorBToken, studentToken, supportToken}) {
             var reqBuilder = request(HttpMethod.valueOf(method), resolvedPath)

@@ -30,6 +30,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Core tenant orchestration service for teacher space lifecycle (TEN-001),
@@ -185,6 +187,53 @@ public class TeacherSpaceService {
                 profile.getSubject(),
                 profile.getBio()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public PublicTeacherProfileView getPublicTeacherProfile(UUID teacherId) {
+        TeacherProfile profile = teacherProfileRepository.findById(teacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.TEACHER_NOT_FOUND, "Teacher not found: " + teacherId));
+        if (!profile.isActive()) {
+            throw new BusinessException(ErrorCode.TEACHER_NOT_FOUND, "Teacher space is inactive: " + teacherId);
+        }
+        return new PublicTeacherProfileView(
+                profile.getUserId(),
+                profile.getDisplayName(),
+                profile.getSlug(),
+                profile.getSubject(),
+                profile.getBio()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> findActiveTeacherIdsBySubject(String subject) {
+        if (subject == null || subject.isBlank()) {
+            return teacherProfileRepository.findAllActiveTeacherIds();
+        }
+        return teacherProfileRepository.findActiveTeacherIdsBySubject(subject.trim());
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> findAllActiveTeacherIds() {
+        return teacherProfileRepository.findAllActiveTeacherIds();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, PublicTeacherProfileView> getActiveTeacherProfiles(Collection<UUID> teacherIds) {
+        if (teacherIds == null || teacherIds.isEmpty()) {
+            return Map.of();
+        }
+        return teacherProfileRepository.findActiveTeachersByIds(teacherIds).stream()
+                .collect(Collectors.toMap(
+                        TeacherProfile::getUserId,
+                        p -> new PublicTeacherProfileView(
+                                p.getUserId(),
+                                p.getDisplayName(),
+                                p.getSlug(),
+                                p.getSubject(),
+                                p.getBio()
+                        )
+                ));
     }
 
     @Transactional

@@ -190,6 +190,21 @@ public class Course extends BaseEntity {
         this.publishedAt = null;
     }
 
+    /**
+     * Transitions course to {@link CourseStatus#PUBLISHED} state with mandatory approver and publication timestamp (BR-02).
+     */
+    public void publish(UUID approvedBy, Instant publishedAt) {
+        if (this.status == CourseStatus.ARCHIVED) {
+            throw new BusinessException(
+                    ErrorCode.COURSE_STATE_INVALID,
+                    "Archived courses cannot be published directly; restore to draft first"
+            );
+        }
+        this.approvedBy = Objects.requireNonNull(approvedBy, "approvedBy must not be null to publish course (BR-02)");
+        this.publishedAt = Objects.requireNonNull(publishedAt, "publishedAt must not be null to publish course (BR-02)");
+        this.status = CourseStatus.PUBLISHED;
+    }
+
     public boolean isArchived() {
         return this.status == CourseStatus.ARCHIVED;
     }
