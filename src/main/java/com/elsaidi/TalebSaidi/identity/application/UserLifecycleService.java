@@ -42,6 +42,25 @@ public class UserLifecycleService {
     }
 
     @Transactional
+    public UserAccountView createAccount(
+            String rawPhone,
+            String email,
+            String passwordHash,
+            String fullName,
+            UserRole role,
+            boolean activeImmediately) {
+        String normalizedPhone = PhoneNormalizer.normalize(rawPhone);
+        ensureUniqueIdentifiers(normalizedPhone, email);
+
+        User user = activeImmediately
+                ? User.createActive(normalizedPhone, email, passwordHash, fullName, role, Instant.now())
+                : User.createPending(normalizedPhone, email, passwordHash, fullName, role);
+
+        User saved = userRepository.saveAndFlush(user);
+        return toView(saved);
+    }
+
+    @Transactional
     public UserAccountView createStudentAccount(
             String rawPhone,
             String email,

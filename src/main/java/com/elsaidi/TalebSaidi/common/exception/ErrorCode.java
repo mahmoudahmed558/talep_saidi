@@ -38,7 +38,17 @@ public enum ErrorCode {
     MODERATOR_CANNOT_PUBLISH("BIZ-005", "Moderator cannot publish content directly; submission for teacher review required", HttpStatus.FORBIDDEN),
     EXAM_ALREADY_SUBMITTED("BIZ-006", "Exam attempt is already submitted or timed out", HttpStatus.BAD_REQUEST),
     EXAM_TIME_EXPIRED("BIZ-007", "Exam window or duration has expired", HttpStatus.BAD_REQUEST),
-    EXAM_DISCONNECT_TIMEOUT("BIZ-008", "Reconnection window (60s) has expired; exam has been auto-submitted", HttpStatus.BAD_REQUEST);
+    EXAM_DISCONNECT_TIMEOUT("BIZ-008", "Reconnection window (60s) has expired; exam has been auto-submitted", HttpStatus.BAD_REQUEST),
+
+    // Teacher Space & Multi-tenancy
+    TEACHER_NOT_FOUND("TEN-001", "Teacher profile not found", HttpStatus.NOT_FOUND),
+    TEACHER_SLUG_ALREADY_EXISTS("TEN-002", "Teacher space slug is already in use", HttpStatus.CONFLICT),
+    STAFF_ALREADY_ASSIGNED("TEN-003", "Staff user is already assigned to a teacher space", HttpStatus.CONFLICT),
+    STAFF_LIMIT_EXCEEDED("TEN-004", "Teacher space has reached maximum staff limit", HttpStatus.CONFLICT),
+    STAFF_NOT_FOUND("TEN-005", "Staff member not found in teacher space", HttpStatus.NOT_FOUND),
+    INVALID_STAFF_ROLE("TEN-006", "Assigned staff user must have MODERATOR role", HttpStatus.BAD_REQUEST),
+    TEACHER_SUSPENDED("TEN-007", "Teacher space is suspended", HttpStatus.FORBIDDEN),
+    USER_NOT_TEACHER("TEN-008", "Target user does not have TEACHER role", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;
