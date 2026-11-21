@@ -101,7 +101,24 @@ app:
       retry-backoff-ms: 200
   video:
     provider: ${VIDEO_PROVIDER:mock}
-    signed-url-expiration-minutes: 180
+    signed-url-expiration-minutes: ${VIDEO_SIGNED_URL_DEFAULT_MINUTES:180}
+    signed-url-min-minutes: ${VIDEO_SIGNED_URL_MIN_MINUTES:30}
+    signed-url-max-minutes: ${VIDEO_SIGNED_URL_MAX_MINUTES:360}
+    upload-ticket-expiration-minutes: ${VIDEO_UPLOAD_TICKET_MINUTES:60}
+    default-allowed-countries: ${VIDEO_ALLOWED_COUNTRIES:EG}
+    bunny:
+      api-base-url: ${BUNNY_STREAM_API_BASE_URL:https://video.bunnycdn.com}
+      tus-upload-url: ${BUNNY_STREAM_TUS_UPLOAD_URL:https://video.bunnycdn.com/tusupload}
+      cdn-hostname: ${BUNNY_STREAM_CDN_HOST:}
+      library-id: ${BUNNY_STREAM_LIBRARY_ID:}
+      api-key: ${BUNNY_STREAM_API_KEY:}
+      read-only-api-key: ${BUNNY_STREAM_READ_ONLY_KEY:}
+      token-auth-key: ${BUNNY_STREAM_TOKEN_KEY:}
+      archive-collection-id: ${BUNNY_STREAM_ARCHIVE_COLLECTION_ID:}
+      connect-timeout-ms: ${BUNNY_STREAM_CONNECT_TIMEOUT_MS:5000}
+      read-timeout-ms: ${BUNNY_STREAM_READ_TIMEOUT_MS:10000}
+      max-retries: ${BUNNY_STREAM_MAX_RETRIES:2}
+      retry-backoff-ms: ${BUNNY_STREAM_RETRY_BACKOFF_MS:250}
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     otp-per-phone-per-hour: ${OTP_RATE_LIMIT_PER_PHONE_HOUR:3}

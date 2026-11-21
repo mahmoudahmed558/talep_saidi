@@ -138,6 +138,46 @@ public class AppProperties {
         private String provider = "mock";
 
         private long signedUrlExpirationMinutes = 180;
+        private long signedUrlMinMinutes = 30;
+        private long signedUrlMaxMinutes = 360;
+        private long uploadTicketExpirationMinutes = 60;
+        private String defaultAllowedCountries = "EG";
+        private BunnyProperties bunny = new BunnyProperties();
+
+        @Getter
+        @Setter
+        public static class BunnyProperties {
+            private String apiBaseUrl = "https://video.bunnycdn.com";
+            private String tusUploadUrl = "https://video.bunnycdn.com/tusupload";
+            private String cdnHostname = "";
+            private String libraryId = "";
+            private String apiKey = "";
+            private String readOnlyApiKey = "";
+            private String tokenAuthKey = "";
+            private String archiveCollectionId = "";
+            private int connectTimeoutMs = 5000;
+            private int readTimeoutMs = 10000;
+            private int maxRetries = 2;
+            private int retryBackoffMs = 250;
+
+            @Override
+            public String toString() {
+                return "BunnyProperties{"
+                        + "apiBaseUrl='" + apiBaseUrl + '\''
+                        + ", tusUploadUrl='" + tusUploadUrl + '\''
+                        + ", cdnHostname='" + cdnHostname + '\''
+                        + ", libraryId='" + libraryId + '\''
+                        + ", apiKey='[REDACTED]'"
+                        + ", readOnlyApiKey='[REDACTED]'"
+                        + ", tokenAuthKey='[REDACTED]'"
+                        + ", archiveCollectionId='" + archiveCollectionId + '\''
+                        + ", connectTimeoutMs=" + connectTimeoutMs
+                        + ", readTimeoutMs=" + readTimeoutMs
+                        + ", maxRetries=" + maxRetries
+                        + ", retryBackoffMs=" + retryBackoffMs
+                        + '}';
+            }
+        }
     }
 
     @Getter

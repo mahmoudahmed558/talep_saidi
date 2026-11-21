@@ -68,7 +68,15 @@ public enum ErrorCode {
     LEARNING_PATH_NOT_FOUND("CAT-006", "Learning path not found", HttpStatus.NOT_FOUND),
     LEARNING_PATH_COURSE_INVALID("CAT-007", "Course cannot be added to learning path because it does not exist or belongs to another teacher", HttpStatus.BAD_REQUEST),
     LEARNING_PATH_REORDER_INVALID("CAT-008", "Reorder request must contain exact unique course IDs belonging to this learning path", HttpStatus.BAD_REQUEST),
-    LEARNING_PATH_STATE_INVALID("CAT-009", "Operation is not allowed for the current learning path status", HttpStatus.BAD_REQUEST);
+    LEARNING_PATH_STATE_INVALID("CAT-009", "Operation is not allowed for the current learning path status", HttpStatus.BAD_REQUEST),
+
+    // Media & Video Provider Abstraction (MED-002)
+    VIDEO_ASSET_NOT_FOUND("MED-001", "Video asset not found", HttpStatus.NOT_FOUND),
+    VIDEO_PROVIDER_UNAVAILABLE("MED-002", "Video service is temporarily unavailable. Please retry later", HttpStatus.SERVICE_UNAVAILABLE),
+    VIDEO_PROVIDER_ERROR("MED-003", "Video provider request could not be completed", HttpStatus.BAD_GATEWAY),
+    VIDEO_PROVIDER_MISCONFIGURED("MED-004", "Video provider configuration is invalid or incomplete", HttpStatus.INTERNAL_SERVER_ERROR),
+    VIDEO_PLAYBACK_NOT_READY("MED-005", "Video is not ready for playback yet", HttpStatus.CONFLICT),
+    VIDEO_WEBHOOK_SIGNATURE_INVALID("MED-006", "Invalid video webhook signature", HttpStatus.UNAUTHORIZED);
 
     private final String code;
     private final String defaultMessage;
