@@ -1,6 +1,6 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-21 22:50 Cairo Time
+- **Handoff timestamp:** 2026-11-21 23:52 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Canonical execution kit path:** `D:\elsaidi_ya_3am\TalebSaidi_SpringBoot_Mahmoud_Kit`
@@ -8,17 +8,17 @@
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Phase 07 (MED-001..MED-005: 5/9 DONE) & Phase 08 (ENR-001..ENR-002: 2/9 DONE) complete, 510 tests green, ready for commit.
+- **Git status:** Phase 07 (MED-001..MED-005: 5/9 DONE) & Phase 08 (ENR-001..ENR-003 + LRN-001: 4/9 DONE) complete, 516 tests green, ready for commit.
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
-  - `MED-005` (تنفيذ signed playback authorization — `D-030`): إصدار روابط تشغيل HLS موقعة قصيرة العمر فقط للمخولين بعد فحص النشر (`BR-01`) والاشتراك أو المعاينة المجانية (`ENR-001`) والجلسة النشطة (`BR-04/D-013`) والجهاز المقيد (`D-021`) وجاهزية الفيديو (`READY`) مع `Cache-Control: no-store` وحجب كامل للتوكن من السجلات وإثبات انتهاء الصلاحية والتلاعب.
-  - `ENR-002` (توليد دفعات أكواد التفعيل — `D-030`): توليد دفعات أكواد بـ 80-bit CSPRNG entropy (`XXXX-XXXX-XXXX-XXXX`) مع تخزين `HMAC-SHA256` فقط (`CHAR(64)`)، وعرض الأكواد مرة واحدة فقط عند الإنشاء وعدم إعادتها مطلقاً في أي استعلام GET أو سجل أو تدقيق، مع حصر الصلاحية في المالك `TEACHER` فقط (`BR-02`).
+  - `ENR-003` (تفعيل كود ذريًا مرة واحدة — `D-031`): تفعيل كود الاشتراك بتحديث شرطي ذري واحد على PostgreSQL (`UPDATE ... FROM ... WHERE status='NEW' RETURNING ...`) يمنع نجاح طلبين متزامنين (مثبت بـ 10 خيوط متزامنة: فائز واحد و9 `409 BIZ-002`)، مع تراجع كامل يحفظ الكود `NEW` عند أي خطأ، وIdempotency لإعادة محاولة نفس الطالب.
+  - `LRN-001` (تنفيذ Lesson Progress — `D-031`): تتبع تقدم الطالب (`NOT_STARTED / IN_PROGRESS / COMPLETED`) وموضع الاستئناف `last_position_sec` وقاعدة إتمام `>= 60%` المانعة للتخطي (`D-009/BR-15`) وتزامن خالٍ من التصادم (`ON CONFLICT DO NOTHING` + `FOR UPDATE`) ولوحة تقدم الكورس كمصدر واحد صحيح.
 - **Phase 06_CATALOG_CONTENT Status:** **7 / 8 COMPLETED** (`CAT-001..CAT-007` DONE).
 - **Phase 07_MEDIA_VIDEO Status:** **5 / 9 COMPLETED** (`MED-001..MED-005` DONE).
-- **Phase 08_ENROLLMENT_LEARNING Status:** **2 / 9 COMPLETED** (`ENR-001..ENR-002` DONE).
-- **Next Task IDs:** `ENR-003` (تفعيل كود ذريًا مرة واحدة تحت التزامن) يليه `ENR-004` (تصدير الأكواد للطباعة) أو `MED-008` (حماية مرفقات PDF بروابط مؤقتة) و`LRN-001` (Lesson Progress).
-- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/08_ENROLLMENT_LEARNING/ENR-003__EXECUTE.md`.
+- **Phase 08_ENROLLMENT_LEARNING Status:** **4 / 9 COMPLETED** (`ENR-001..ENR-003, LRN-001` DONE).
+- **Next Task IDs:** `MED-006` (progress heartbeat واستئناف الدرس), `MED-007` (العلامة المائية للمشاهدة), `MED-008` (حماية مرفقات PDF بروابط مؤقتة), `ENR-004` (تصدير الأكواد للطباعة).
+- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/07_MEDIA_VIDEO/MED-006__EXECUTE.md` and `MED-007__EXECUTE.md` (or `MED-008` / `ENR-004`).
 
 ## Work Performed Up to This Checkpoint
 | Epic | Completed Tasks | Key Deliverables | Test Evidence |
@@ -30,7 +30,7 @@
 | **05_TEACHER_SPACE** | TEN-001 .. TEN-007 | TeacherProfile, TeacherStaff + race test, 7-key StaffPermission catalog & bundles, TeacherScope (`@scope`) + Cross-Tenant Matrix, Teacher team onboarding + `audit` module (`audit_log`), Quotas (`V007` + `TeacherQuotaGuard`), Bounded `SUPPORT` scope | 66/66 CrossTenantMatrix endpoints + 86 teacherspace tests passing |
 | **06_CATALOG_CONTENT** | CAT-001 .. CAT-007 | Course, CourseSection (`V008`), Lesson & LessonAttachment (`V011`, `VideoAssetCatalogGateway`, media READY gate, soft delete), LearningPath (`V009`), Public Catalog search/filter, Strict `ContentPublishingStateMachine` (approve != publish, `content_reviews` + `audit_log`), Fail-Closed Anti-Tampering Content Access (`CAT-007`) | 46 StateMachine unit tests + 17 Lesson domain tests + 3 E2E Lesson/Workflow suites + 18/18 StudentContentAccessApiIntegrationTest + 66/66 CrossTenantMatrix |
 | **07_MEDIA_VIDEO** | MED-001 .. MED-005 | Live Bunny Stream PoC + ADR-006 (`D-027`), Vendor-agnostic `VideoProvider` SPI, `BunnyStreamVideoProvider` & `MockVideoProvider`, ArchUnit isolation, Direct Upload API (`MED-003`), Webhook processing & HMAC-SHA256 safety net (`MED-004`), Signed Playback Authorization (`MED-005`) | 5 SignedPlaybackTokenAndServiceTest + 11 SignedPlaybackAuthorizationApiIntegrationTest + 62 prior Media/Webhook tests PASS |
-| **08_ENROLLMENT_LEARNING** | ENR-001 .. ENR-002 | Enrollment aggregate, lifecycle, optimistic locking (`V012`), Fail-Closed `EnrollmentAccessPolicy`, Student & Teacher enrollment APIs, Cryptographic Activation Code Batches (`ENR-002`, 80-bit entropy, HMAC-SHA256 only, one-time display) | 10 EnrollmentDomainTest + 10 EnrollmentAccessPolicyTest + 6/6 StudentAndTeacherEnrollmentApiIntegrationTest + 5 ActivationCodeBatchDomainTest + 1 ActivationCodeBatchApiIntegrationTest (510 total project tests green) |
+| **08_ENROLLMENT_LEARNING** | ENR-001 .. ENR-003, LRN-001 | Enrollment & `EnrollmentAccessPolicy` (`V012`), Activation Code Batches (`ENR-002`), Atomic Single-Use Code Redemption (`ENR-003`), Lesson Progress (`LRN-001`, 60% completion rule, resume position, single source of truth) | 10-thread concurrency redemption test + 5-thread concurrent progress upsert test + 32 unit/integration tests (516 total project tests green) |
 
 ## Exact Resume Instruction
-Read `AGENTS.md`, `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status, then execute **ENR-003** (تفعيل كود ذريًا مرة واحدة تحت التزامن), followed by **ENR-004** (تصدير الأكواد للطباعة) / **LRN-001** (Lesson Progress) / **MED-008** (حماية مرفقات PDF بروابط مؤقتة). Do not repeat any Task marked DONE.
+Read `AGENTS.md`, `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status, then execute **MED-006** / **MED-007** / **MED-008** (completing Phase 07 Media & Video MVP!) or **ENR-004** / **ENR-005** / **LRN-004**. Do not repeat any Task marked DONE.

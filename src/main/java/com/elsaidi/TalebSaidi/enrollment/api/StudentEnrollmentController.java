@@ -4,15 +4,21 @@ import com.elsaidi.TalebSaidi.common.api.ApiResponse;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
+import com.elsaidi.TalebSaidi.enrollment.application.ActivationCodeRedemptionService;
 import com.elsaidi.TalebSaidi.enrollment.application.StudentEnrollmentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,6 +35,23 @@ import java.util.UUID;
 public class StudentEnrollmentController {
 
     private final StudentEnrollmentService studentEnrollmentService;
+    private final ActivationCodeRedemptionService activationCodeRedemptionService;
+
+    @PostMapping("/activation-codes/redeem")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Atomically redeem a single-use activation code to enroll in a course (ENR-003)")
+    public ResponseEntity<ApiResponse<RedeemActivationCodeResponse>> redeemActivationCode(
+            @Valid @RequestBody RedeemActivationCodeRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        if (user == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        RedeemActivationCodeResponse response = activationCodeRedemptionService.redeem(user.userId(), request);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().mustRevalidate())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(ApiResponse.success("Activation code redeemed successfully", response));
+    }
 
     @GetMapping("/enrollments")
     @PreAuthorize("hasRole('STUDENT')")

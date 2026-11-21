@@ -168,4 +168,18 @@ public class Enrollment extends BaseEntity {
             this.status = EnrollmentStatus.ACTIVE;
         }
     }
+
+    /**
+     * Renews an expired enrollment using a newly redeemed activation code (ENR-003).
+     */
+    public void renewFromCode(Instant newStartsAt, Instant newExpiresAt) {
+        Objects.requireNonNull(newStartsAt, "newStartsAt must not be null");
+        if (newExpiresAt != null && newExpiresAt.isBefore(newStartsAt)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "expiresAt cannot be earlier than startsAt");
+        }
+        this.source = EnrollmentSource.CODE;
+        this.status = EnrollmentStatus.ACTIVE;
+        this.startsAt = newStartsAt;
+        this.expiresAt = newExpiresAt;
+    }
 }
