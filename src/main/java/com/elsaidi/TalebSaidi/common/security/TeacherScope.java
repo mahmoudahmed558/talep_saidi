@@ -61,6 +61,17 @@ public class TeacherScope {
 
     /**
      * Evaluates whether the caller is the active owner {@code TEACHER} or an active bound {@code MODERATOR}
+     * of their own active effective teacher space.
+     */
+    public boolean canAccessCurrentSpace() {
+        return currentAuthenticatedUser()
+                .flatMap(user -> resolver.resolveActiveEffectiveTeacherId(user)
+                        .map(tid -> resolver.canAccessSpace(user, tid)))
+                .orElse(false);
+    }
+
+    /**
+     * Evaluates whether the caller is the active owner {@code TEACHER} or an active bound {@code MODERATOR}
      * of {@code teacherId}'s space.
      */
     public boolean canAccessSpace(UUID teacherId) {

@@ -81,6 +81,7 @@ public class SecurityConfig {
                                 "/api/v1/teachers/slug/**",
                                 "/api/v1/courses/**",
                                 "/api/v1/learning-paths/**",
+                                "/api/v1/webhooks/**",
                                 "/actuator/health",
                                 "/actuator/health/**",
                                 "/swagger-ui/**",

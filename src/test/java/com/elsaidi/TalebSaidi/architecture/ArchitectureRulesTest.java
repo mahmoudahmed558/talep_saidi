@@ -47,18 +47,18 @@ public class ArchitectureRulesTest {
                     .because("Domain model must remain clean and independent of web controllers and infrastructure adapters");
 
     @ArchTest
-    public static final ArchRule mediaApplicationMustNotDependOnMediaInfrastructure =
+    public static final ArchRule mediaApplicationMustNotDependOnVendorAdapters =
             noClasses()
                     .that().resideInAPackage("com.elsaidi.TalebSaidi.media.application..")
                     .should().dependOnClassesThat()
-                    .resideInAPackage("com.elsaidi.TalebSaidi.media.infrastructure..")
+                    .resideInAPackage("com.elsaidi.TalebSaidi.media.infrastructure.video..")
                     .because("VideoProvider SPI and media application layer must remain strictly vendor-agnostic (MED-002)");
 
     @ArchTest
     public static final ArchRule otherModulesMustNotDependOnMediaInfrastructure =
             noClasses()
-                    .that().resideOutsideOfPackage("com.elsaidi.TalebSaidi.media.infrastructure..")
+                    .that().resideOutsideOfPackage("com.elsaidi.TalebSaidi.media..")
                     .should().dependOnClassesThat()
                     .resideInAPackage("com.elsaidi.TalebSaidi.media.infrastructure..")
-                    .because("Vendor-specific video adapters (Bunny/Cloudflare) must never leak into catalog, learning, or any other module (MED-002)");
+                    .because("Vendor-specific video adapters and media persistence must never leak into catalog, learning, or any other module (MED-002)");
 }

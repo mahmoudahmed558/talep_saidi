@@ -142,6 +142,8 @@ public class AppProperties {
         private long signedUrlMaxMinutes = 360;
         private long uploadTicketExpirationMinutes = 60;
         private String defaultAllowedCountries = "EG";
+        private long staleCheckIntervalMs = 1800000;
+        private long staleCutoffMinutes = 30;
         private BunnyProperties bunny = new BunnyProperties();
 
         @Getter

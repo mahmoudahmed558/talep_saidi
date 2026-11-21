@@ -88,6 +88,7 @@ class CrossTenantMatrixIntegrationTest {
     private static UUID teacherACourseId;
     private static UUID teacherASectionId;
     private static UUID teacherALearningPathId;
+    private static UUID teacherAVideoAssetId;
     private static String teacherAToken;
     private static String moderatorAToken;
     private static String teacherBToken;
@@ -220,6 +221,15 @@ class CrossTenantMatrixIntegrationTest {
                     .andReturn();
             teacherALearningPathId = UUID.fromString(objectMapper.readTree(pathRes.getResponse().getContentAsString()).at("/data/id").asText());
 
+            // Seed Tenant A video asset for cross-tenant media matrix tests (MED-003)
+            MvcResult videoRes = mockMvc.perform(post("/api/v1/teacher/videos/uploads")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"Tenant A Physics Video 1\"}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            teacherAVideoAssetId = UUID.fromString(objectMapper.readTree(videoRes.getResponse().getContentAsString()).at("/data/assetId").asText());
+
             fixtureReady = true;
         }
     }
@@ -280,7 +290,11 @@ class CrossTenantMatrixIntegrationTest {
             "DELETE /api/v1/teacher/learning-paths/{id}/courses/{courseId}",
             "PATCH /api/v1/teacher/learning-paths/{id}/publish",
             "PATCH /api/v1/teacher/learning-paths/{id}/archive",
-            "PATCH /api/v1/teacher/learning-paths/{id}/restore"
+            "PATCH /api/v1/teacher/learning-paths/{id}/restore",
+            // Media Video endpoints (MED-003)
+            "POST /api/v1/teacher/videos/uploads",
+            "GET /api/v1/teacher/videos",
+            "GET /api/v1/teacher/videos/{assetId}"
     );
 
     @Test
@@ -344,7 +358,9 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("DELETE", "/api/v1/teacher/learning-paths/{id}/courses/{courseId}", null),
                 Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/publish", null),
                 Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/archive", null),
-                Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/restore", null)
+                Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/restore", null),
+                // Direct-ID cross-tenant attacks targeting Tenant A's video assets (MED-003)
+                Arguments.of("GET", "/api/v1/teacher/videos/{assetId}", null)
         );
     }
 
@@ -357,7 +373,8 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{staffUserId}", moderatorAId.toString())
                 .replace("{courseId}", teacherACourseId.toString())
                 .replace("{sectionId}", teacherASectionId.toString())
-                .replace("{id}", teacherALearningPathId.toString());
+                .replace("{id}", teacherALearningPathId.toString())
+                .replace("{assetId}", teacherAVideoAssetId != null ? teacherAVideoAssetId.toString() : "");
 
         for (String attackerToken : new String[]{teacherBToken, moderatorBToken, studentToken, supportToken}) {
             var reqBuilder = request(HttpMethod.valueOf(method), resolvedPath)
