@@ -34,4 +34,19 @@ public class VideoAssetCatalogGateway {
                         asset.getTitle()
                 ));
     }
+
+    @Transactional(readOnly = true)
+    public Optional<VideoAssetSummary> findAssetSummary(UUID assetId) {
+        if (assetId == null) {
+            return Optional.empty();
+        }
+        return videoAssetRepository.findById(assetId)
+                .map(asset -> new VideoAssetSummary(
+                        asset.getId(),
+                        asset.getTeacherId(),
+                        asset.getStatus(),
+                        asset.getDurationSec(),
+                        asset.getTitle()
+                ));
+    }
 }

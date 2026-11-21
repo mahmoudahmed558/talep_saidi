@@ -28,5 +28,7 @@ public interface LessonRepository extends JpaRepository<Lesson, UUID> {
 
     List<Lesson> findAllByCourseIdAndStatusAndDeletedAtIsNullOrderBySortOrderAsc(UUID courseId, CourseStatus status);
 
+    List<Lesson> findAllBySectionIdAndDeletedAtIsNullOrderBySortOrderAscCreatedAtAsc(UUID sectionId);
+
     long countBySectionId(UUID sectionId);
 }

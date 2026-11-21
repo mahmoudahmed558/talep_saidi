@@ -4,6 +4,7 @@ import com.elsaidi.TalebSaidi.catalog.api.PublicCourseDetailView;
 import com.elsaidi.TalebSaidi.catalog.api.PublicCourseSummaryView;
 import com.elsaidi.TalebSaidi.catalog.api.PublicLearningPathDetailView;
 import com.elsaidi.TalebSaidi.catalog.api.PublicLearningPathSummaryView;
+import com.elsaidi.TalebSaidi.catalog.api.PublicLessonSummaryView;
 import com.elsaidi.TalebSaidi.catalog.api.PublicSectionView;
 import com.elsaidi.TalebSaidi.catalog.domain.Course;
 import com.elsaidi.TalebSaidi.catalog.domain.CourseGradeLevel;
@@ -11,10 +12,12 @@ import com.elsaidi.TalebSaidi.catalog.domain.CourseSection;
 import com.elsaidi.TalebSaidi.catalog.domain.CourseStatus;
 import com.elsaidi.TalebSaidi.catalog.domain.LearningPath;
 import com.elsaidi.TalebSaidi.catalog.domain.LearningPathCourse;
+import com.elsaidi.TalebSaidi.catalog.domain.Lesson;
 import com.elsaidi.TalebSaidi.catalog.infrastructure.CourseRepository;
 import com.elsaidi.TalebSaidi.catalog.infrastructure.CourseSectionRepository;
 import com.elsaidi.TalebSaidi.catalog.infrastructure.LearningPathCourseRepository;
 import com.elsaidi.TalebSaidi.catalog.infrastructure.LearningPathRepository;
+import com.elsaidi.TalebSaidi.catalog.infrastructure.LessonRepository;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.teacherspace.api.PublicTeacherProfileView;
@@ -53,6 +56,7 @@ public class CatalogPublicService {
 
     private final CourseRepository courseRepository;
     private final CourseSectionRepository courseSectionRepository;
+    private final LessonRepository lessonRepository;
     private final LearningPathRepository learningPathRepository;
     private final LearningPathCourseRepository learningPathCourseRepository;
     private final TeacherSpaceService teacherSpaceService;
@@ -140,10 +144,24 @@ public class CatalogPublicService {
         List<CourseSection> sections = courseSectionRepository
                 .findAllByCourseIdOrderBySortOrderAscCreatedAtAsc(courseId);
 
-        // Filter out hidden sections per CAT-005 and CAT-002
+        // Filter out hidden sections per CAT-005 and CAT-002, and populate strictly published lessons (CAT-007, BR-01)
         List<PublicSectionView> visibleSections = sections.stream()
                 .filter(s -> !s.isHidden())
-                .map(s -> new PublicSectionView(s.getId(), s.getTitle(), s.getSortOrder()))
+                .map(s -> {
+                    List<PublicLessonSummaryView> lessonViews = lessonRepository
+                            .findAllBySectionIdAndDeletedAtIsNullOrderBySortOrderAscCreatedAtAsc(s.getId())
+                            .stream()
+                            .filter(Lesson::isPublished)
+                            .map(l -> new PublicLessonSummaryView(
+                                    l.getId(),
+                                    l.getTitle(),
+                                    null,
+                                    l.isFreePreview(),
+                                    l.getSortOrder()
+                            ))
+                            .toList();
+                    return new PublicSectionView(s.getId(), s.getTitle(), s.getSortOrder(), lessonViews);
+                })
                 .toList();
 
         return new PublicCourseDetailView(

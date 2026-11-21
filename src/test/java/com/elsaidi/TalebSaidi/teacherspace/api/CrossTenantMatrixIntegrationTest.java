@@ -335,7 +335,12 @@ class CrossTenantMatrixIntegrationTest {
             // Media Video endpoints (MED-003)
             "POST /api/v1/teacher/videos/uploads",
             "GET /api/v1/teacher/videos",
-            "GET /api/v1/teacher/videos/{assetId}"
+            "GET /api/v1/teacher/videos/{assetId}",
+            // Teacher Enrollment Management endpoints (ENR-001, TEN-003)
+            "GET /api/v1/teacher/courses/{courseId}/enrollments",
+            "POST /api/v1/teacher/courses/{courseId}/enrollments/manual",
+            "PATCH /api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/suspend",
+            "PATCH /api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/reactivate"
     );
 
     @Test
@@ -423,7 +428,12 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/archive", null),
                 Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/restore", null),
                 // Direct-ID cross-tenant attacks targeting Tenant A's video assets (MED-003)
-                Arguments.of("GET", "/api/v1/teacher/videos/{assetId}", null)
+                Arguments.of("GET", "/api/v1/teacher/videos/{assetId}", null),
+                // Direct-ID cross-tenant attacks targeting Tenant A's course enrollments (ENR-001, TEN-003)
+                Arguments.of("GET", "/api/v1/teacher/courses/{courseId}/enrollments", null),
+                Arguments.of("POST", "/api/v1/teacher/courses/{courseId}/enrollments/manual", "{\"studentId\":\"00000000-0000-0000-0000-000000000001\"}"),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/suspend", null),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/reactivate", null)
         );
     }
 
@@ -439,7 +449,8 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{lessonId}", teacherALessonId != null ? teacherALessonId.toString() : "")
                 .replace("{attachmentId}", teacherALessonAttachmentId != null ? teacherALessonAttachmentId.toString() : "")
                 .replace("{id}", teacherALearningPathId.toString())
-                .replace("{assetId}", teacherAVideoAssetId != null ? teacherAVideoAssetId.toString() : "");
+                .replace("{assetId}", teacherAVideoAssetId != null ? teacherAVideoAssetId.toString() : "")
+                .replace("{studentId}", UUID.randomUUID().toString());
 
         for (String attackerToken : new String[]{teacherBToken, moderatorBToken, studentToken, supportToken}) {
             var reqBuilder = request(HttpMethod.valueOf(method), resolvedPath)

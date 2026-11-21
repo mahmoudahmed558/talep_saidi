@@ -1,0 +1,278 @@
+package com.elsaidi.TalebSaidi.catalog.application;
+
+import com.elsaidi.TalebSaidi.catalog.api.StudentAttachmentView;
+import com.elsaidi.TalebSaidi.catalog.api.StudentCourseSyllabusView;
+import com.elsaidi.TalebSaidi.catalog.api.StudentLessonSummaryView;
+import com.elsaidi.TalebSaidi.catalog.api.StudentLessonView;
+import com.elsaidi.TalebSaidi.catalog.api.StudentSectionView;
+import com.elsaidi.TalebSaidi.catalog.domain.Course;
+import com.elsaidi.TalebSaidi.catalog.domain.CourseSection;
+import com.elsaidi.TalebSaidi.catalog.domain.CourseStatus;
+import com.elsaidi.TalebSaidi.catalog.domain.Lesson;
+import com.elsaidi.TalebSaidi.catalog.domain.LessonAttachment;
+import com.elsaidi.TalebSaidi.catalog.infrastructure.CourseRepository;
+import com.elsaidi.TalebSaidi.catalog.infrastructure.CourseSectionRepository;
+import com.elsaidi.TalebSaidi.catalog.infrastructure.LessonAttachmentRepository;
+import com.elsaidi.TalebSaidi.catalog.infrastructure.LessonRepository;
+import com.elsaidi.TalebSaidi.common.exception.BusinessException;
+import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
+import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
+import com.elsaidi.TalebSaidi.enrollment.application.EnrollmentAccessPolicy;
+import com.elsaidi.TalebSaidi.media.application.VideoAssetCatalogGateway;
+import com.elsaidi.TalebSaidi.media.application.VideoAssetSummary;
+import com.elsaidi.TalebSaidi.teacherspace.api.PublicTeacherProfileView;
+import com.elsaidi.TalebSaidi.teacherspace.application.TeacherSpaceService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Student and public content access service enforcing BR-01 and direct-ID negative boundaries (CAT-007, ENR-001).
+ *
+ * <p>Invariant rules enforced:
+ * <ul>
+ *   <li>Only {@link CourseStatus#PUBLISHED} courses from active teachers are accessible. Unapproved, draft, or archived courses return 404 (BR-01).</li>
+ *   <li>Only {@link CourseStatus#PUBLISHED} and non-archived lessons inside visible sections are accessible. Draft or rejected lessons return 404 (BR-01).</li>
+ *   <li>If {@link Lesson#isFreePreview()} is true: accessible to everyone without enrollment.</li>
+ *   <li>If {@link Lesson#isFreePreview()} is false: requires an active non-expired non-suspended enrollment via {@link EnrollmentAccessPolicy} (403 BIZ-004).</li>
+ * </ul>
+ * </p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class StudentCourseCatalogService {
+
+    private final CourseRepository courseRepository;
+    private final CourseSectionRepository courseSectionRepository;
+    private final LessonRepository lessonRepository;
+    private final LessonAttachmentRepository lessonAttachmentRepository;
+    private final EnrollmentAccessPolicy enrollmentAccessPolicy;
+    private final TeacherSpaceService teacherSpaceService;
+    private final VideoAssetCatalogGateway videoAssetCatalogGateway;
+
+    /**
+     * Retrieves lesson details and attached resources, enforcing BR-01 and enrollment checks.
+     */
+    public StudentLessonView getLesson(UUID courseId, UUID lessonId, AuthenticatedUser callerOrNull) {
+        Objects.requireNonNull(courseId, "courseId must not be null");
+        Objects.requireNonNull(lessonId, "lessonId must not be null");
+
+        Course course = requirePublishedCourse(courseId);
+        CourseSection section = requireVisibleSection(courseId, lessonId);
+        Lesson lesson = requirePublishedLesson(courseId, section.getId(), lessonId);
+
+        // Evaluate access rights (BR-01)
+        boolean hasAccess = evaluateContentAccess(course, lesson, callerOrNull);
+        if (!hasAccess) {
+            throw new BusinessException(ErrorCode.ENROLLMENT_REQUIRED);
+        }
+
+        List<LessonAttachment> attachments = lessonAttachmentRepository
+                .findAllByLessonIdOrderByCreatedAtAsc(lessonId);
+
+        List<StudentAttachmentView> attachmentViews = attachments.stream()
+                .map(att -> new StudentAttachmentView(
+                        att.getId(),
+                        att.getLessonId(),
+                        att.getFileName(),
+                        att.getContentType(),
+                        att.getSizeBytes(),
+                        "/api/v1/courses/" + courseId + "/lessons/" + lessonId + "/attachments/" + att.getId()
+                ))
+                .toList();
+
+        Integer durationSec = null;
+        if (lesson.getVideoAssetId() != null) {
+            durationSec = videoAssetCatalogGateway.findAssetSummary(lesson.getVideoAssetId())
+                    .map(VideoAssetSummary::durationSec)
+                    .orElse(null);
+        }
+
+        return new StudentLessonView(
+                lesson.getId(),
+                lesson.getCourseId(),
+                lesson.getSectionId(),
+                lesson.getTitle(),
+                lesson.getDescription(),
+                durationSec,
+                lesson.isFreePreview(),
+                lesson.getSortOrder(),
+                lesson.getVideoAssetId(),
+                true,
+                attachmentViews
+        );
+    }
+
+    /**
+     * Retrieves an attachment for a lesson, enforcing BR-01 and enrollment checks.
+     */
+    public StudentAttachmentView getAttachment(UUID courseId, UUID lessonId, UUID attachmentId, AuthenticatedUser callerOrNull) {
+        Objects.requireNonNull(courseId, "courseId must not be null");
+        Objects.requireNonNull(lessonId, "lessonId must not be null");
+        Objects.requireNonNull(attachmentId, "attachmentId must not be null");
+
+        Course course = requirePublishedCourse(courseId);
+        CourseSection section = requireVisibleSection(courseId, lessonId);
+        Lesson lesson = requirePublishedLesson(courseId, section.getId(), lessonId);
+
+        // Evaluate access rights
+        evaluateContentAccess(course, lesson, callerOrNull);
+
+        LessonAttachment attachment = lessonAttachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_ATTACHMENT_NOT_FOUND, "Attachment not found"));
+
+        if (!attachment.getLessonId().equals(lessonId)) {
+            throw new BusinessException(ErrorCode.LESSON_ATTACHMENT_NOT_FOUND, "Attachment not found in this lesson");
+        }
+
+        return new StudentAttachmentView(
+                attachment.getId(),
+                attachment.getLessonId(),
+                attachment.getFileName(),
+                attachment.getContentType(),
+                attachment.getSizeBytes(),
+                "/api/v1/courses/" + courseId + "/lessons/" + lessonId + "/attachments/" + attachment.getId()
+        );
+    }
+
+    /**
+     * Retrieves course syllabus with section and lesson trees, with lock status per lesson.
+     */
+    public StudentCourseSyllabusView getCourseSyllabus(UUID courseId, AuthenticatedUser callerOrNull) {
+        Objects.requireNonNull(courseId, "courseId must not be null");
+
+        Course course = requirePublishedCourse(courseId);
+        PublicTeacherProfileView teacher = teacherSpaceService.getPublicTeacherProfile(course.getTeacherId());
+
+        boolean isEnrolled = callerOrNull != null && enrollmentAccessPolicy.canAccessCourse(callerOrNull.userId(), courseId);
+
+        List<CourseSection> sections = courseSectionRepository
+                .findAllByCourseIdOrderBySortOrderAscCreatedAtAsc(courseId);
+
+        List<StudentSectionView> sectionViews = sections.stream()
+                .filter(s -> !s.isHidden())
+                .map(s -> {
+                    List<StudentLessonSummaryView> lessonViews = lessonRepository
+                            .findAllBySectionIdAndDeletedAtIsNullOrderBySortOrderAscCreatedAtAsc(s.getId())
+                            .stream()
+                            .filter(Lesson::isPublished)
+                            .map(l -> {
+                                Integer dur = null;
+                                if (l.getVideoAssetId() != null) {
+                                    dur = videoAssetCatalogGateway.findAssetSummary(l.getVideoAssetId())
+                                            .map(VideoAssetSummary::durationSec)
+                                            .orElse(null);
+                                }
+                                return new StudentLessonSummaryView(
+                                        l.getId(),
+                                        l.getTitle(),
+                                        dur,
+                                        l.isFreePreview(),
+                                        l.getSortOrder(),
+                                        !isEnrolled && !l.isFreePreview() // Locked if not enrolled and not free preview
+                                );
+                            })
+                            .toList();
+                    return new StudentSectionView(s.getId(), s.getTitle(), s.getSortOrder(), lessonViews);
+                })
+                .toList();
+
+        return new StudentCourseSyllabusView(
+                course.getId(),
+                course.getTitle(),
+                course.getSlug(),
+                course.getDescription(),
+                course.getGradeLevel(),
+                course.getCoverKey(),
+                teacher.teacherId(),
+                teacher.displayName(),
+                teacher.subject(),
+                isEnrolled,
+                null,
+                sectionViews
+        );
+    }
+
+    private Course requirePublishedCourse(UUID courseId) {
+        Course course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND, "Course not found"));
+
+        if (!course.isPublished()) {
+            // Fail closed: Never reveal draft, pending, or archived course to students/public (BR-01)
+            throw new BusinessException(ErrorCode.COURSE_NOT_FOUND, "Course not found");
+        }
+
+        // Verify owning teacher space is active
+        try {
+            teacherSpaceService.getPublicTeacherProfile(course.getTeacherId());
+        } catch (BusinessException ex) {
+            throw new BusinessException(ErrorCode.COURSE_NOT_FOUND, "Course not found");
+        }
+
+        return course;
+    }
+
+    private CourseSection requireVisibleSection(UUID courseId, UUID lessonId) {
+        Lesson lesson = lessonRepository.findById(lessonId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_NOT_FOUND, "Lesson not found"));
+
+        if (!lesson.getCourseId().equals(courseId) || lesson.isArchived()) {
+            throw new BusinessException(ErrorCode.LESSON_NOT_FOUND, "Lesson not found");
+        }
+
+        CourseSection section = courseSectionRepository.findById(lesson.getSectionId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_NOT_FOUND, "Lesson section not found"));
+
+        if (!section.getCourseId().equals(courseId) || section.isHidden()) {
+            // Hidden sections must not leak lessons by direct ID (CAT-007)
+            throw new BusinessException(ErrorCode.LESSON_NOT_FOUND, "Lesson not found");
+        }
+
+        return section;
+    }
+
+    private Lesson requirePublishedLesson(UUID courseId, UUID sectionId, UUID lessonId) {
+        Lesson lesson = lessonRepository.findById(lessonId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_NOT_FOUND, "Lesson not found"));
+
+        if (!lesson.getCourseId().equals(courseId) || !lesson.getSectionId().equals(sectionId) || lesson.isArchived()) {
+            throw new BusinessException(ErrorCode.LESSON_NOT_FOUND, "Lesson not found");
+        }
+
+        if (!lesson.isPublished()) {
+            // Non-published lesson (DRAFT, PENDING_REVIEW, REJECTED) returns 404 on direct-ID (BR-01)
+            throw new BusinessException(ErrorCode.LESSON_NOT_FOUND, "Lesson not found");
+        }
+
+        return lesson;
+    }
+
+    private boolean evaluateContentAccess(Course course, Lesson lesson, AuthenticatedUser callerOrNull) {
+        // Free preview lessons are open without enrollment
+        if (lesson.isFreePreview()) {
+            return true;
+        }
+
+        // Non-preview lesson requires authentication
+        if (callerOrNull == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "Authentication required to access protected lesson");
+        }
+
+        // Owning teacher or super admin has management access
+        if ("SUPER_ADMIN".equalsIgnoreCase(callerOrNull.role()) ||
+                ("TEACHER".equalsIgnoreCase(callerOrNull.role()) && callerOrNull.userId().equals(course.getTeacherId()))) {
+            return true;
+        }
+
+        // Student requires active enrollment (ENR-001, BR-01)
+        enrollmentAccessPolicy.assertCanAccessCourse(callerOrNull.userId(), course.getId());
+        return true;
+    }
+}
