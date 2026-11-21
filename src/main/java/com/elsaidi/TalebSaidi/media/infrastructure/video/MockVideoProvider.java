@@ -42,6 +42,7 @@ public class MockVideoProvider implements VideoProvider {
 
     public static final String PROVIDER_NAME = "mock";
     private static final String MOCK_WEBHOOK_SECRET = "mock-video-webhook-secret-local-only";
+    private static final String MOCK_PLAYBACK_TOKEN_SECRET = "mock-video-playback-token-secret-local-only";
     private static final HexFormat LOWER_HEX = HexFormat.of();
 
     private final AppProperties appProperties;
@@ -132,15 +133,84 @@ public class MockVideoProvider implements VideoProvider {
         }
 
         Instant expiresAt = clock.instant().plus(target);
+        long expiresUnix = expiresAt.getEpochSecond();
         String country = command.allowedCountryCode() != null
                 ? command.allowedCountryCode()
                 : vp.getDefaultAllowedCountries();
+        String normalizedCountry = (country != null && !country.isBlank()) ? country.trim().toUpperCase() : "";
+        String token = signMockPlayback(id, expiresUnix, normalizedCountry);
         String hlsUrl = "https://mock-cdn.local/signed/" + id + "/playlist.m3u8"
-                + "?token=mock-tok-" + expiresAt.getEpochSecond()
-                + "&expires=" + expiresAt.getEpochSecond()
-                + (country != null && !country.isBlank() ? "&country=" + country.trim().toUpperCase() : "");
+                + "?token=" + token
+                + "&expires=" + expiresUnix
+                + (!normalizedCountry.isEmpty() ? "&country=" + normalizedCountry : "");
 
         return new PlaybackInfo(PROVIDER_NAME, id, hlsUrl, expiresAt, false);
+    }
+
+    @Override
+    public boolean verifyPlaybackUrl(String hlsUrl, String expectedProviderVideoId, Instant atTime) {
+        if (hlsUrl == null || hlsUrl.isBlank()
+                || expectedProviderVideoId == null || expectedProviderVideoId.isBlank()
+                || atTime == null) {
+            return false;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(hlsUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || !"mock-cdn.local".equalsIgnoreCase(uri.getHost())) {
+                return false;
+            }
+            String expectedPath = "/signed/" + expectedProviderVideoId.trim() + "/playlist.m3u8";
+            if (!expectedPath.equals(uri.getPath())) {
+                return false;
+            }
+            String query = uri.getRawQuery();
+            if (query == null || query.isBlank()) {
+                return false;
+            }
+            String token = null;
+            String expiresRaw = null;
+            String country = "";
+            for (String pair : query.split("&")) {
+                int eq = pair.indexOf('=');
+                if (eq <= 0) {
+                    return false;
+                }
+                String k = pair.substring(0, eq);
+                String v = pair.substring(eq + 1);
+                if ("token".equals(k)) {
+                    token = v;
+                } else if ("expires".equals(k)) {
+                    expiresRaw = v;
+                } else if ("country".equals(k)) {
+                    country = v.trim().toUpperCase();
+                }
+            }
+            if (token == null || token.isBlank() || expiresRaw == null || expiresRaw.isBlank()) {
+                return false;
+            }
+            long expiresUnix = Long.parseLong(expiresRaw);
+            if (atTime.getEpochSecond() >= expiresUnix) {
+                return false;
+            }
+            String expectedToken = signMockPlayback(expectedProviderVideoId.trim(), expiresUnix, country);
+            return MessageDigest.isEqual(
+                    expectedToken.getBytes(StandardCharsets.UTF_8),
+                    token.trim().toLowerCase().getBytes(StandardCharsets.UTF_8)
+            );
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private static String signMockPlayback(String providerVideoId, long expiresUnix, String country) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(MOCK_PLAYBACK_TOKEN_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            String payload = providerVideoId + "|" + expiresUnix + "|" + country;
+            return LOWER_HEX.formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("HMAC-SHA256 unavailable", ex);
+        }
     }
 
     @Override

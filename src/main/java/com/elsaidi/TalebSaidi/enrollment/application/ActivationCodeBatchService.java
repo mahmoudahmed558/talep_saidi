@@ -1,0 +1,267 @@
+package com.elsaidi.TalebSaidi.enrollment.application;
+
+import com.elsaidi.TalebSaidi.catalog.application.CourseCatalogGateway;
+import com.elsaidi.TalebSaidi.catalog.application.CourseSummaryDto;
+import com.elsaidi.TalebSaidi.catalog.domain.CourseStatus;
+import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
+import com.elsaidi.TalebSaidi.common.config.AppProperties;
+import com.elsaidi.TalebSaidi.common.exception.BusinessException;
+import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
+import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
+import com.elsaidi.TalebSaidi.common.security.PlatformRoles;
+import com.elsaidi.TalebSaidi.common.security.TeacherScope;
+import com.elsaidi.TalebSaidi.common.security.TenantDatabaseSessionHelper;
+import com.elsaidi.TalebSaidi.enrollment.api.ActivationCodeBatchSummaryView;
+import com.elsaidi.TalebSaidi.enrollment.api.CreateActivationCodeBatchRequest;
+import com.elsaidi.TalebSaidi.enrollment.api.CreatedActivationCodeBatchView;
+import com.elsaidi.TalebSaidi.enrollment.domain.ActivationCodeBatch;
+import com.elsaidi.TalebSaidi.enrollment.domain.ActivationCodeGenerator;
+import com.elsaidi.TalebSaidi.enrollment.domain.ActivationCodeHasher;
+import com.elsaidi.TalebSaidi.enrollment.domain.ActivationCodeStatus;
+import com.elsaidi.TalebSaidi.enrollment.infrastructure.ActivationCodeBatchRepository;
+import com.elsaidi.TalebSaidi.enrollment.infrastructure.ActivationCodeRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * Application service for teacher-owned activation code batch generation and read-only status inspection
+ * (ENR-002, BR-02, BR-05).
+ *
+ * <p><strong>Security & Cryptographic Guarantees:</strong>
+ * <ul>
+ *   <li>Strictly restricted to the owning {@code TEACHER} (assistants/moderators cannot mint codes — BR-02).</li>
+ *   <li>Each code has 80 bits of CSPRNG entropy (16 Crockford Base32 chars formatted {@code XXXX-XXXX-XXXX-XXXX}).</li>
+ *   <li>Only keyed {@code HMAC-SHA256} digests ({@code CHAR(64)}) are stored in {@code activation_codes.code_hash}.</li>
+ *   <li>Plaintext codes are returned ONCE in {@link CreatedActivationCodeBatchView}, never logged, never audited,
+ *       and never retrievable again via subsequent GET endpoints.</li>
+ * </ul>
+ * </p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ActivationCodeBatchService {
+
+    private static final String INSERT_CODE_SQL =
+            "INSERT INTO activation_codes (batch_id, code_hash, status) VALUES (?, ?, 'NEW')";
+
+    private final ActivationCodeBatchRepository batchRepository;
+    private final ActivationCodeRepository codeRepository;
+    private final CourseCatalogGateway courseCatalogGateway;
+    private final TeacherScope teacherScope;
+    private final TenantDatabaseSessionHelper tenantDbSessionHelper;
+    private final AuditTrailPublisher auditTrailPublisher;
+    private final AppProperties appProperties;
+    private final JdbcTemplate jdbcTemplate;
+
+    /**
+     * Generates a new batch of cryptographically unique activation codes bound to a teacher's course.
+     * Plaintext codes are returned ONCE and never stored or logged.
+     */
+    @Transactional
+    public CreatedActivationCodeBatchView createBatch(CreateActivationCodeBatchRequest request) {
+        Objects.requireNonNull(request, "request must not be null");
+        UUID teacherId = requireTeacherOwnerSpace();
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
+
+        int maxAllowed = Math.min(
+                ActivationCodeGenerator.MAX_QUANTITY,
+                Math.max(1, appProperties.getEnrollment().getMaxBatchQuantity()));
+        if (request.quantity() == null || request.quantity() < ActivationCodeGenerator.MIN_QUANTITY || request.quantity() > maxAllowed) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "Batch quantity must be between 1 and " + maxAllowed);
+        }
+
+        CourseSummaryDto course = courseCatalogGateway.findCourseSummary(request.courseId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND, "Course not found"));
+
+        if (!course.teacherId().equals(teacherId)) {
+            throw new BusinessException(
+                    ErrorCode.TENANT_ACCESS_DENIED,
+                    "Cannot generate activation codes for another teacher's course");
+        }
+
+        if (course.status() == CourseStatus.ARCHIVED) {
+            throw new BusinessException(
+                    ErrorCode.COURSE_STATE_INVALID,
+                    "Cannot generate activation codes for an archived course");
+        }
+
+        Instant now = Instant.now();
+        ActivationCodeBatch batch = ActivationCodeBatch.create(
+                teacherId,
+                course.id(),
+                request.quantity(),
+                request.expiresAt(),
+                request.note(),
+                teacherId,
+                now
+        );
+        ActivationCodeBatch savedBatch = batchRepository.saveAndFlush(batch);
+
+        List<String> plaintextCodes = ActivationCodeGenerator.generateBatch(savedBatch.getQuantity());
+        String hmacSecret = appProperties.getEnrollment().getActivationCodeHmacSecret();
+        List<String> codeHashes = plaintextCodes.stream()
+                .map(code -> ActivationCodeHasher.hash(code, hmacSecret))
+                .toList();
+
+        // Bulk JDBC batch insert avoids Hibernate IDENTITY N+1 inserts for batches up to 10,000 codes
+        jdbcTemplate.batchUpdate(INSERT_CODE_SQL, codeHashes, 500, (ps, hash) -> {
+            ps.setObject(1, savedBatch.getId());
+            ps.setString(2, hash);
+        });
+
+        Map<String, Object> auditMeta = new LinkedHashMap<>();
+        auditMeta.put("courseId", course.id().toString());
+        auditMeta.put("quantity", savedBatch.getQuantity());
+        if (savedBatch.getExpiresAt() != null) {
+            auditMeta.put("expiresAt", savedBatch.getExpiresAt().toString());
+        }
+        if (savedBatch.getNote() != null) {
+            auditMeta.put("note", savedBatch.getNote());
+        }
+
+        // Security invariant (ENR-002): NEVER include plaintext codes or hashes in audit metadata or logs
+        auditTrailPublisher.publish(
+                "ACTIVATION_BATCH_CREATED",
+                "ACTIVATION_CODE_BATCH",
+                savedBatch.getId().toString(),
+                auditMeta);
+
+        log.info("ENROLLMENT_EVENT=ACTIVATION_BATCH_CREATED batchId={} teacherId={} courseId={} quantity={} expiresAt={}",
+                savedBatch.getId(), teacherId, course.id(), savedBatch.getQuantity(), savedBatch.getExpiresAt());
+
+        return new CreatedActivationCodeBatchView(
+                savedBatch.getId(),
+                savedBatch.getTeacherId(),
+                savedBatch.getCourseId(),
+                course.title(),
+                savedBatch.getQuantity(),
+                savedBatch.getExpiresAt(),
+                savedBatch.getNote(),
+                savedBatch.getCreatedAt(),
+                true,
+                Collections.unmodifiableList(plaintextCodes)
+        );
+    }
+
+    /**
+     * Lists the teacher's activation code batches with status counts — NEVER exposing plaintext codes or hashes.
+     */
+    @Transactional(readOnly = true)
+    public Page<ActivationCodeBatchSummaryView> listBatches(UUID courseIdOrNull, Pageable pageable) {
+        UUID teacherId = requireTeacherOwnerSpace();
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
+
+        Page<ActivationCodeBatch> page;
+        if (courseIdOrNull != null) {
+            CourseSummaryDto course = courseCatalogGateway.findCourseSummary(courseIdOrNull)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND, "Course not found"));
+            if (!course.teacherId().equals(teacherId)) {
+                throw new BusinessException(
+                        ErrorCode.TENANT_ACCESS_DENIED,
+                        "Cannot view activation batches for another teacher's course");
+            }
+            page = batchRepository.findAllByTeacherIdAndCourseIdOrderByCreatedAtDesc(teacherId, courseIdOrNull, pageable);
+        } else {
+            page = batchRepository.findAllByTeacherIdOrderByCreatedAtDesc(teacherId, pageable);
+        }
+
+        if (page.isEmpty()) {
+            return new PageImpl<>(List.of(), pageable, 0);
+        }
+
+        Set<UUID> batchIds = page.getContent().stream().map(ActivationCodeBatch::getId).collect(Collectors.toSet());
+        Set<UUID> courseIds = page.getContent().stream().map(ActivationCodeBatch::getCourseId).collect(Collectors.toSet());
+
+        Map<UUID, CourseSummaryDto> coursesById = courseCatalogGateway.findCoursesSummary(courseIds);
+        Map<UUID, Map<ActivationCodeStatus, Long>> countsByBatch = loadStatusCounts(batchIds);
+
+        List<ActivationCodeBatchSummaryView> views = page.getContent().stream()
+                .map(b -> toSummaryView(b, coursesById.get(b.getCourseId()), countsByBatch.getOrDefault(b.getId(), Map.of())))
+                .toList();
+
+        return new PageImpl<>(views, pageable, page.getTotalElements());
+    }
+
+    /**
+     * Retrieves summary & status counts for a single teacher-owned batch — NEVER re-exposing plaintext codes.
+     */
+    @Transactional(readOnly = true)
+    public ActivationCodeBatchSummaryView getBatch(UUID batchId) {
+        Objects.requireNonNull(batchId, "batchId must not be null");
+        UUID teacherId = requireTeacherOwnerSpace();
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
+
+        ActivationCodeBatch batch = batchRepository.findByIdAndTeacherId(batchId, teacherId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.RESOURCE_NOT_FOUND,
+                        "Activation code batch not found"));
+
+        CourseSummaryDto course = courseCatalogGateway.findCourseSummary(batch.getCourseId()).orElse(null);
+        Map<ActivationCodeStatus, Long> counts = loadStatusCounts(List.of(batch.getId()))
+                .getOrDefault(batch.getId(), Map.of());
+
+        return toSummaryView(batch, course, counts);
+    }
+
+    private UUID requireTeacherOwnerSpace() {
+        AuthenticatedUser actor = teacherScope.currentAuthenticatedUser()
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        if (!PlatformRoles.TEACHER.equalsIgnoreCase(actor.role())) {
+            throw new BusinessException(
+                    ErrorCode.ACCESS_DENIED,
+                    "Only the teacher space owner can generate or view activation code batches");
+        }
+        return teacherScope.requireEffectiveTeacherId();
+    }
+
+    private Map<UUID, Map<ActivationCodeStatus, Long>> loadStatusCounts(java.util.Collection<UUID> batchIds) {
+        Map<UUID, Map<ActivationCodeStatus, Long>> result = new HashMap<>();
+        for (Object[] row : codeRepository.countGroupedByBatchIdAndStatus(batchIds)) {
+            UUID bId = (UUID) row[0];
+            ActivationCodeStatus status = (ActivationCodeStatus) row[1];
+            long count = ((Number) row[2]).longValue();
+            result.computeIfAbsent(bId, k -> new EnumMap<>(ActivationCodeStatus.class)).put(status, count);
+        }
+        return result;
+    }
+
+    private ActivationCodeBatchSummaryView toSummaryView(
+            ActivationCodeBatch batch,
+            CourseSummaryDto course,
+            Map<ActivationCodeStatus, Long> counts) {
+        return new ActivationCodeBatchSummaryView(
+                batch.getId(),
+                batch.getTeacherId(),
+                batch.getCourseId(),
+                course != null ? course.title() : "Unknown Course",
+                batch.getQuantity(),
+                batch.getExpiresAt(),
+                batch.getNote(),
+                batch.getCreatedAt(),
+                counts.getOrDefault(ActivationCodeStatus.NEW, 0L),
+                counts.getOrDefault(ActivationCodeStatus.USED, 0L),
+                counts.getOrDefault(ActivationCodeStatus.REVOKED, 0L)
+        );
+    }
+}

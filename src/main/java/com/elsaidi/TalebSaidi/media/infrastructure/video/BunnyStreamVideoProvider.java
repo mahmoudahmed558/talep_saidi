@@ -22,6 +22,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -189,6 +190,92 @@ public class BunnyStreamVideoProvider implements VideoProvider {
 
         // Transparently report that Bunny edge validates path/expiry/geo/referer, NOT internal app session per segment
         return new PlaybackInfo(PROVIDER_NAME, safeId, hlsUrl, expiresAt, false);
+    }
+
+    @Override
+    public boolean verifyPlaybackUrl(String hlsUrl, String expectedProviderVideoId, Instant atTime) {
+        if (!isNotBlank(hlsUrl) || !isNotBlank(expectedProviderVideoId) || atTime == null) {
+            return false;
+        }
+        String safeId;
+        try {
+            safeId = validateProviderVideoId(expectedProviderVideoId);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+
+        AppProperties.VideoProperties.BunnyProperties cfg = appProperties.getVideo().getBunny();
+        if (!isNotBlank(cfg.getCdnHostname()) || !isNotBlank(cfg.getTokenAuthKey())) {
+            return false;
+        }
+
+        try {
+            URI uri = URI.create(hlsUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme())) {
+                return false;
+            }
+            String expectedHost = stripSchemeAndTrailingSlash(cfg.getCdnHostname());
+            if (!expectedHost.equalsIgnoreCase(uri.getHost())) {
+                return false;
+            }
+
+            String rawPath = uri.getRawPath();
+            if (rawPath == null || !rawPath.startsWith("/bcdn_token=")) {
+                return false;
+            }
+            int secondSlash = rawPath.indexOf('/', 1);
+            if (secondSlash < 0) {
+                return false;
+            }
+            String tokenSegment = rawPath.substring(1, secondSlash);
+            String remainingPath = rawPath.substring(secondSlash);
+            if (!remainingPath.equals("/" + safeId + "/playlist.m3u8")) {
+                return false;
+            }
+
+            String providedToken = null;
+            String expiresRaw = null;
+            TreeMap<String, String> sortedParams = new TreeMap<>();
+            for (String pair : tokenSegment.split("&")) {
+                int eq = pair.indexOf('=');
+                if (eq <= 0) {
+                    return false;
+                }
+                String key = pair.substring(0, eq);
+                String val = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+                if ("bcdn_token".equals(key)) {
+                    providedToken = val;
+                } else if ("expires".equals(key)) {
+                    expiresRaw = val;
+                } else {
+                    sortedParams.put(key, val);
+                }
+            }
+
+            if (!isNotBlank(providedToken) || !isNotBlank(expiresRaw)) {
+                return false;
+            }
+            long expiresUnix = Long.parseLong(expiresRaw);
+            if (atTime.getEpochSecond() >= expiresUnix) {
+                return false;
+            }
+
+            String expectedTokenPath = "/" + safeId + "/";
+            if (!expectedTokenPath.equals(sortedParams.get("token_path"))) {
+                return false;
+            }
+
+            String rawParamString = joinParams(sortedParams, false);
+            String hashableBase = cfg.getTokenAuthKey() + expectedTokenPath + expiresUnix + rawParamString;
+            String expectedToken = Base64.getUrlEncoder().withoutPadding().encodeToString(sha256Bytes(hashableBase));
+
+            return MessageDigest.isEqual(
+                    expectedToken.getBytes(StandardCharsets.UTF_8),
+                    providedToken.getBytes(StandardCharsets.UTF_8)
+            );
+        } catch (Exception ex) {
+            return false;
+        }
     }
 
     @Override

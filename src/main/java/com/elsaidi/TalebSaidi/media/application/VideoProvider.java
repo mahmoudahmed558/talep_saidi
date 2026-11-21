@@ -32,6 +32,12 @@ public interface VideoProvider {
     PlaybackInfo createPlayback(CreatePlaybackCommand command);
 
     /**
+     * Cryptographically verifies whether a previously minted signed HLS URL is valid for
+     * {@code expectedProviderVideoId}, untampered, and not expired at {@code atTime} (MED-005).
+     */
+    boolean verifyPlaybackUrl(String hlsUrl, String expectedProviderVideoId, java.time.Instant atTime);
+
+    /**
      * Permanently deletes a remote video asset from the provider. Implementations must be idempotent
      * when the remote asset has already been removed.
      */

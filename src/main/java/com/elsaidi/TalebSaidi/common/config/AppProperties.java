@@ -23,6 +23,7 @@ public class AppProperties {
     private SecurityProperties security = new SecurityProperties();
     private OtpProperties otp = new OtpProperties();
     private VideoProperties video = new VideoProperties();
+    private EnrollmentProperties enrollment = new EnrollmentProperties();
     private RateLimitProperties rateLimit = new RateLimitProperties();
 
     @Getter
@@ -179,6 +180,23 @@ public class AppProperties {
                         + ", retryBackoffMs=" + retryBackoffMs
                         + '}';
             }
+        }
+    }
+
+    @Getter
+    @Setter
+    public static class EnrollmentProperties {
+        @NotBlank
+        private String activationCodeHmacSecret = "taleb_saidi_activation_code_hmac_secret_2026_v1";
+
+        private int maxBatchQuantity = 10000;
+
+        @Override
+        public String toString() {
+            return "EnrollmentProperties{"
+                    + "activationCodeHmacSecret='[REDACTED]'"
+                    + ", maxBatchQuantity=" + maxBatchQuantity
+                    + '}';
         }
     }
 

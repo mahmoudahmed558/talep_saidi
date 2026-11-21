@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.catalog.application;
 
+import com.elsaidi.TalebSaidi.catalog.api.LessonPlaybackView;
 import com.elsaidi.TalebSaidi.catalog.api.StudentAttachmentView;
 import com.elsaidi.TalebSaidi.catalog.api.StudentCourseSyllabusView;
 import com.elsaidi.TalebSaidi.catalog.api.StudentLessonSummaryView;
@@ -17,9 +18,13 @@ import com.elsaidi.TalebSaidi.catalog.infrastructure.LessonRepository;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
+import com.elsaidi.TalebSaidi.common.security.PlaybackSessionDeviceGuard;
 import com.elsaidi.TalebSaidi.enrollment.application.EnrollmentAccessPolicy;
+import com.elsaidi.TalebSaidi.media.application.MintPlaybackRequest;
+import com.elsaidi.TalebSaidi.media.application.MintedPlaybackResult;
 import com.elsaidi.TalebSaidi.media.application.VideoAssetCatalogGateway;
 import com.elsaidi.TalebSaidi.media.application.VideoAssetSummary;
+import com.elsaidi.TalebSaidi.media.application.VideoPlaybackService;
 import com.elsaidi.TalebSaidi.teacherspace.api.PublicTeacherProfileView;
 import com.elsaidi.TalebSaidi.teacherspace.application.TeacherSpaceService;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +61,8 @@ public class StudentCourseCatalogService {
     private final EnrollmentAccessPolicy enrollmentAccessPolicy;
     private final TeacherSpaceService teacherSpaceService;
     private final VideoAssetCatalogGateway videoAssetCatalogGateway;
+    private final VideoPlaybackService videoPlaybackService;
+    private final PlaybackSessionDeviceGuard playbackSessionDeviceGuard;
 
     /**
      * Retrieves lesson details and attached resources, enforcing BR-01 and enrollment checks.
@@ -107,6 +114,79 @@ public class StudentCourseCatalogService {
                 lesson.getVideoAssetId(),
                 true,
                 attachmentViews
+        );
+    }
+
+    /**
+     * Authorizes and mints a short-lived signed HLS playback URL for a published lesson (MED-005, BR-01, D-013, D-021).
+     *
+     * <p>Execution order (strictly fail-closed):
+     * <ol>
+     *   <li>Course published + owning teacher active (404 CAT-001).</li>
+     *   <li>Section visible + lesson published & non-archived (404 CAT-010).</li>
+     *   <li>Free preview vs authenticated active session + bound device + active enrollment (401/403).</li>
+     *   <li>Attached video asset exists, belongs to course teacher, and is READY (404 MED-001 / 409 MED-005).</li>
+     *   <li>Mint short-lived signed URL via {@link VideoPlaybackService} without ever logging token contents.</li>
+     * </ol>
+     * </p>
+     */
+    public LessonPlaybackView authorizeLessonPlayback(
+            UUID courseId,
+            UUID lessonId,
+            AuthenticatedUser callerOrNull,
+            String rawDeviceFingerprint) {
+        Objects.requireNonNull(courseId, "courseId must not be null");
+        Objects.requireNonNull(lessonId, "lessonId must not be null");
+
+        // 1 & 2. BR-01 Publishing & visibility checks (fail-closed 404 before leaking access state)
+        Course course = requirePublishedCourse(courseId);
+        CourseSection section = requireVisibleSection(courseId, lessonId);
+        Lesson lesson = requirePublishedLesson(courseId, section.getId(), lessonId);
+
+        // 3. Session, Device & Enrollment authorization
+        if (lesson.isFreePreview()) {
+            if (callerOrNull != null) {
+                playbackSessionDeviceGuard.verifyActiveSessionAndDevice(callerOrNull, rawDeviceFingerprint);
+            }
+        } else {
+            if (callerOrNull == null) {
+                throw new BusinessException(
+                        ErrorCode.UNAUTHORIZED,
+                        "Authentication required to play protected lesson");
+            }
+            playbackSessionDeviceGuard.verifyActiveSessionAndDevice(callerOrNull, rawDeviceFingerprint);
+            evaluateContentAccess(course, lesson, callerOrNull);
+        }
+
+        // 4. Verify lesson has an attached video asset
+        if (lesson.getVideoAssetId() == null) {
+            throw new BusinessException(
+                    ErrorCode.VIDEO_ASSET_NOT_FOUND,
+                    "This lesson does not have an attached video asset");
+        }
+
+        // 5. Mint short-lived signed HLS playback URL via decoupled media.application service
+        String viewerRef = callerOrNull != null ? callerOrNull.userId().toString() : "guest";
+        MintedPlaybackResult minted = videoPlaybackService.mintSignedPlayback(new MintPlaybackRequest(
+                lesson.getVideoAssetId(),
+                course.getTeacherId(),
+                lesson.getId(),
+                course.getId(),
+                viewerRef,
+                lesson.isFreePreview()
+        ));
+
+        return new LessonPlaybackView(
+                lesson.getId(),
+                course.getId(),
+                minted.videoAssetId(),
+                minted.providerName(),
+                minted.hlsUrl(),
+                minted.expiresAt(),
+                minted.ttlSeconds(),
+                minted.durationSec(),
+                lesson.isFreePreview(),
+                minted.perSegmentUserIdentityEnforced()
         );
     }
 

@@ -91,6 +91,7 @@ class CrossTenantMatrixIntegrationTest {
     private static UUID teacherALessonAttachmentId;
     private static UUID teacherALearningPathId;
     private static UUID teacherAVideoAssetId;
+    private static UUID teacherAActivationBatchId;
     private static String teacherAToken;
     private static String moderatorAToken;
     private static String teacherBToken;
@@ -249,6 +250,15 @@ class CrossTenantMatrixIntegrationTest {
                     .andReturn();
             teacherALessonAttachmentId = UUID.fromString(objectMapper.readTree(attachRes.getResponse().getContentAsString()).at("/data/id").asText());
 
+            // Seed Tenant A activation code batch for cross-tenant matrix tests (ENR-002)
+            MvcResult batchRes = mockMvc.perform(post("/api/v1/teacher/activation-batches")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"courseId\":\"" + teacherACourseId + "\",\"quantity\":5,\"note\":\"Tenant A batch\"}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            teacherAActivationBatchId = UUID.fromString(objectMapper.readTree(batchRes.getResponse().getContentAsString()).at("/data/id").asText());
+
             fixtureReady = true;
         }
     }
@@ -340,7 +350,11 @@ class CrossTenantMatrixIntegrationTest {
             "GET /api/v1/teacher/courses/{courseId}/enrollments",
             "POST /api/v1/teacher/courses/{courseId}/enrollments/manual",
             "PATCH /api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/suspend",
-            "PATCH /api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/reactivate"
+            "PATCH /api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/reactivate",
+            // Activation Code Batch endpoints (ENR-002, BR-02 TEACHER owner only)
+            "POST /api/v1/teacher/activation-batches",
+            "GET /api/v1/teacher/activation-batches",
+            "GET /api/v1/teacher/activation-batches/{batchId}"
     );
 
     @Test
@@ -433,7 +447,11 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("GET", "/api/v1/teacher/courses/{courseId}/enrollments", null),
                 Arguments.of("POST", "/api/v1/teacher/courses/{courseId}/enrollments/manual", "{\"studentId\":\"00000000-0000-0000-0000-000000000001\"}"),
                 Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/suspend", null),
-                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/reactivate", null)
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/reactivate", null),
+                // Direct-ID cross-tenant attacks targeting Tenant A's activation code batches (ENR-002)
+                Arguments.of("POST", "/api/v1/teacher/activation-batches", "{\"courseId\":\"{courseId}\",\"quantity\":5}"),
+                Arguments.of("GET", "/api/v1/teacher/activation-batches?courseId={courseId}", null),
+                Arguments.of("GET", "/api/v1/teacher/activation-batches/{batchId}", null)
         );
     }
 
@@ -450,7 +468,11 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{attachmentId}", teacherALessonAttachmentId != null ? teacherALessonAttachmentId.toString() : "")
                 .replace("{id}", teacherALearningPathId.toString())
                 .replace("{assetId}", teacherAVideoAssetId != null ? teacherAVideoAssetId.toString() : "")
+                .replace("{batchId}", teacherAActivationBatchId != null ? teacherAActivationBatchId.toString() : "")
                 .replace("{studentId}", UUID.randomUUID().toString());
+        String resolvedBody = jsonBody != null
+                ? jsonBody.replace("{courseId}", teacherACourseId.toString())
+                : null;
 
         for (String attackerToken : new String[]{teacherBToken, moderatorBToken, studentToken, supportToken}) {
             var reqBuilder = request(HttpMethod.valueOf(method), resolvedPath)
@@ -459,8 +481,8 @@ class CrossTenantMatrixIntegrationTest {
                     .header("X-Teacher-Id", teacherAId.toString())
                     .queryParam("teacherId", teacherAId.toString());
 
-            if (jsonBody != null) {
-                reqBuilder.contentType(MediaType.APPLICATION_JSON).content(jsonBody);
+            if (resolvedBody != null) {
+                reqBuilder.contentType(MediaType.APPLICATION_JSON).content(resolvedBody);
             }
 
             MvcResult result = mockMvc.perform(reqBuilder).andReturn();

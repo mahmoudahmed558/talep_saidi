@@ -169,6 +169,11 @@ class VideoProviderContractTest {
                 CreatePlaybackCommand.of(ticket.providerVideoId(), Duration.ofHours(24), "student-123"));
         assertThat(tooLong.expiresAt()).isEqualTo(FIXED_NOW.plus(Duration.ofHours(6)));
 
+        // 3b. Signed URL cryptographic verification & expiration (MED-005)
+        assertThat(provider.verifyPlaybackUrl(tooShort.hlsUrl(), ticket.providerVideoId(), FIXED_NOW.plus(Duration.ofMinutes(29)))).isTrue();
+        assertThat(provider.verifyPlaybackUrl(tooShort.hlsUrl(), ticket.providerVideoId(), FIXED_NOW.plus(Duration.ofMinutes(30)))).isFalse();
+        assertThat(provider.verifyPlaybackUrl(tooShort.hlsUrl(), "other-video-id", FIXED_NOW.plus(Duration.ofMinutes(5)))).isFalse();
+
         // 4. Archive returns confirmation without throwing
         VideoArchiveResult archiveResult = provider.archive(ticket.providerVideoId());
         assertThat(archiveResult.archived()).isTrue();
