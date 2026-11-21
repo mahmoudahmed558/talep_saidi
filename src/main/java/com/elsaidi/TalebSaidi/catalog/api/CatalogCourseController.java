@@ -78,6 +78,44 @@ public class CatalogCourseController {
         return ResponseEntity.ok(ApiResponse.success("Course updated successfully", view));
     }
 
+    @PostMapping("/{courseId}/submit")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('CONTENT_WRITE')")
+    @Operation(summary = "Submit a DRAFT or REJECTED course for teacher review (CAT-006)")
+    public ResponseEntity<ApiResponse<CourseView>> submitCourse(
+            @PathVariable UUID courseId,
+            @Valid @RequestBody(required = false) ContentWorkflowActionRequest request) {
+        CourseView view = catalogCourseService.submitCourseForReview(courseId, request);
+        return ResponseEntity.ok(ApiResponse.success("Course submitted for review successfully", view));
+    }
+
+    @PostMapping("/{courseId}/approve")
+    @TeacherOnly
+    @Operation(summary = "Approve a PENDING_REVIEW course (TEACHER owner only, separated from publish)")
+    public ResponseEntity<ApiResponse<CourseView>> approveCourse(
+            @PathVariable UUID courseId,
+            @Valid @RequestBody(required = false) ContentWorkflowActionRequest request) {
+        CourseView view = catalogCourseService.approveCourse(courseId, request);
+        return ResponseEntity.ok(ApiResponse.success("Course approved successfully", view));
+    }
+
+    @PostMapping("/{courseId}/reject")
+    @TeacherOnly
+    @Operation(summary = "Reject a PENDING_REVIEW course with mandatory review note (TEACHER owner only)")
+    public ResponseEntity<ApiResponse<CourseView>> rejectCourse(
+            @PathVariable UUID courseId,
+            @Valid @RequestBody(required = false) ContentWorkflowActionRequest request) {
+        CourseView view = catalogCourseService.rejectCourse(courseId, request);
+        return ResponseEntity.ok(ApiResponse.success("Course rejected successfully", view));
+    }
+
+    @PostMapping("/{courseId}/publish")
+    @TeacherOnly
+    @Operation(summary = "Publish an APPROVED course (TEACHER owner only, CAT-006)")
+    public ResponseEntity<ApiResponse<CourseView>> publishCourse(@PathVariable UUID courseId) {
+        CourseView view = catalogCourseService.publishCourse(courseId);
+        return ResponseEntity.ok(ApiResponse.success("Course published successfully", view));
+    }
+
     @PatchMapping("/{courseId}/archive")
     @TeacherOnly
     @Operation(summary = "Hide/archive a course logically (TEACHER owner only, BR-13)")

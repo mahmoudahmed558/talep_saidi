@@ -274,7 +274,22 @@ class CatalogLearningPathApiIntegrationTest {
                 .andExpect(jsonPath("$.data.courses.length()").value(2))
                 .andExpect(jsonPath("$.data.courses[1].sortOrder").value(1));
 
-        // 8. Publish path (Teacher owner only)
+        // 8. Publishing workflow (CAT-006): direct DRAFT -> PUBLISH forbidden, must go SUBMIT -> APPROVE -> PUBLISH
+        mockMvc.perform(patch("/api/v1/teacher/learning-paths/" + pathId + "/publish")
+                        .header("Authorization", "Bearer " + teacherAToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CAT-009"));
+
+        mockMvc.perform(post("/api/v1/teacher/learning-paths/" + pathId + "/submit")
+                        .header("Authorization", "Bearer " + staffAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING_REVIEW"));
+
+        mockMvc.perform(post("/api/v1/teacher/learning-paths/" + pathId + "/approve")
+                        .header("Authorization", "Bearer " + teacherAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPROVED"));
+
         mockMvc.perform(patch("/api/v1/teacher/learning-paths/" + pathId + "/publish")
                         .header("Authorization", "Bearer " + teacherAToken))
                 .andExpect(status().isOk())

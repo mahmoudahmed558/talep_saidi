@@ -12,12 +12,13 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Learning Path aggregate root grouping sequenced courses into an organized educational journey (CAT-004).
- * Mapped to {@code learning_paths} in V002 + V009.
+ * Learning Path aggregate root grouping sequenced courses into an organized educational journey (CAT-004, CAT-006).
+ * Mapped to {@code learning_paths} in V002 + V009 + V011.
  */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -41,6 +42,33 @@ public class LearningPath extends BaseEntity {
     @Column(name = "created_by", nullable = false, updatable = false)
     private UUID createdBy;
 
+    @Column(name = "submitted_by")
+    private UUID submittedBy;
+
+    @Column(name = "submitted_at")
+    private Instant submittedAt;
+
+    @Column(name = "approved_by")
+    private UUID approvedBy;
+
+    @Column(name = "approved_at")
+    private Instant approvedAt;
+
+    @Column(name = "published_by")
+    private UUID publishedBy;
+
+    @Column(name = "published_at")
+    private Instant publishedAt;
+
+    @Column(name = "review_note", columnDefinition = "text")
+    private String reviewNote;
+
+    @Column(name = "archived_by")
+    private UUID archivedBy;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     private LearningPath(UUID teacherId, UUID createdBy, String title, String description) {
         this.teacherId = Objects.requireNonNull(teacherId, "teacherId must not be null");
         this.createdBy = Objects.requireNonNull(createdBy, "createdBy must not be null");
@@ -54,10 +82,10 @@ public class LearningPath extends BaseEntity {
     }
 
     public void updateDetails(String title, String description) {
-        if (this.status == CourseStatus.ARCHIVED) {
+        if (this.status != CourseStatus.DRAFT && this.status != CourseStatus.REJECTED) {
             throw new BusinessException(
                     ErrorCode.LEARNING_PATH_STATE_INVALID,
-                    "Archived learning paths cannot be modified directly"
+                    "Learning path can only be modified in DRAFT or REJECTED state (current: " + this.status + ")"
             );
         }
         if (title != null) {
@@ -68,31 +96,117 @@ public class LearningPath extends BaseEntity {
         }
     }
 
-    public void publish() {
-        if (this.status == CourseStatus.ARCHIVED) {
-            throw new BusinessException(
-                    ErrorCode.LEARNING_PATH_STATE_INVALID,
-                    "Archived learning paths cannot be published directly; restore to draft first"
-            );
+    public ContentTransitionResult submitForReview(UUID actorId, String note, Instant now) {
+        ContentTransitionResult result = ContentPublishingStateMachine.transition(
+                this.status,
+                ContentWorkflowAction.SUBMIT,
+                actorId,
+                true,
+                note,
+                now,
+                ErrorCode.LEARNING_PATH_STATE_INVALID
+        );
+        this.status = result.toStatus();
+        this.submittedBy = result.actorId();
+        this.submittedAt = result.occurredAt();
+        if (result.note() != null) {
+            this.reviewNote = result.note();
         }
-        this.status = CourseStatus.PUBLISHED;
+        return result;
     }
 
-    public void archive() {
-        if (this.status == CourseStatus.ARCHIVED) {
-            return;
-        }
-        this.status = CourseStatus.ARCHIVED;
+    public ContentTransitionResult approve(UUID actorId, boolean actorIsTeacherOwner, String note, Instant now) {
+        ContentTransitionResult result = ContentPublishingStateMachine.transition(
+                this.status,
+                ContentWorkflowAction.APPROVE,
+                actorId,
+                actorIsTeacherOwner,
+                note,
+                now,
+                ErrorCode.LEARNING_PATH_STATE_INVALID
+        );
+        this.status = result.toStatus();
+        this.approvedBy = result.actorId();
+        this.approvedAt = result.occurredAt();
+        this.reviewNote = result.note();
+        return result;
     }
 
-    public void restoreToDraft() {
-        if (this.status != CourseStatus.ARCHIVED) {
-            throw new BusinessException(
-                    ErrorCode.LEARNING_PATH_STATE_INVALID,
-                    "Only ARCHIVED learning paths can be restored to DRAFT"
-            );
-        }
-        this.status = CourseStatus.DRAFT;
+    public ContentTransitionResult reject(UUID actorId, boolean actorIsTeacherOwner, String reviewNote, Instant now) {
+        ContentTransitionResult result = ContentPublishingStateMachine.transition(
+                this.status,
+                ContentWorkflowAction.REJECT,
+                actorId,
+                actorIsTeacherOwner,
+                reviewNote,
+                now,
+                ErrorCode.LEARNING_PATH_STATE_INVALID
+        );
+        this.status = result.toStatus();
+        this.reviewNote = result.note();
+        return result;
+    }
+
+    public ContentTransitionResult publish(UUID actorId, boolean actorIsTeacherOwner, Instant now) {
+        ContentTransitionResult result = ContentPublishingStateMachine.transition(
+                this.status,
+                ContentWorkflowAction.PUBLISH,
+                actorId,
+                actorIsTeacherOwner,
+                null,
+                now,
+                ErrorCode.LEARNING_PATH_STATE_INVALID
+        );
+        this.status = result.toStatus();
+        this.publishedBy = result.actorId();
+        this.publishedAt = result.occurredAt();
+        return result;
+    }
+
+    public ContentTransitionResult archive(UUID actorId, boolean actorIsTeacherOwner, String note, Instant now) {
+        ContentTransitionResult result = ContentPublishingStateMachine.transition(
+                this.status,
+                ContentWorkflowAction.ARCHIVE,
+                actorId,
+                actorIsTeacherOwner,
+                note,
+                now,
+                ErrorCode.LEARNING_PATH_STATE_INVALID
+        );
+        this.status = result.toStatus();
+        this.archivedBy = result.actorId();
+        this.archivedAt = result.occurredAt();
+        return result;
+    }
+
+    public ContentTransitionResult archive() {
+        return archive(this.teacherId, true, null, Instant.now());
+    }
+
+    public ContentTransitionResult restoreToDraft(UUID actorId, boolean actorIsTeacherOwner, String note, Instant now) {
+        ContentTransitionResult result = ContentPublishingStateMachine.transition(
+                this.status,
+                ContentWorkflowAction.RESTORE,
+                actorId,
+                actorIsTeacherOwner,
+                note,
+                now,
+                ErrorCode.LEARNING_PATH_STATE_INVALID
+        );
+        this.status = result.toStatus();
+        this.submittedBy = null;
+        this.submittedAt = null;
+        this.approvedBy = null;
+        this.approvedAt = null;
+        this.publishedBy = null;
+        this.publishedAt = null;
+        this.archivedBy = null;
+        this.archivedAt = null;
+        return result;
+    }
+
+    public ContentTransitionResult restoreToDraft() {
+        return restoreToDraft(this.teacherId, true, null, Instant.now());
     }
 
     public boolean isArchived() {

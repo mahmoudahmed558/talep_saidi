@@ -224,6 +224,14 @@ class CatalogPublicApiIntegrationTest {
                             .content(objectMapper.writeValueAsString(new SetLearningPathCoursesRequest(List.of(coursePhysPublishedId)))))
                     .andExpect(status().isOk());
 
+            mockMvc.perform(post("/api/v1/teacher/learning-paths/" + pathPhysPublishedId + "/submit")
+                            .header("Authorization", "Bearer " + teacherPhysToken))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(post("/api/v1/teacher/learning-paths/" + pathPhysPublishedId + "/approve")
+                            .header("Authorization", "Bearer " + teacherPhysToken))
+                    .andExpect(status().isOk());
+
             mockMvc.perform(patch("/api/v1/teacher/learning-paths/" + pathPhysPublishedId + "/publish")
                             .header("Authorization", "Bearer " + teacherPhysToken))
                     .andExpect(status().isOk());
@@ -234,7 +242,10 @@ class CatalogPublicApiIntegrationTest {
 
     private void publishCourseInDb(UUID courseId, UUID teacherId) {
         var course = courseRepository.findById(courseId).orElseThrow();
-        course.publish(teacherId, Instant.now());
+        Instant now = Instant.now();
+        course.submitForReview(teacherId, "seed submit", now);
+        course.approve(teacherId, true, "seed approve", now);
+        course.publish(teacherId, true, now);
         courseRepository.saveAndFlush(course);
     }
 

@@ -8,6 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,11 +62,24 @@ class LearningPathDomainTest {
     }
 
     @Test
-    @DisplayName("Transitions to PUBLISHED status")
+    @DisplayName("Transitions through SUBMIT -> APPROVE -> PUBLISH and blocks direct DRAFT -> PUBLISH (CAT-006)")
     void transitionsToPublished() {
         LearningPath path = LearningPath.createDraft(TEACHER_ID, CREATOR_ID, "مسار الفيزياء", null);
-        path.publish();
+        Instant now = Instant.now();
 
+        // Direct DRAFT -> PUBLISH is strictly forbidden (approve separated from publish)
+        assertThatThrownBy(() -> path.publish(TEACHER_ID, true, now))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.LEARNING_PATH_STATE_INVALID);
+
+        path.submitForReview(CREATOR_ID, "جاهز للمراجعة", now);
+        assertThat(path.getStatus()).isEqualTo(CourseStatus.PENDING_REVIEW);
+
+        path.approve(TEACHER_ID, true, "معتمد", now.plusSeconds(10));
+        assertThat(path.getStatus()).isEqualTo(CourseStatus.APPROVED);
+
+        path.publish(TEACHER_ID, true, now.plusSeconds(20));
         assertThat(path.getStatus()).isEqualTo(CourseStatus.PUBLISHED);
         assertThat(path.isPublished()).isTrue();
     }
@@ -86,7 +100,7 @@ class LearningPathDomainTest {
                 .isEqualTo(ErrorCode.LEARNING_PATH_STATE_INVALID);
 
         // Publishing archived path directly is forbidden
-        assertThatThrownBy(path::publish)
+        assertThatThrownBy(() -> path.publish(TEACHER_ID, true, Instant.now()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.LEARNING_PATH_STATE_INVALID);

@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -104,6 +105,36 @@ public class CatalogLearningPathController {
             @PathVariable UUID courseId) {
         TeacherLearningPathView view = catalogLearningPathService.removeCourseFromPath(id, courseId);
         return ResponseEntity.ok(ApiResponse.success("Course removed from learning path successfully", view));
+    }
+
+    @PostMapping("/{id}/submit")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('CONTENT_WRITE')")
+    @Operation(summary = "Submit a DRAFT or REJECTED learning path for teacher review (CAT-006)")
+    public ResponseEntity<ApiResponse<TeacherLearningPathView>> submitLearningPath(
+            @PathVariable UUID id,
+            @Valid @RequestBody(required = false) ContentWorkflowActionRequest request) {
+        TeacherLearningPathView view = catalogLearningPathService.submitLearningPathForReview(id, request);
+        return ResponseEntity.ok(ApiResponse.success("Learning path submitted for review successfully", view));
+    }
+
+    @PostMapping("/{id}/approve")
+    @TeacherOnly
+    @Operation(summary = "Approve a PENDING_REVIEW learning path (TEACHER owner only, separated from publish)")
+    public ResponseEntity<ApiResponse<TeacherLearningPathView>> approveLearningPath(
+            @PathVariable UUID id,
+            @Valid @RequestBody(required = false) ContentWorkflowActionRequest request) {
+        TeacherLearningPathView view = catalogLearningPathService.approveLearningPath(id, request);
+        return ResponseEntity.ok(ApiResponse.success("Learning path approved successfully", view));
+    }
+
+    @PostMapping("/{id}/reject")
+    @TeacherOnly
+    @Operation(summary = "Reject a PENDING_REVIEW learning path with mandatory review note (TEACHER owner only)")
+    public ResponseEntity<ApiResponse<TeacherLearningPathView>> rejectLearningPath(
+            @PathVariable UUID id,
+            @Valid @RequestBody(required = false) ContentWorkflowActionRequest request) {
+        TeacherLearningPathView view = catalogLearningPathService.rejectLearningPath(id, request);
+        return ResponseEntity.ok(ApiResponse.success("Learning path rejected successfully", view));
     }
 
     @PatchMapping("/{id}/publish")

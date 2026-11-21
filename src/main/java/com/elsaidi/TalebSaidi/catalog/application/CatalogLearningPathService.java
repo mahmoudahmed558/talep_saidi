@@ -1,12 +1,14 @@
 package com.elsaidi.TalebSaidi.catalog.application;
 
 import com.elsaidi.TalebSaidi.catalog.api.AddCourseToPathRequest;
+import com.elsaidi.TalebSaidi.catalog.api.ContentWorkflowActionRequest;
 import com.elsaidi.TalebSaidi.catalog.api.CreateLearningPathRequest;
 import com.elsaidi.TalebSaidi.catalog.api.LearningPathCourseItemView;
 import com.elsaidi.TalebSaidi.catalog.api.ReorderLearningPathCoursesRequest;
 import com.elsaidi.TalebSaidi.catalog.api.SetLearningPathCoursesRequest;
 import com.elsaidi.TalebSaidi.catalog.api.TeacherLearningPathView;
 import com.elsaidi.TalebSaidi.catalog.api.UpdateLearningPathRequest;
+import com.elsaidi.TalebSaidi.catalog.domain.ContentTransitionResult;
 import com.elsaidi.TalebSaidi.catalog.domain.Course;
 import com.elsaidi.TalebSaidi.catalog.domain.CourseStatus;
 import com.elsaidi.TalebSaidi.catalog.domain.LearningPath;
@@ -15,6 +17,7 @@ import com.elsaidi.TalebSaidi.catalog.infrastructure.CourseRepository;
 import com.elsaidi.TalebSaidi.catalog.infrastructure.LearningPathCourseRepository;
 import com.elsaidi.TalebSaidi.catalog.infrastructure.LearningPathRepository;
 import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
+import com.elsaidi.TalebSaidi.common.audit.ContentReviewTrailPublisher;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
@@ -29,6 +32,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -55,6 +59,7 @@ public class CatalogLearningPathService {
     private final TeacherScope teacherScope;
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
     private final AuditTrailPublisher auditTrailPublisher;
+    private final ContentReviewTrailPublisher contentReviewTrailPublisher;
 
     @Transactional
     public TeacherLearningPathView createLearningPath(CreateLearningPathRequest request) {
@@ -289,25 +294,80 @@ public class CatalogLearningPathService {
     }
 
     /**
-     * Publishes a learning path (Space owner TEACHER only, BR-13).
+     * Submits a DRAFT or REJECTED learning path for review (TEACHER or MODERATOR with CONTENT_WRITE, CAT-006).
      */
     @Transactional
-    public TeacherLearningPathView publishLearningPath(UUID pathId) {
-        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+    public TeacherLearningPathView submitLearningPathForReview(UUID pathId, ContentWorkflowActionRequest request) {
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.CONTENT_WRITE);
+        UUID actorId = requireAuthenticatedUser().userId();
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
 
         LearningPath path = learningPathRepository.findByIdAndTeacherIdForUpdate(pathId, effectiveTeacherId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.LEARNING_PATH_NOT_FOUND));
 
-        path.publish();
+        String note = request != null ? request.note() : null;
+        ContentTransitionResult transition = path.submitForReview(actorId, note, Instant.now());
         LearningPath saved = learningPathRepository.saveAndFlush(path);
+        recordPathTransition(saved.getId(), effectiveTeacherId, transition);
+        return toTeacherView(saved, loadCourseItemViews(pathId));
+    }
 
-        auditTrailPublisher.publish(
-                "LEARNING_PATH_PUBLISHED",
-                "LEARNING_PATH",
-                saved.getId().toString(),
-                Map.of("teacherId", effectiveTeacherId.toString())
-        );
+    /**
+     * Approves a learning path in PENDING_REVIEW (TEACHER owner only, separated from publish per CAT-006).
+     */
+    @Transactional
+    public TeacherLearningPathView approveLearningPath(UUID pathId, ContentWorkflowActionRequest request) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        LearningPath path = learningPathRepository.findByIdAndTeacherIdForUpdate(pathId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LEARNING_PATH_NOT_FOUND));
+
+        String note = request != null ? request.note() : null;
+        ContentTransitionResult transition = path.approve(actor.userId(), isOwner, note, Instant.now());
+        LearningPath saved = learningPathRepository.saveAndFlush(path);
+        recordPathTransition(saved.getId(), effectiveTeacherId, transition);
+        return toTeacherView(saved, loadCourseItemViews(pathId));
+    }
+
+    /**
+     * Rejects a learning path in PENDING_REVIEW back to REJECTED with mandatory note (TEACHER owner only, CAT-006).
+     */
+    @Transactional
+    public TeacherLearningPathView rejectLearningPath(UUID pathId, ContentWorkflowActionRequest request) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        LearningPath path = learningPathRepository.findByIdAndTeacherIdForUpdate(pathId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LEARNING_PATH_NOT_FOUND));
+
+        String note = request != null ? request.note() : null;
+        ContentTransitionResult transition = path.reject(actor.userId(), isOwner, note, Instant.now());
+        LearningPath saved = learningPathRepository.saveAndFlush(path);
+        recordPathTransition(saved.getId(), effectiveTeacherId, transition);
+        return toTeacherView(saved, loadCourseItemViews(pathId));
+    }
+
+    /**
+     * Publishes an APPROVED learning path (Space owner TEACHER only, BR-13, CAT-006).
+     */
+    @Transactional
+    public TeacherLearningPathView publishLearningPath(UUID pathId) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        LearningPath path = learningPathRepository.findByIdAndTeacherIdForUpdate(pathId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LEARNING_PATH_NOT_FOUND));
+
+        ContentTransitionResult transition = path.publish(actor.userId(), isOwner, Instant.now());
+        LearningPath saved = learningPathRepository.saveAndFlush(path);
+        recordPathTransition(saved.getId(), effectiveTeacherId, transition);
 
         return toTeacherView(saved, loadCourseItemViews(pathId));
     }
@@ -318,20 +378,16 @@ public class CatalogLearningPathService {
     @Transactional
     public TeacherLearningPathView archiveLearningPath(UUID pathId) {
         UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
 
         LearningPath path = learningPathRepository.findByIdAndTeacherIdForUpdate(pathId, effectiveTeacherId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.LEARNING_PATH_NOT_FOUND));
 
-        path.archive();
+        ContentTransitionResult transition = path.archive(actor.userId(), isOwner, null, Instant.now());
         LearningPath saved = learningPathRepository.saveAndFlush(path);
-
-        auditTrailPublisher.publish(
-                "LEARNING_PATH_ARCHIVED",
-                "LEARNING_PATH",
-                saved.getId().toString(),
-                Map.of("teacherId", effectiveTeacherId.toString())
-        );
+        recordPathTransition(saved.getId(), effectiveTeacherId, transition);
 
         return toTeacherView(saved, loadCourseItemViews(pathId));
     }
@@ -342,22 +398,48 @@ public class CatalogLearningPathService {
     @Transactional
     public TeacherLearningPathView restoreLearningPathToDraft(UUID pathId) {
         UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
 
         LearningPath path = learningPathRepository.findByIdAndTeacherIdForUpdate(pathId, effectiveTeacherId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.LEARNING_PATH_NOT_FOUND));
 
-        path.restoreToDraft();
+        ContentTransitionResult transition = path.restoreToDraft(actor.userId(), isOwner, null, Instant.now());
         LearningPath saved = learningPathRepository.saveAndFlush(path);
-
-        auditTrailPublisher.publish(
-                "LEARNING_PATH_RESTORED_TO_DRAFT",
-                "LEARNING_PATH",
-                saved.getId().toString(),
-                Map.of("teacherId", effectiveTeacherId.toString())
-        );
+        recordPathTransition(saved.getId(), effectiveTeacherId, transition);
 
         return toTeacherView(saved, loadCourseItemViews(pathId));
+    }
+
+    private void recordPathTransition(UUID pathId, UUID teacherId, ContentTransitionResult transition) {
+        contentReviewTrailPublisher.publish(
+                "PATH",
+                pathId,
+                transition.action().name(),
+                transition.actorId(),
+                transition.note(),
+                transition.occurredAt()
+        );
+        auditTrailPublisher.publish(
+                "LEARNING_PATH_" + transition.action().auditEventSuffix(),
+                "LEARNING_PATH",
+                pathId.toString(),
+                Map.of(
+                        "teacherId", teacherId.toString(),
+                        "fromStatus", transition.fromStatus().name(),
+                        "toStatus", transition.toStatus().name()
+                )
+        );
+    }
+
+    private AuthenticatedUser requireAuthenticatedUser() {
+        return teacherScope.currentAuthenticatedUser()
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    }
+
+    private boolean isTeacherOwner(AuthenticatedUser actor, UUID effectiveTeacherId) {
+        return "TEACHER".equalsIgnoreCase(actor.role()) && actor.userId().equals(effectiveTeacherId);
     }
 
     private List<LearningPathCourseItemView> loadCourseItemViews(UUID pathId) {

@@ -199,9 +199,12 @@ public class VideoWebhookProcessingService {
                 default -> VideoProcessingStatus.PROCESSING;
             };
 
-            Integer durationSec = root.hasNonNull("durationSec")
-                    ? root.path("durationSec").asInt()
-                    : (root.hasNonNull("duration") ? root.path("duration").asInt() : null);
+            Integer durationSec = null;
+            if (root.hasNonNull("durationSec")) {
+                durationSec = root.path("durationSec").asInt();
+            } else if (root.hasNonNull("duration")) {
+                durationSec = root.path("duration").asInt();
+            }
 
             String reason = root.hasNonNull("failureReason")
                     ? root.path("failureReason").asText()

@@ -69,6 +69,13 @@ public enum ErrorCode {
     LEARNING_PATH_COURSE_INVALID("CAT-007", "Course cannot be added to learning path because it does not exist or belongs to another teacher", HttpStatus.BAD_REQUEST),
     LEARNING_PATH_REORDER_INVALID("CAT-008", "Reorder request must contain exact unique course IDs belonging to this learning path", HttpStatus.BAD_REQUEST),
     LEARNING_PATH_STATE_INVALID("CAT-009", "Operation is not allowed for the current learning path status", HttpStatus.BAD_REQUEST),
+    LESSON_NOT_FOUND("CAT-010", "Lesson not found", HttpStatus.NOT_FOUND),
+    LESSON_STATE_INVALID("CAT-011", "Operation is not allowed for the current lesson status", HttpStatus.BAD_REQUEST),
+    LESSON_MEDIA_NOT_READY("CAT-012", "Lesson cannot be approved or published until a valid READY video asset is attached", HttpStatus.CONFLICT),
+    LESSON_VIDEO_ASSET_INVALID("CAT-013", "Video asset not found, failed, or does not belong to this teacher space", HttpStatus.BAD_REQUEST),
+    LESSON_ATTACHMENT_NOT_FOUND("CAT-014", "Lesson attachment not found", HttpStatus.NOT_FOUND),
+    LESSON_REORDER_INVALID("CAT-015", "Reorder request must contain exact unique lesson IDs belonging to this section", HttpStatus.BAD_REQUEST),
+    REVIEW_NOTE_REQUIRED("CAT-016", "A review note is required when rejecting content", HttpStatus.BAD_REQUEST),
 
     // Media & Video Provider Abstraction (MED-002)
     VIDEO_ASSET_NOT_FOUND("MED-001", "Video asset not found", HttpStatus.NOT_FOUND),

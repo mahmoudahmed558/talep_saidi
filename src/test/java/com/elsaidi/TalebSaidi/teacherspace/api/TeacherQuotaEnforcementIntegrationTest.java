@@ -230,8 +230,8 @@ class TeacherQuotaEnforcementIntegrationTest {
     private UUID insertCourse(UUID teacherId, String slug) {
         UUID id = UUID.randomUUID();
         jdbcClient.sql("""
-                        INSERT INTO courses (id, teacher_id, title, slug, grade_level, price_minor, currency, status, created_by, approved_by, published_at, created_at, updated_at, version)
-                        VALUES (:id, :teacherId, :title, :slug, 'SEC_3', 0, 'EGP', 'PUBLISHED', :teacherId, :teacherId, now(), now(), now(), 0)
+                        INSERT INTO courses (id, teacher_id, title, slug, grade_level, price_minor, currency, status, created_by, approved_by, approved_at, published_by, published_at, created_at, updated_at, version)
+                        VALUES (:id, :teacherId, :title, :slug, 'SEC_3', 0, 'EGP', 'PUBLISHED', :teacherId, :teacherId, now(), :teacherId, now(), now(), now(), 0)
                         """)
                 .param("id", id)
                 .param("teacherId", teacherId)

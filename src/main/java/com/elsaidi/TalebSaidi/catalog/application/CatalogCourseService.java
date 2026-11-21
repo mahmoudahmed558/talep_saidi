@@ -1,15 +1,18 @@
 package com.elsaidi.TalebSaidi.catalog.application;
 
 import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
+import com.elsaidi.TalebSaidi.common.audit.ContentReviewTrailPublisher;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
 import com.elsaidi.TalebSaidi.common.security.StaffPermission;
 import com.elsaidi.TalebSaidi.common.security.TeacherScope;
 import com.elsaidi.TalebSaidi.common.security.TenantDatabaseSessionHelper;
+import com.elsaidi.TalebSaidi.catalog.api.ContentWorkflowActionRequest;
 import com.elsaidi.TalebSaidi.catalog.api.CourseView;
 import com.elsaidi.TalebSaidi.catalog.api.CreateCourseRequest;
 import com.elsaidi.TalebSaidi.catalog.api.UpdateCourseRequest;
+import com.elsaidi.TalebSaidi.catalog.domain.ContentTransitionResult;
 import com.elsaidi.TalebSaidi.catalog.domain.Course;
 import com.elsaidi.TalebSaidi.catalog.domain.CourseGradeLevel;
 import com.elsaidi.TalebSaidi.catalog.domain.CourseStatus;
@@ -25,6 +28,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -51,6 +55,7 @@ public class CatalogCourseService {
     private final TeacherScope teacherScope;
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
     private final AuditTrailPublisher auditTrailPublisher;
+    private final ContentReviewTrailPublisher contentReviewTrailPublisher;
 
     @Transactional
     public CourseView createCourse(CreateCourseRequest request) {
@@ -169,25 +174,99 @@ public class CatalogCourseService {
     }
 
     /**
-     * Soft-hides/archives a course (owner TEACHER only, BR-13).
+     * Submits a DRAFT or REJECTED course for teacher owner review (TEACHER or MODERATOR with CONTENT_WRITE, CAT-006).
      */
     @Transactional
-    public CourseView archiveCourse(UUID courseId) {
-        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+    public CourseView submitCourseForReview(UUID courseId, ContentWorkflowActionRequest request) {
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.CONTENT_WRITE);
+        UUID actorUserId = requireAuthenticatedUser().userId();
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
         String subject = teacherSpaceService.getTeacherProfile(effectiveTeacherId).subject();
 
         Course course = courseRepository.findByIdAndTeacherIdForUpdate(courseId, effectiveTeacherId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
-        course.archive();
+        String note = request != null ? request.note() : null;
+        ContentTransitionResult transition = course.submitForReview(actorUserId, note, Instant.now());
         Course saved = courseRepository.saveAndFlush(course);
+        recordCourseTransition(saved.getId(), effectiveTeacherId, transition);
+        return toView(saved, subject);
+    }
 
-        auditTrailPublisher.publish(
-                "COURSE_ARCHIVED",
-                "COURSE",
-                saved.getId().toString(),
-                Map.of("teacherId", effectiveTeacherId.toString())
-        );
+    /**
+     * Approves a course in PENDING_REVIEW (TEACHER owner only, strictly separated from publish per CAT-006).
+     */
+    @Transactional
+    public CourseView approveCourse(UUID courseId, ContentWorkflowActionRequest request) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+        String subject = teacherSpaceService.getTeacherProfile(effectiveTeacherId).subject();
+
+        Course course = courseRepository.findByIdAndTeacherIdForUpdate(courseId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
+        String note = request != null ? request.note() : null;
+        ContentTransitionResult transition = course.approve(actor.userId(), isOwner, note, Instant.now());
+        Course saved = courseRepository.saveAndFlush(course);
+        recordCourseTransition(saved.getId(), effectiveTeacherId, transition);
+        return toView(saved, subject);
+    }
+
+    /**
+     * Rejects a course in PENDING_REVIEW back to REJECTED with a mandatory review note (TEACHER owner only, CAT-006).
+     */
+    @Transactional
+    public CourseView rejectCourse(UUID courseId, ContentWorkflowActionRequest request) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+        String subject = teacherSpaceService.getTeacherProfile(effectiveTeacherId).subject();
+
+        Course course = courseRepository.findByIdAndTeacherIdForUpdate(courseId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
+        String note = request != null ? request.note() : null;
+        ContentTransitionResult transition = course.reject(actor.userId(), isOwner, note, Instant.now());
+        Course saved = courseRepository.saveAndFlush(course);
+        recordCourseTransition(saved.getId(), effectiveTeacherId, transition);
+        return toView(saved, subject);
+    }
+
+    /**
+     * Publishes an APPROVED course (TEACHER owner only, strictly separated from approve per CAT-006).
+     */
+    @Transactional
+    public CourseView publishCourse(UUID courseId) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+        String subject = teacherSpaceService.getTeacherProfile(effectiveTeacherId).subject();
+
+        Course course = courseRepository.findByIdAndTeacherIdForUpdate(courseId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
+        ContentTransitionResult transition = course.publish(actor.userId(), isOwner, Instant.now());
+        Course saved = courseRepository.saveAndFlush(course);
+        recordCourseTransition(saved.getId(), effectiveTeacherId, transition);
+        return toView(saved, subject);
+    }
+
+    /**
+     * Soft-hides/archives a course (owner TEACHER only, BR-13).
+     */
+    @Transactional
+    public CourseView archiveCourse(UUID courseId) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+        String subject = teacherSpaceService.getTeacherProfile(effectiveTeacherId).subject();
+
+        Course course = courseRepository.findByIdAndTeacherIdForUpdate(courseId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
+        ContentTransitionResult transition = course.archive(actor.userId(), isOwner, null, Instant.now());
+        Course saved = courseRepository.saveAndFlush(course);
+        recordCourseTransition(saved.getId(), effectiveTeacherId, transition);
         return toView(saved, subject);
     }
 
@@ -197,21 +276,47 @@ public class CatalogCourseService {
     @Transactional
     public CourseView restoreCourseToDraft(UUID courseId) {
         UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
         String subject = teacherSpaceService.getTeacherProfile(effectiveTeacherId).subject();
 
         Course course = courseRepository.findByIdAndTeacherIdForUpdate(courseId, effectiveTeacherId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
-        course.restoreToDraft();
+        ContentTransitionResult transition = course.restoreToDraft(actor.userId(), isOwner, null, Instant.now());
         Course saved = courseRepository.saveAndFlush(course);
-
-        auditTrailPublisher.publish(
-                "COURSE_RESTORED_TO_DRAFT",
-                "COURSE",
-                saved.getId().toString(),
-                Map.of("teacherId", effectiveTeacherId.toString())
-        );
+        recordCourseTransition(saved.getId(), effectiveTeacherId, transition);
         return toView(saved, subject);
+    }
+
+    private void recordCourseTransition(UUID courseId, UUID teacherId, ContentTransitionResult transition) {
+        contentReviewTrailPublisher.publish(
+                "COURSE",
+                courseId,
+                transition.action().name(),
+                transition.actorId(),
+                transition.note(),
+                transition.occurredAt()
+        );
+        auditTrailPublisher.publish(
+                "COURSE_" + transition.action().auditEventSuffix(),
+                "COURSE",
+                courseId.toString(),
+                Map.of(
+                        "teacherId", teacherId.toString(),
+                        "fromStatus", transition.fromStatus().name(),
+                        "toStatus", transition.toStatus().name()
+                )
+        );
+    }
+
+    private AuthenticatedUser requireAuthenticatedUser() {
+        return teacherScope.currentAuthenticatedUser()
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    }
+
+    private boolean isTeacherOwner(AuthenticatedUser actor, UUID effectiveTeacherId) {
+        return "TEACHER".equalsIgnoreCase(actor.role()) && actor.userId().equals(effectiveTeacherId);
     }
 
     private CourseView toView(Course c, String subject) {
