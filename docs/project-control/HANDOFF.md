@@ -1,6 +1,6 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-22 22:58 Cairo Time
+- **Handoff timestamp:** 2026-11-23 00:05 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Canonical execution kit path:** `D:\elsaidi_ya_3am\TalebSaidi_SpringBoot_Mahmoud_Kit`
@@ -8,19 +8,15 @@
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Phase 10 Grading & Results Backend 100% complete (GRD-001..GRD-006 DONE: 6/6), 689+ tests green (V001..V015, 99/99 CrossTenantMatrix, 5/5 ArchUnit), ready for commit & push.
+- **Git status:** Phase 11 Launch: AUD-001 (Audit Log Append-Only) + REV-004 (In-App Notification Domain) 100% complete, 704+ tests green (V001..V015, 99/99 CrossTenantMatrix, 5/5 ArchUnit, 10/10 Audit & Notification suite), ready for commit & push.
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
-  - `GRD-004` (تعديل الدرجة مع سبب إلزامي وسجل تدقيق — `D-042`، قاعدة `BR-12`): نقطة `PUT /api/v1/teacher/grading/attempts/{attemptId}/questions/{examQuestionId}/adjust` بطلب `AdjustScoreRequest` يشترط سبباً إلزامياً (5..500 حرف)، قفل الصف `FOR UPDATE OF a`، فحص التزامن `expectedVersion`، إعادة احتساب النتيجة والمجموع والنسبة المئوية، تسجيل حركة التدقيق في `audit_log` (`action = SCORE_ADJUSTED`) موثقة القيمة السابقة والجديدة والفارق والسبب والفاعل، ونشر حدث `ExamScoreAdjustedEvent`.
-  - `GRD-005` (نشر النتائج والـ feedback وإشعارات الطالب — `D-042`): مستمع الأحداث `GradingNotificationEventListener` ومحول `JdbcGradingNotificationWriter` في موديول `notification` يسجلان إشعارات فورية في `notifications` عند اكتمال التصحيح (`ASSESSMENT_GRADED`) وتعديل الدرجة (`SCORE_ADJUSTED`)، مع التحقق التام من عزل نتائج الطلاب وعرض تعليقات المصحح والدرجة النهائية المعتمدة للطالب المعني فقط دون تسريب بيانات بقية الطلاب (Anti-IDOR 404).
-  - `GRD-006` (تقارير الأستاذ الأساسية — `D-042`): وحدة تحكم مخصصة `TeacherGradingReportsController` تحت مسار `/api/v1/teacher/grading/reports` محمية بصلاحية `REPORTS_VIEW` وعزل مساحة الأستاذ (99/99 في مصفوفة العزل التام):
-    1. `GET .../exams/{examId}/summary`: مؤشرات الأداء الأساسية KPIs (إجمالي المتقدمين، المكتملين، قيد التصحيح، المتوسط، الأعلى، الأدنى، عدد ونسبة النجاح).
-    2. `GET .../exams/{examId}/questions-analytics`: استعلام مجمع يفرز الأسئلة تنازلياً حسب أعلى نسبة خطأ (الأسئلة الأكثر خطأ).
-    3. `GET .../exams/{examId}/students`: قائمة درجات الطلاب مع ترقيم وبحث وتقنيع آمن للهواتف (`PhoneNormalizer.maskSafe` لحماية PII وفق `D-018`).
-- **Phase 10_GRADING_RESULTS Status:** **6 / 6 COMPLETED (100% COMPLETE)**.
-- **Next Task IDs:** مهام Phase 11 (`11_REVIEW_NOTIFICATIONS_AUDIT`): `AUD-001` (تنفيذ Audit Log append-only)، `REV-001` (نظام المراجعة وملاحظات المدرس)، و`REV-004` (إدارة مركز الإشعارات للطالب والمدرس).
-- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/11_REVIEW_NOTIFICATIONS_AUDIT/AUD-001__EXECUTE.md`, `REV-001__EXECUTE.md`, and `REV-004__EXECUTE.md`.
+  - `AUD-001` (سجل التدقيق غير القابل للتعديل Append-Only — `D-043`، ص 67-68): فرض قيد Append-Only على جدول `audit_log` على مستوى محرك PostgreSQL بـ Trigger `trg_audit_log_append_only` مانعاً أي `UPDATE` أو `DELETE` نهائياً (خطأ 42501). تعقيم وتشفير/حجب الميتاداتا في `JdbcAuditLogWriter` بحظر وحجب أي مفتاح سري (`password`, `token`, `secret`, `otp`, `credentials`, `authorization`, `cvv`) بـ `"[REDACTED]"` وتقنيع هواتف PII تلقائياً بـ `010****5678`. بناء خدمة `AuditLogQueryService` ووحدة تحكم إدارية `AdminAuditLogController` تحت `/api/v1/admin/audit-logs` محمية حصرياً بـ `@SuperAdminOnly` مع فلاتر كاملة وترقيم موحد `PageResponse`، ونقطة فحص فردية `GET /{id}` تعيد خطأ `AUD-001` (404) عند عدم الوجود.
+  - `REV-004` (مركز الإشعارات داخل المنصة وعزل المستخدمين — `D-043`، ص 20، 67-68، 105): بناء موديول الإشعارات الكامل `notification` عبر كتالوج أنواع `NotificationType` ومستودع JDBC يستفيد من الفهارس الجزئية `ix_notif_user` و `ix_notif_unread`. توفير 4 نقاط نهاية للمستخدم المصادق: `GET /api/v1/notifications` مع فلترة `unreadOnly` وترقيم `PageResponse`، و`GET /api/v1/notifications/unread-count` لعداد الشارات، و`PATCH /api/v1/notifications/{id}/read` لتحديد إشعار كمقروء مع حماية Anti-IDOR (إرجاع 404 كود `REV-004` فوراً إن لم يكن الإشعار ملكاً للمستخدم) ومعالجة Idempotent، و`POST /api/v1/notifications/read-all` لتحديث ذري لكافة إشعارات المستخدم.
+- **Phase 11_REVIEW_NOTIFICATIONS_AUDIT Status:** **2 / 6 COMPLETED (33.3% COMPLETE)**.
+- **Next Task IDs:** استكمال مهام Phase 11: `REV-001` (نظام مراجعة الواجبات وملاحظات المدرس) و `AUD-002` (ربط سجل التدقيق بجميع العمليات الحساسة في المنصة).
+- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/11_REVIEW_NOTIFICATIONS_AUDIT/REV-001__EXECUTE.md` and `AUD-002__EXECUTE.md`.
 
 ## Work Performed Up to This Checkpoint
 | Epic | Completed Tasks | Key Deliverables | Test Evidence |
@@ -35,6 +31,10 @@
 | **08_ENROLLMENT_LEARNING** | ENR-001 .. ENR-005, LRN-001, LRN-004 (Backend Complete) | Enrollment & `EnrollmentAccessPolicy` (`V012`), Activation Code Batches (`ENR-002`), Atomic Single-Use Code Redemption (`ENR-003`), Printable Encrypted Burn-After-Export CSV/PDF (`ENR-004`), Student Subscription Management + Scoped Search + Revocation + Audit + Notifications (`ENR-005`, `V013`), Lesson Progress (`LRN-001`), Post-Revocation Access Enforcement & Cache/Session Invalidation (`LRN-004`) | `ActiveMediaSessionRevocationTest` (4/4), `PostRevocationAccessEnforcementIntegrationTest` (3/3), `ActivationCodeExportApiIntegrationTest` (3/3), `TeacherEnrollmentManagementApiIntegrationTest` (3/3) |
 | **09_ASSESSMENT_EXAMS** | ASM-001 .. ASM-010, ASM-012 .. ASM-014 (Backend Complete) | Question Bank (`ASM-001..002`, `V014`), Homework & Exam Config (`ASM-003..004`), Assembly, Snapshot Freeze & PR-Review (`ASM-005..007`), Idempotent Start & UTC Deadline (`ASM-008..009`, `V015`), Conditional JSONB Autosave & Out-of-Order Protection (`ASM-010`), Atomic Idempotent Submit & ShedLock/SKIP LOCKED Auto-Submit (`ASM-012`), Pure Auto-Grading Engine (`ASM-013`), Result & Explanation Policies + Release Endpoint (`ASM-014`, `D-040`) | `AutoGradingAndResultDisclosureDomainTest` (30/30), `AutoGradingAndResultDisclosureIntegrationTest` (5/5), `ExamAutosaveAndSubmitIntegrationTest` (4/4), `ExamAttemptStartAndDeadlineIntegrationTest` (5/5) |
 | **10_GRADING_RESULTS** | GRD-001 .. GRD-006 (100% Complete) | Decoupled `grading` module (`JdbcManualGradingRepository`, `ScoreCalculationPolicy`, `ManualGradingService`, `TeacherManualGradingController`, `TeacherGradingReportsController`), Manual Grading Queue (`GRD-001`), Essay Grading + Feedback + Idempotency (`GRD-002`), Final Score Aggregation (`GRD-003`, `D-041`), Audited Score Adjustment with mandatory reason (`GRD-004`, `BR-12`), Student Result & Notification Delivery (`GRD-005`), Basic Teacher Reports (`GRD-006`, `REPORTS_VIEW`, `D-042`) | `ScoreCalculationPolicyTest` (13/13), `ManualGradingAndFinalScoreIntegrationTest` (4/4), `GradingAdjustmentAndReportsIntegrationTest` (7/7), `CrossTenantMatrixIntegrationTest` (99/99), `ArchitectureRulesTest` (5/5) — 129/129 PASS |
+| **11_REVIEW_NOTIFICATIONS_AUDIT** | AUD-001, REV-004 (2 tasks launched) | Append-Only DB Trigger (`trg_audit_log_append_only`), Secret & PII Auto-Redaction (`AUD-001`), Scoped Admin Audit Queries (`AdminAuditLogController`), In-App Notification Domain (`REV-004`), Anti-IDOR Scoped Isolation, Badges & Unread Counting | `AuditAndNotificationIntegrationTest` (10/10), `ArchitectureRulesTest` (5/5) |
+
+## Exact Resume Instruction
+Read `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status, then proceed to Phase 11 (`11_REVIEW_NOTIFICATIONS_AUDIT`: `REV-001 + AUD-002`). Do not repeat any Task marked DONE.
 
 ## Exact Resume Instruction
 Read `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status, then proceed to Phase 11 (`11_REVIEW_NOTIFICATIONS_AUDIT`: `AUD-001 + REV-001 + REV-004`). Do not repeat any Task marked DONE.

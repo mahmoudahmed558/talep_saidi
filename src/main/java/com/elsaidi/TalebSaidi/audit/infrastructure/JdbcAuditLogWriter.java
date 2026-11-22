@@ -63,10 +63,66 @@ public class JdbcAuditLogWriter implements AuditLogWriter {
             return "{}";
         }
         try {
-            return objectMapper.writeValueAsString(metadata);
+            Map<String, Object> sanitized = sanitizeMetadata(metadata);
+            return objectMapper.writeValueAsString(sanitized);
         } catch (JsonProcessingException ex) {
             return "{\"serializationError\":true}";
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> sanitizeMetadata(Map<String, Object> map) {
+        Map<String, Object> clean = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : map.entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            if (isSecretKey(key)) {
+                clean.put(key, "[REDACTED]");
+            } else if (value instanceof Map<?, ?> nestedMap) {
+                clean.put(key, sanitizeMetadata((Map<String, Object>) nestedMap));
+            } else if (value instanceof String str && isPhoneKey(key)) {
+                clean.put(key, maskPhoneSafe(str));
+            } else {
+                clean.put(key, value);
+            }
+        }
+        return clean;
+    }
+
+    private boolean isSecretKey(String key) {
+        if (key == null) {
+            return false;
+        }
+        String lower = key.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("password")
+                || lower.contains("token")
+                || lower.contains("secret")
+                || lower.contains("otp")
+                || lower.contains("authorization")
+                || lower.contains("credentials")
+                || lower.contains("cvv");
+    }
+
+    private boolean isPhoneKey(String key) {
+        if (key == null) {
+            return false;
+        }
+        String lower = key.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("phone") || lower.contains("mobile");
+    }
+
+    private static String maskPhoneSafe(String rawPhone) {
+        if (rawPhone == null || rawPhone.isBlank()) {
+            return "***";
+        }
+        String cleaned = rawPhone.replaceAll("[\\s\\-().]+", "");
+        if (cleaned.length() >= 8) {
+            int prefixLen = cleaned.startsWith("+") ? Math.min(5, cleaned.length() - 4) : Math.min(3, cleaned.length() - 4);
+            int suffixLen = 4;
+            int maskLen = cleaned.length() - prefixLen - suffixLen;
+            return cleaned.substring(0, prefixLen) + "*".repeat(Math.max(maskLen, 3)) + cleaned.substring(cleaned.length() - suffixLen);
+        }
+        return "***";
     }
 
     private String sanitizeIpForPostgresInet(String rawIp) {

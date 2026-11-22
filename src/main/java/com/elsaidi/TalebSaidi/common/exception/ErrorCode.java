@@ -113,7 +113,11 @@ public enum ErrorCode {
     GRADING_QUESTION_NOT_ESSAY("GRD-004", "Manual essay grading applies exclusively to ESSAY questions", HttpStatus.BAD_REQUEST),
     GRADING_ATTEMPT_NOT_PENDING("GRD-005", "Attempt is not eligible for manual grading (must be PENDING_MANUAL)", HttpStatus.BAD_REQUEST),
     GRADING_ANSWER_ALREADY_GRADED("GRD-006", "Essay answer has already been graded with different values", HttpStatus.CONFLICT),
-    GRADING_ADJUSTMENT_REASON_REQUIRED("GRD-007", "Score adjustment requires an explicit reason (minimum 5 characters) (BR-12)", HttpStatus.BAD_REQUEST);
+    GRADING_ADJUSTMENT_REASON_REQUIRED("GRD-007", "Score adjustment requires an explicit reason (minimum 5 characters) (BR-12)", HttpStatus.BAD_REQUEST),
+
+    // Review, Notifications & Audit (REV-001..REV-004, AUD-001..AUD-002)
+    NOTIFICATION_NOT_FOUND("REV-004", "Notification not found", HttpStatus.NOT_FOUND),
+    AUDIT_LOG_NOT_FOUND("AUD-001", "Audit log record not found", HttpStatus.NOT_FOUND);
 
     private final String code;
     private final String defaultMessage;
