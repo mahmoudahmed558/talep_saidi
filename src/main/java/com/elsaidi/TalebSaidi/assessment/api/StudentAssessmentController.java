@@ -2,6 +2,7 @@ package com.elsaidi.TalebSaidi.assessment.api;
 
 import com.elsaidi.TalebSaidi.assessment.application.AssessmentManagementService;
 import com.elsaidi.TalebSaidi.assessment.application.ExamAttemptService;
+import com.elsaidi.TalebSaidi.assessment.application.ExamAttemptSubmissionService;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamKind;
 import com.elsaidi.TalebSaidi.common.api.ApiResponse;
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
@@ -17,6 +18,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,19 +29,20 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Student-facing discovery and attempt endpoints for published Homeworks and Exams
- * (ASM-003, ASM-007, ASM-008, ASM-009, BR-01, BR-06, BR-08).
+ * Student-facing discovery, attempt, autosave, and submission endpoints for published Homeworks and Exams
+ * (ASM-003, ASM-007, ASM-008, ASM-009, ASM-010, ASM-012, BR-01, BR-06, BR-08).
  * Strictly enforces active course enrollment (403 BIZ-004) and hides unpublished drafts (404).
  */
 @RestController
 @RequestMapping("/api/v1/student/courses/{courseId}")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('STUDENT')")
-@Tag(name = "Student Course Assessments", description = "Authorized student access to published lesson homeworks, course exams, and exam attempts")
+@Tag(name = "Student Course Assessments", description = "Authorized student access to published lesson homeworks, course exams, attempts, autosave, and submission")
 public class StudentAssessmentController {
 
     private final AssessmentManagementService assessmentManagementService;
     private final ExamAttemptService examAttemptService;
+    private final ExamAttemptSubmissionService examAttemptSubmissionService;
 
     @GetMapping("/lessons/{lessonId}/homeworks")
     @Operation(summary = "List PUBLISHED homeworks linked to a lesson (enrolled students ONLY — ASM-003)")
@@ -127,5 +130,38 @@ public class StudentAssessmentController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(ApiResponse.success("Assessment attempt retrieved successfully", view));
+    }
+
+    @PutMapping("/assessments/{assessmentId}/attempts/{attemptId}/answers")
+    @Operation(summary = "Idempotently autosave draft answers and refresh heartbeat within deadline + 5s grace (ASM-010)")
+    public ResponseEntity<ApiResponse<AutosaveAnswersResponse>> autosaveAnswers(
+            @PathVariable UUID courseId,
+            @PathVariable UUID assessmentId,
+            @PathVariable UUID attemptId,
+            @Valid @RequestBody(required = false) AutosaveAnswersRequest request,
+            @AuthenticationPrincipal AuthenticatedUser caller) {
+        AutosaveAnswersResponse response = examAttemptSubmissionService.autosaveAnswers(
+                courseId, assessmentId, attemptId, request, caller);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success("Draft answers saved successfully", response));
+    }
+
+    @PostMapping("/assessments/{assessmentId}/attempts/{attemptId}/submit")
+    @Operation(summary = "Atomically submit an assessment attempt; idempotent on repeated submits (ASM-012)")
+    public ResponseEntity<ApiResponse<SubmitExamAttemptView>> submitAttempt(
+            @PathVariable UUID courseId,
+            @PathVariable UUID assessmentId,
+            @PathVariable UUID attemptId,
+            @Valid @RequestBody(required = false) SubmitExamAttemptRequest request,
+            @AuthenticationPrincipal AuthenticatedUser caller) {
+        SubmitExamAttemptView view = examAttemptSubmissionService.submitAttempt(
+                courseId, assessmentId, attemptId, request, caller);
+        String message = view.alreadySubmitted()
+                ? "Assessment attempt was already submitted; returning finalized result"
+                : "Assessment attempt submitted successfully";
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success(message, view));
     }
 }

@@ -273,9 +273,29 @@ public class ExamAttemptService {
         // 3. Enforce server-side window (ASM-007, BR-06) and compute deadline_at = min(started_at + duration, ends_at) (ASM-009)
         Instant deadlineAt = exam.calculateAttemptDeadline(serverNow, configuredUntimedHomeworkDuration());
 
-        // 4. Enforce maxAttempts limit
+        // 4. Enforce maxAttempts limit (with READ COMMITTED race re-check against concurrent commit of same key / active attempt)
         int existingCount = examAttemptRepository.countByExamIdAndStudentId(assessmentId, studentId);
         if (existingCount >= exam.getMaxAttempts()) {
+            if (idempotencyKey != null) {
+                Optional<ExamAttempt> racedByKey = examAttemptRepository
+                        .findByExamIdAndStudentIdAndIdempotencyKey(assessmentId, studentId, idempotencyKey);
+                if (racedByKey.isPresent()) {
+                    List<ExamQuestion> questions = examQuestionRepository.findAllByExamIdOrderBySortOrderAsc(assessmentId);
+                    return new StartOutcome(racedByKey.get(), exam, questions, true);
+                }
+            }
+            Optional<ExamAttempt> racedActive = examAttemptRepository
+                    .findByExamIdAndStudentIdAndStatus(assessmentId, studentId, ExamAttemptStatus.IN_PROGRESS);
+            if (racedActive.isPresent()) {
+                ExamAttempt active = racedActive.get();
+                if (idempotencyKey == null) {
+                    List<ExamQuestion> questions = examQuestionRepository.findAllByExamIdOrderBySortOrderAsc(assessmentId);
+                    return new StartOutcome(active, exam, questions, true);
+                }
+                throw new BusinessException(
+                        ErrorCode.ATTEMPT_ALREADY_IN_PROGRESS,
+                        "An active IN_PROGRESS attempt already exists for this assessment (attempt #" + active.getAttemptNo() + ")");
+            }
             throw new BusinessException(
                     ErrorCode.MAX_ATTEMPTS_EXCEEDED,
                     "Maximum allowed attempts (" + exam.getMaxAttempts() + ") reached for this assessment");

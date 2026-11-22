@@ -146,3 +146,9 @@ app:
     deadline-grace-seconds: ${ASSESSMENT_DEADLINE_GRACE_SECONDS:5}
     disconnect-timeout-seconds: ${ASSESSMENT_DISCONNECT_TIMEOUT_SECONDS:60}
     default-untimed-homework-hours: ${ASSESSMENT_DEFAULT_UNTIMED_HOMEWORK_HOURS:168}
+    recommended-debounce-ms: ${ASSESSMENT_RECOMMENDED_DEBOUNCE_MS:2000}
+    recommended-autosave-interval-seconds: ${ASSESSMENT_RECOMMENDED_AUTOSAVE_SECONDS:25}
+    auto-submit-enabled: ${ASSESSMENT_AUTO_SUBMIT_ENABLED:true}
+    auto-submit-interval-ms: ${ASSESSMENT_AUTO_SUBMIT_INTERVAL_MS:15000}
+    auto-submit-batch-size: ${ASSESSMENT_AUTO_SUBMIT_BATCH_SIZE:100}
+    auto-submit-lock-seconds: ${ASSESSMENT_AUTO_SUBMIT_LOCK_SECONDS:45}

@@ -265,5 +265,35 @@ public class AppProperties {
          * Fallback server-side attempt duration (in hours) for untimed practice HOMEWORK without a due date.
          */
         private int defaultUntimedHomeworkHours = 168;
+
+        /**
+         * Recommended client-side debounce window (ms) before issuing an autosave patch (ASM-010: ~2s).
+         */
+        private int recommendedDebounceMs = 2000;
+
+        /**
+         * Recommended client-side periodic autosave / heartbeat interval (seconds) (ASM-010: 20-30s).
+         */
+        private int recommendedAutosaveIntervalSeconds = 25;
+
+        /**
+         * Enables the clustered background auto-submit scheduler for expired/disconnected attempts (ASM-012).
+         */
+        private boolean autoSubmitEnabled = true;
+
+        /**
+         * Polling cadence (ms) for the expired-attempt auto-submit scheduler (ASM-012).
+         */
+        private long autoSubmitIntervalMs = 15000;
+
+        /**
+         * Maximum attempts claimed per SKIP LOCKED batch tick (ASM-012, DB-010 Pattern 3).
+         */
+        private int autoSubmitBatchSize = 100;
+
+        /**
+         * ShedLock lease duration (seconds) protecting clustered auto-submit execution (ASM-012).
+         */
+        private int autoSubmitLockSeconds = 45;
     }
 }
