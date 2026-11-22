@@ -121,6 +121,12 @@ app:
       read-timeout-ms: ${BUNNY_STREAM_READ_TIMEOUT_MS:10000}
       max-retries: ${BUNNY_STREAM_MAX_RETRIES:2}
       retry-backoff-ms: ${BUNNY_STREAM_RETRY_BACKOFF_MS:250}
+  enrollment:
+    activation-code-hmac-secret: ${ACTIVATION_CODE_HMAC_SECRET:taleb_saidi_activation_code_hmac_secret_2026_v1}
+    max-batch-quantity: ${ACTIVATION_CODE_MAX_BATCH_QUANTITY:10000}
+    export-encryption-secret: ${ACTIVATION_CODE_EXPORT_ENCRYPTION_SECRET:taleb_saidi_activation_export_aes_secret_2026_v1}
+    export-temp-ttl-minutes: ${ACTIVATION_CODE_EXPORT_TEMP_TTL_MINUTES:15}
+    export-temp-storage-path: ${ACTIVATION_CODE_EXPORT_TEMP_STORAGE_PATH:./data/temp-code-exports}
   attachment:
     signed-url-expiration-minutes: ${ATTACHMENT_SIGNED_URL_MINUTES:5}
     max-size-bytes: ${ATTACHMENT_MAX_SIZE_BYTES:52428800}

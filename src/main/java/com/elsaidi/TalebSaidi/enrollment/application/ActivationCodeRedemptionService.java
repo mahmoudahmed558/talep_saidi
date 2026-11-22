@@ -179,6 +179,11 @@ public class ActivationCodeRedemptionService {
         Optional<Enrollment> existingOpt = enrollmentRepository.findByStudentIdAndCourseId(studentId, claimed.courseId());
         if (existingOpt.isPresent()) {
             Enrollment existing = existingOpt.get();
+            if (existing.isRevoked()) {
+                throw new BusinessException(
+                        ErrorCode.ENROLLMENT_REQUIRED,
+                        "Your enrollment in this course has been revoked. Please contact your teacher");
+            }
             if (existing.isSuspended()) {
                 throw new BusinessException(
                         ErrorCode.ENROLLMENT_REQUIRED,

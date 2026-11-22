@@ -4,6 +4,7 @@ import com.elsaidi.TalebSaidi.common.api.ApiResponse;
 import com.elsaidi.TalebSaidi.common.api.PageResponse;
 import com.elsaidi.TalebSaidi.common.security.rbac.TeacherOnly;
 import com.elsaidi.TalebSaidi.enrollment.application.ActivationCodeBatchService;
+import com.elsaidi.TalebSaidi.enrollment.application.ExportedActivationCodeFile;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -12,8 +13,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -65,5 +69,40 @@ public class ActivationCodeBatchController {
             @PathVariable UUID batchId) {
         ActivationCodeBatchSummaryView view = activationCodeBatchService.getBatch(batchId);
         return ResponseEntity.ok(ApiResponse.success("Activation code batch retrieved successfully", view));
+    }
+
+    @PostMapping("/{batchId}/export")
+    @Operation(summary = "One-time printable CSV/PDF export for a newly generated batch (burn-after-export, ENR-004)")
+    public ResponseEntity<byte[]> exportBatch(
+            @PathVariable UUID batchId,
+            @RequestParam(name = "format", defaultValue = "PDF") ActivationCodeExportFormat format) {
+        ExportedActivationCodeFile exported = activationCodeBatchService.exportBatch(batchId, format);
+        return buildSecureDownloadResponse(exported, HttpStatus.OK);
+    }
+
+    @PostMapping("/export")
+    @Operation(summary = "Atomically generate a new batch and download printable CSV/PDF immediately (one-time, ENR-004)")
+    public ResponseEntity<byte[]> createAndExportBatch(
+            @Valid @RequestBody CreateActivationCodeBatchRequest request,
+            @RequestParam(name = "format", defaultValue = "PDF") ActivationCodeExportFormat format) {
+        ExportedActivationCodeFile exported = activationCodeBatchService.createAndExportBatch(request, format);
+        return buildSecureDownloadResponse(exported, HttpStatus.CREATED);
+    }
+
+    private ResponseEntity<byte[]> buildSecureDownloadResponse(ExportedActivationCodeFile exported, HttpStatus status) {
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename(exported.filename(), StandardCharsets.UTF_8)
+                .build();
+        return ResponseEntity.status(status)
+                .contentType(MediaType.parseMediaType(exported.contentType()))
+                .contentLength(exported.content().length)
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .cacheControl(CacheControl.noStore().mustRevalidate())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'")
+                .header("X-Activation-Batch-Id", exported.batchId().toString())
+                .header("X-Activation-Code-Count", String.valueOf(exported.quantity()))
+                .body(exported.content());
     }
 }

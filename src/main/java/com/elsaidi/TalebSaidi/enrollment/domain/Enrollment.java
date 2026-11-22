@@ -57,6 +57,15 @@ public class Enrollment extends BaseEntity {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    @Column(name = "status_reason", length = 500)
+    private String statusReason;
+
+    @Column(name = "status_changed_by")
+    private UUID statusChangedBy;
+
+    @Column(name = "status_changed_at")
+    private Instant statusChangedAt;
+
     private Enrollment(
             UUID studentId,
             UUID courseId,
@@ -121,10 +130,17 @@ public class Enrollment extends BaseEntity {
     }
 
     /**
-     * Checks if this enrollment is revoked or suspended.
+     * Checks if this enrollment is temporarily suspended.
      */
     public boolean isSuspended() {
         return this.status == EnrollmentStatus.SUSPENDED;
+    }
+
+    /**
+     * Checks if this enrollment has been permanently revoked (ENR-005).
+     */
+    public boolean isRevoked() {
+        return this.status == EnrollmentStatus.REVOKED;
     }
 
     /**
@@ -136,17 +152,78 @@ public class Enrollment extends BaseEntity {
     }
 
     /**
-     * Suspends (revokes) the student's enrollment (BR-13).
+     * Suspends the student's enrollment (BR-13).
      */
     public void suspend() {
         this.status = EnrollmentStatus.SUSPENDED;
     }
 
     /**
+     * Suspends the student's enrollment with a mandatory operational reason (ENR-005).
+     */
+    public void suspend(String reason, UUID actorId, Instant now) {
+        if (this.status == EnrollmentStatus.REVOKED) {
+            throw new BusinessException(ErrorCode.ENROLLMENT_STATE_INVALID, "Cannot suspend a revoked enrollment");
+        }
+        String validatedReason = validateReason(reason);
+        this.status = EnrollmentStatus.SUSPENDED;
+        recordStatusChange(validatedReason, actorId, now);
+    }
+
+    /**
      * Reactivates a suspended enrollment.
      */
     public void reactivate() {
+        if (this.status == EnrollmentStatus.REVOKED) {
+            throw new BusinessException(ErrorCode.ENROLLMENT_STATE_INVALID, "Cannot reactivate a revoked enrollment; use explicit manual grant instead");
+        }
         this.status = EnrollmentStatus.ACTIVE;
+    }
+
+    /**
+     * Reactivates a suspended enrollment with a mandatory operational reason (ENR-005).
+     */
+    public void reactivate(String reason, UUID actorId, Instant now) {
+        if (this.status == EnrollmentStatus.REVOKED) {
+            throw new BusinessException(ErrorCode.ENROLLMENT_STATE_INVALID, "Cannot reactivate a revoked enrollment; use explicit manual grant instead");
+        }
+        String validatedReason = validateReason(reason);
+        this.status = EnrollmentStatus.ACTIVE;
+        recordStatusChange(validatedReason, actorId, now);
+    }
+
+    /**
+     * Permanently revokes the student's enrollment with a mandatory operational reason (ENR-005).
+     * Access is immediately blocked and cannot be bypassed via reactivate or activation code redemption.
+     */
+    public void revoke(String reason, UUID actorId, Instant now) {
+        String validatedReason = validateReason(reason);
+        this.status = EnrollmentStatus.REVOKED;
+        recordStatusChange(validatedReason, actorId, now);
+    }
+
+    /**
+     * Records a manual grant (initial or explicit re-grant of a revoked/expired enrollment) with mandatory reason (ENR-005).
+     */
+    public void regrantManual(Instant newStartsAt, Instant newExpiresAt, String reason, UUID actorId, Instant now) {
+        Instant effectiveStartsAt = newStartsAt != null ? newStartsAt : (now != null ? now : Instant.now());
+        if (newExpiresAt != null && newExpiresAt.isBefore(effectiveStartsAt)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "expiresAt cannot be earlier than startsAt");
+        }
+        String validatedReason = validateReason(reason);
+        this.source = EnrollmentSource.MANUAL;
+        this.status = EnrollmentStatus.ACTIVE;
+        this.startsAt = effectiveStartsAt;
+        this.expiresAt = newExpiresAt;
+        recordStatusChange(validatedReason, actorId, now);
+    }
+
+    /**
+     * Records initial manual grant metadata on a newly created enrollment (ENR-005).
+     */
+    public void markManualGrantReason(String reason, UUID actorId, Instant now) {
+        String validatedReason = validateReason(reason);
+        recordStatusChange(validatedReason, actorId, now);
     }
 
     /**
@@ -160,6 +237,9 @@ public class Enrollment extends BaseEntity {
      * Extends or updates the expiration time.
      */
     public void updateExpiration(Instant newExpiresAt) {
+        if (this.status == EnrollmentStatus.REVOKED) {
+            throw new BusinessException(ErrorCode.ENROLLMENT_STATE_INVALID, "Cannot update expiration of a revoked enrollment");
+        }
         if (newExpiresAt != null && newExpiresAt.isBefore(this.startsAt)) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "New expiresAt cannot be earlier than startsAt");
         }
@@ -167,6 +247,32 @@ public class Enrollment extends BaseEntity {
         if (this.status == EnrollmentStatus.EXPIRED && (newExpiresAt == null || !Instant.now().isAfter(newExpiresAt))) {
             this.status = EnrollmentStatus.ACTIVE;
         }
+    }
+
+    /**
+     * Extends or updates the expiration time with a mandatory reason (ENR-005).
+     */
+    public void updateExpiration(Instant newExpiresAt, String reason, UUID actorId, Instant now) {
+        String validatedReason = validateReason(reason);
+        updateExpiration(newExpiresAt);
+        recordStatusChange(validatedReason, actorId, now);
+    }
+
+    private void recordStatusChange(String validatedReason, UUID actorId, Instant now) {
+        this.statusReason = validatedReason;
+        this.statusChangedBy = actorId;
+        this.statusChangedAt = now != null ? now : Instant.now();
+    }
+
+    private static String validateReason(String reason) {
+        if (reason == null || reason.trim().length() < 3) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "A valid operational reason (at least 3 characters) is required");
+        }
+        String trimmed = reason.trim();
+        if (trimmed.length() > 500) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Operational reason must not exceed 500 characters");
+        }
+        return trimmed;
     }
 
     /**

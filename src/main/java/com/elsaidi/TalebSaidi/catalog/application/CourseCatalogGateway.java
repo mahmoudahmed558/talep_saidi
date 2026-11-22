@@ -56,6 +56,16 @@ public class CourseCatalogGateway {
                 .collect(Collectors.toMap(CourseSummaryDto::id, c -> c));
     }
 
+    @Transactional(readOnly = true)
+    public Map<UUID, CourseSummaryDto> findCoursesByTeacherId(UUID teacherId) {
+        if (teacherId == null) {
+            return Collections.emptyMap();
+        }
+        return courseRepository.findAllByTeacherId(teacherId).stream()
+                .map(this::toDto)
+                .collect(Collectors.toMap(CourseSummaryDto::id, c -> c));
+    }
+
     /**
      * Looks up a single published, non-archived lesson inside a visible section of a published course
      * belonging to an active teacher space (BR-01 fail-closed).

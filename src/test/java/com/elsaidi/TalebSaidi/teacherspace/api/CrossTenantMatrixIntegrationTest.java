@@ -346,15 +346,20 @@ class CrossTenantMatrixIntegrationTest {
             "POST /api/v1/teacher/videos/uploads",
             "GET /api/v1/teacher/videos",
             "GET /api/v1/teacher/videos/{assetId}",
-            // Teacher Enrollment Management endpoints (ENR-001, TEN-003)
+            // Teacher Enrollment Management endpoints (ENR-001, ENR-005, TEN-003)
+            "GET /api/v1/teacher/enrollments",
             "GET /api/v1/teacher/courses/{courseId}/enrollments",
             "POST /api/v1/teacher/courses/{courseId}/enrollments/manual",
             "PATCH /api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/suspend",
             "PATCH /api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/reactivate",
-            // Activation Code Batch endpoints (ENR-002, BR-02 TEACHER owner only)
+            "PATCH /api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/revoke",
+            "PATCH /api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/expiration",
+            // Activation Code Batch & Export endpoints (ENR-002, ENR-004, BR-02 TEACHER owner only)
             "POST /api/v1/teacher/activation-batches",
             "GET /api/v1/teacher/activation-batches",
-            "GET /api/v1/teacher/activation-batches/{batchId}"
+            "GET /api/v1/teacher/activation-batches/{batchId}",
+            "POST /api/v1/teacher/activation-batches/{batchId}/export",
+            "POST /api/v1/teacher/activation-batches/export"
     );
 
     @Test
@@ -443,15 +448,20 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("PATCH", "/api/v1/teacher/learning-paths/{id}/restore", null),
                 // Direct-ID cross-tenant attacks targeting Tenant A's video assets (MED-003)
                 Arguments.of("GET", "/api/v1/teacher/videos/{assetId}", null),
-                // Direct-ID cross-tenant attacks targeting Tenant A's course enrollments (ENR-001, TEN-003)
+                // Direct-ID cross-tenant attacks targeting Tenant A's course enrollments (ENR-001, ENR-005, TEN-003)
+                Arguments.of("GET", "/api/v1/teacher/enrollments?courseId={courseId}", null),
                 Arguments.of("GET", "/api/v1/teacher/courses/{courseId}/enrollments", null),
-                Arguments.of("POST", "/api/v1/teacher/courses/{courseId}/enrollments/manual", "{\"studentId\":\"00000000-0000-0000-0000-000000000001\"}"),
-                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/suspend", null),
-                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/reactivate", null),
-                // Direct-ID cross-tenant attacks targeting Tenant A's activation code batches (ENR-002)
+                Arguments.of("POST", "/api/v1/teacher/courses/{courseId}/enrollments/manual", "{\"studentId\":\"00000000-0000-0000-0000-000000000001\",\"reason\":\"Cross tenant probe\"}"),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/suspend", "{\"reason\":\"Cross tenant probe\"}"),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/reactivate", "{\"reason\":\"Cross tenant probe\"}"),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/revoke", "{\"reason\":\"Cross tenant probe\"}"),
+                Arguments.of("PATCH", "/api/v1/teacher/courses/{courseId}/enrollments/students/{studentId}/expiration", "{\"expiresAt\":null,\"reason\":\"Cross tenant probe\"}"),
+                // Direct-ID cross-tenant attacks targeting Tenant A's activation code batches & printable export (ENR-002, ENR-004)
                 Arguments.of("POST", "/api/v1/teacher/activation-batches", "{\"courseId\":\"{courseId}\",\"quantity\":5}"),
                 Arguments.of("GET", "/api/v1/teacher/activation-batches?courseId={courseId}", null),
-                Arguments.of("GET", "/api/v1/teacher/activation-batches/{batchId}", null)
+                Arguments.of("GET", "/api/v1/teacher/activation-batches/{batchId}", null),
+                Arguments.of("POST", "/api/v1/teacher/activation-batches/{batchId}/export?format=PDF", null),
+                Arguments.of("POST", "/api/v1/teacher/activation-batches/export?format=CSV", "{\"courseId\":\"{courseId}\",\"quantity\":5}")
         );
     }
 

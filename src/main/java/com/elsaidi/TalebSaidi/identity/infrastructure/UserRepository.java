@@ -55,6 +55,23 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     List<User> findAllByIdIn(Collection<UUID> ids);
 
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.id IN :ids
+              AND (
+                  LOWER(u.fullName) LIKE :namePattern
+                  OR (:matchExactPhone = true AND u.phone = :normalizedPhone)
+                  OR (:matchDigits = true AND u.phone LIKE :digitsPattern)
+              )
+            """)
+    List<User> searchUsersByIdsAndTerm(
+            @Param("ids") Collection<UUID> ids,
+            @Param("namePattern") String namePattern,
+            @Param("matchExactPhone") boolean matchExactPhone,
+            @Param("normalizedPhone") String normalizedPhone,
+            @Param("matchDigits") boolean matchDigits,
+            @Param("digitsPattern") String digitsPattern);
+
     @EntityGraph(attributePaths = "studentProfile")
     @Query("""
             SELECT u FROM User u

@@ -118,6 +118,44 @@ public class UserLifecycleService {
                 .collect(Collectors.toMap(UserSummaryView::id, Function.identity()));
     }
 
+    /**
+     * Scoped search within a caller-provided set of user IDs (e.g., students enrolled in a teacher's space)
+     * matching by Arabic/English full name or Egyptian phone number (full or partial digits).
+     * Always returns masked phone numbers (ENR-005).
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, UserSummaryView> searchSummariesByIdsAndQuery(Collection<UUID> userIds, String rawQuery) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        if (rawQuery == null || rawQuery.isBlank()) {
+            return getSummariesByIds(userIds);
+        }
+        String term = rawQuery.trim();
+        String namePattern = "%" + term.toLowerCase(java.util.Locale.ROOT) + "%";
+        String normalizedPhone = "";
+        boolean matchExactPhone = false;
+        try {
+            normalizedPhone = PhoneNormalizer.normalize(term);
+            matchExactPhone = true;
+        } catch (RuntimeException ignored) {
+            // Partial digits or non-phone name query
+        }
+        String digitsOnly = term.replaceAll("\\D", "");
+        boolean matchDigits = digitsOnly.length() >= 3;
+        String digitsPattern = matchDigits ? "%" + digitsOnly + "%" : "__NO_MATCH__";
+
+        return userRepository.searchUsersByIdsAndTerm(
+                        userIds, namePattern, matchExactPhone, normalizedPhone, matchDigits, digitsPattern).stream()
+                .map(u -> new UserSummaryView(
+                        u.getId(),
+                        u.getFullName(),
+                        PhoneNormalizer.maskSafe(u.getPhone()),
+                        u.getRole(),
+                        u.getStatus()))
+                .collect(Collectors.toMap(UserSummaryView::id, Function.identity()));
+    }
+
     @Transactional
     public UserAccountView activateAccount(UUID userId, Instant verifiedAt) {
         User user = findUserOrThrow(userId);

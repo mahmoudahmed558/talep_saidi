@@ -64,6 +64,9 @@ public class EnrollmentAccessPolicy {
         Enrollment enrollment = optionalEnrollment.get();
         Instant now = Instant.now();
 
+        if (enrollment.isRevoked()) {
+            return EnrollmentAccessDecision.REVOKED;
+        }
         if (enrollment.isSuspended()) {
             return EnrollmentAccessDecision.SUSPENDED;
         }

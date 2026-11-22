@@ -87,7 +87,12 @@ public enum ErrorCode {
     LESSON_MAX_VIEWS_EXCEEDED("MED-007", "Maximum allowed views reached for this lesson", HttpStatus.FORBIDDEN),
     ATTACHMENT_LINK_EXPIRED("MED-008", "Attachment download link has expired. Please request a new download link", HttpStatus.FORBIDDEN),
     ATTACHMENT_SIGNATURE_INVALID("MED-009", "Attachment download link signature is invalid or tampered", HttpStatus.FORBIDDEN),
-    ATTACHMENT_MIME_SPOOFED("MED-010", "File contents do not match the declared MIME type (magic bytes validation failed)", HttpStatus.BAD_REQUEST);
+    ATTACHMENT_MIME_SPOOFED("MED-010", "File contents do not match the declared MIME type (magic bytes validation failed)", HttpStatus.BAD_REQUEST),
+
+    // Enrollment & Activation Code Export (ENR-004, ENR-005)
+    ACTIVATION_BATCH_EXPORT_EXPIRED("ENR-001", "Activation code export window has expired or codes were already exported", HttpStatus.GONE),
+    ENROLLMENT_STATE_INVALID("ENR-002", "Operation is not allowed for the current enrollment status", HttpStatus.BAD_REQUEST),
+    ENROLLMENT_TARGET_NOT_STUDENT("ENR-003", "Enrollments can only be granted to STUDENT accounts", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;

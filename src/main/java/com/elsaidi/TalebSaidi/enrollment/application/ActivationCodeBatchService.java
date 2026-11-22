@@ -12,6 +12,7 @@ import com.elsaidi.TalebSaidi.common.security.PlatformRoles;
 import com.elsaidi.TalebSaidi.common.security.TeacherScope;
 import com.elsaidi.TalebSaidi.common.security.TenantDatabaseSessionHelper;
 import com.elsaidi.TalebSaidi.enrollment.api.ActivationCodeBatchSummaryView;
+import com.elsaidi.TalebSaidi.enrollment.api.ActivationCodeExportFormat;
 import com.elsaidi.TalebSaidi.enrollment.api.CreateActivationCodeBatchRequest;
 import com.elsaidi.TalebSaidi.enrollment.api.CreatedActivationCodeBatchView;
 import com.elsaidi.TalebSaidi.enrollment.domain.ActivationCodeBatch;
@@ -71,6 +72,8 @@ public class ActivationCodeBatchService {
     private final AuditTrailPublisher auditTrailPublisher;
     private final AppProperties appProperties;
     private final JdbcTemplate jdbcTemplate;
+    private final EphemeralActivationCodeExportStore exportStore;
+    private final ActivationCodeSheetRenderer sheetRenderer;
 
     /**
      * Generates a new batch of cryptographically unique activation codes bound to a teacher's course.
@@ -129,6 +132,9 @@ public class ActivationCodeBatchService {
             ps.setObject(1, savedBatch.getId());
             ps.setString(2, hash);
         });
+
+        // Stage AES-256-GCM encrypted ephemeral file for one-time printable CSV/PDF export (ENR-004)
+        exportStore.stage(savedBatch.getId(), teacherId, plaintextCodes, now);
 
         Map<String, Object> auditMeta = new LinkedHashMap<>();
         auditMeta.put("courseId", course.id().toString());
@@ -222,6 +228,125 @@ public class ActivationCodeBatchService {
                 .getOrDefault(batch.getId(), Map.of());
 
         return toSummaryView(batch, course, counts);
+    }
+
+    /**
+     * One-time printable CSV/PDF export for a recently generated activation code batch (ENR-004).
+     *
+     * <p><strong>Security invariants:</strong>
+     * <ul>
+     *   <li>Strictly restricted to the owning {@code TEACHER} space (BR-02).</li>
+     *   <li>Atomically consumes and destroys the AES-256-GCM encrypted temporary export file (burn-after-export).</li>
+     *   <li>Subsequent export attempts or expired windows fail with {@code 410 GONE} ({@link ErrorCode#ACTIVATION_BATCH_EXPORT_EXPIRED}).</li>
+     *   <li>Records an append-only {@code ACTIVATION_BATCH_EXPORTED} audit event without ever logging codes or hashes.</li>
+     * </ul>
+     * </p>
+     */
+    @Transactional
+    public ExportedActivationCodeFile exportBatch(UUID batchId, ActivationCodeExportFormat format) {
+        Objects.requireNonNull(batchId, "batchId must not be null");
+        ActivationCodeExportFormat effectiveFormat = format != null ? format : ActivationCodeExportFormat.CSV;
+        UUID teacherId = requireTeacherOwnerSpace();
+        tenantDbSessionHelper.bindTransactionTenant(teacherId);
+
+        ActivationCodeBatch batch = batchRepository.findByIdAndTeacherId(batchId, teacherId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.RESOURCE_NOT_FOUND,
+                        "Activation code batch not found"));
+
+        List<String> plaintextCodes = exportStore.consume(batch.getId(), teacherId, Instant.now())
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.ACTIVATION_BATCH_EXPORT_EXPIRED,
+                        "Activation code export window has expired or codes were already exported. Plaintext codes cannot be retrieved again"));
+
+        CourseSummaryDto course = courseCatalogGateway.findCourseSummary(batch.getCourseId()).orElse(null);
+        String courseTitle = course != null ? course.title() : "Course";
+
+        return renderAndAuditExport(
+                batch.getId(),
+                teacherId,
+                batch.getCourseId(),
+                courseTitle,
+                batch.getExpiresAt(),
+                batch.getNote(),
+                batch.getCreatedAt(),
+                plaintextCodes,
+                effectiveFormat,
+                true
+        );
+    }
+
+    /**
+     * Atomically creates a new activation code batch AND immediately exports it as printable CSV/PDF (ENR-004).
+     * Discards the temporary staging file immediately so codes can never be exported a second time.
+     */
+    @Transactional
+    public ExportedActivationCodeFile createAndExportBatch(
+            CreateActivationCodeBatchRequest request,
+            ActivationCodeExportFormat format) {
+        ActivationCodeExportFormat effectiveFormat = format != null ? format : ActivationCodeExportFormat.PDF;
+        CreatedActivationCodeBatchView created = createBatch(request);
+
+        // Burn immediately so the newly generated batch cannot be re-exported via /{batchId}/export
+        exportStore.discard(created.id());
+
+        return renderAndAuditExport(
+                created.id(),
+                created.teacherId(),
+                created.courseId(),
+                created.courseTitle(),
+                created.expiresAt(),
+                created.note(),
+                created.createdAt(),
+                created.codes(),
+                effectiveFormat,
+                true
+        );
+    }
+
+    private ExportedActivationCodeFile renderAndAuditExport(
+            UUID batchId,
+            UUID teacherId,
+            UUID courseId,
+            String courseTitle,
+            Instant expiresAt,
+            String note,
+            Instant createdAt,
+            List<String> plaintextCodes,
+            ActivationCodeExportFormat format,
+            boolean oneTimeConsumed) {
+        byte[] content = switch (format) {
+            case CSV -> sheetRenderer.renderCsv(batchId, courseTitle, expiresAt, note, plaintextCodes);
+            case PDF -> sheetRenderer.renderPdf(batchId, courseId, courseTitle, expiresAt, note, createdAt, plaintextCodes);
+        };
+
+        String filename = "activation-codes-" + batchId + "." + format.getExtension();
+
+        Map<String, Object> auditMeta = new LinkedHashMap<>();
+        auditMeta.put("courseId", courseId.toString());
+        auditMeta.put("format", format.name());
+        auditMeta.put("quantity", plaintextCodes.size());
+        auditMeta.put("sizeBytes", content.length);
+        auditMeta.put("oneTimeConsumed", oneTimeConsumed);
+
+        // Security invariant (ENR-004): NEVER include plaintext codes, hashes, or file content in audit/logs
+        auditTrailPublisher.publish(
+                "ACTIVATION_BATCH_EXPORTED",
+                "ACTIVATION_CODE_BATCH",
+                batchId.toString(),
+                auditMeta);
+
+        log.info("ENROLLMENT_EVENT=ACTIVATION_BATCH_EXPORTED batchId={} teacherId={} courseId={} format={} quantity={} sizeBytes={}",
+                batchId, teacherId, courseId, format.name(), plaintextCodes.size(), content.length);
+
+        return new ExportedActivationCodeFile(
+                batchId,
+                format,
+                filename,
+                format.getContentType(),
+                plaintextCodes.size(),
+                content
+        );
     }
 
     private UUID requireTeacherOwnerSpace() {

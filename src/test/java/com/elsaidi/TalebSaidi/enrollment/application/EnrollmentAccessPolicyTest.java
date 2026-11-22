@@ -176,5 +176,23 @@ class EnrollmentAccessPolicyTest {
                         assertThat(be.getErrorCode()).isEqualTo(ErrorCode.ENROLLMENT_REQUIRED);
                     });
         }
+
+        @Test
+        @DisplayName("evaluateAccess & assertCanAccessCourse: returns REVOKED and throws 403 BIZ-004 when REVOKED (ENR-005)")
+        void assertThrowsWhenRevoked() {
+            Enrollment enrollment = Enrollment.createOpenEnded(studentId, courseId, EnrollmentSource.CODE);
+            enrollment.revoke("سحب الاشتراك بسبب مخالفة", UUID.randomUUID(), Instant.now());
+            when(enrollmentRepository.findByStudentIdAndCourseId(studentId, courseId))
+                    .thenReturn(Optional.of(enrollment));
+
+            assertThat(accessPolicy.evaluateAccess(studentId, courseId)).isEqualTo(EnrollmentAccessDecision.REVOKED);
+            assertThat(accessPolicy.canAccessCourse(studentId, courseId)).isFalse();
+            assertThatThrownBy(() -> accessPolicy.assertCanAccessCourse(studentId, courseId))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        BusinessException be = (BusinessException) ex;
+                        assertThat(be.getErrorCode()).isEqualTo(ErrorCode.ENROLLMENT_REQUIRED);
+                    });
+        }
     }
 }

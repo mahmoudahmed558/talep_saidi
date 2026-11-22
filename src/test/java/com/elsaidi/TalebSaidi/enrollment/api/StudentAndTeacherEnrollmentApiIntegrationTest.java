@@ -259,27 +259,35 @@ class StudentAndTeacherEnrollmentApiIntegrationTest {
         @Order(3)
         @DisplayName("Teacher A: can manually enroll Student 2, then suspend and reactivate")
         void teacherManualEnrollLifecycle() throws Exception {
-            // Manual enroll
+            // Manual enroll (mandatory reason required per ENR-005)
             mockMvc.perform(post("/api/v1/teacher/courses/" + courseAId + "/enrollments/manual")
                             .header("Authorization", "Bearer " + teacherAToken)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(new ManualEnrollRequest(
-                                    student2Id, Instant.now(), Instant.now().plus(60, ChronoUnit.DAYS)))))
+                                    student2Id,
+                                    Instant.now(),
+                                    Instant.now().plus(60, ChronoUnit.DAYS),
+                                    "دفع نقدي في سنتر أسيوط"))))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.studentId").value(student2Id.toString()))
                     .andExpect(jsonPath("$.data.source").value("MANUAL"))
-                    .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+                    .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.data.statusReason").value("دفع نقدي في سنتر أسيوط"));
 
-            // Suspend Student 2
+            // Suspend Student 2 (mandatory reason required per ENR-005)
             mockMvc.perform(patch("/api/v1/teacher/courses/" + courseAId + "/enrollments/students/" + student2Id + "/suspend")
-                            .header("Authorization", "Bearer " + teacherAToken))
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new EnrollmentActionRequest("مراجعة مالية مؤقتة"))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("SUSPENDED"))
                     .andExpect(jsonPath("$.data.active").value(false));
 
-            // Reactivate Student 2
+            // Reactivate Student 2 (mandatory reason required per ENR-005)
             mockMvc.perform(patch("/api/v1/teacher/courses/" + courseAId + "/enrollments/students/" + student2Id + "/reactivate")
-                            .header("Authorization", "Bearer " + teacherAToken))
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new EnrollmentActionRequest("تم تأكيد السداد"))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("ACTIVE"))
                     .andExpect(jsonPath("$.data.active").value(true));

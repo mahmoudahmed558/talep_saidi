@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,5 +40,41 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, UUID> {
             @Param("studentId") UUID studentId,
             @Param("courseId") UUID courseId,
             @Param("now") Instant now
+    );
+
+    @Query("""
+            SELECT DISTINCT e.studentId FROM Enrollment e
+            WHERE e.courseId IN :courseIds
+              AND (:status IS NULL OR e.status = :status)
+            """)
+    List<UUID> findDistinctStudentIdsByCourseIdsAndStatus(
+            @Param("courseIds") Collection<UUID> courseIds,
+            @Param("status") EnrollmentStatus status
+    );
+
+    @Query("""
+            SELECT e FROM Enrollment e
+            WHERE e.courseId IN :courseIds
+              AND (:status IS NULL OR e.status = :status)
+            ORDER BY e.createdAt DESC
+            """)
+    Page<Enrollment> findScopedEnrollments(
+            @Param("courseIds") Collection<UUID> courseIds,
+            @Param("status") EnrollmentStatus status,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT e FROM Enrollment e
+            WHERE e.courseId IN :courseIds
+              AND e.studentId IN :studentIds
+              AND (:status IS NULL OR e.status = :status)
+            ORDER BY e.createdAt DESC
+            """)
+    Page<Enrollment> findScopedEnrollmentsForStudents(
+            @Param("courseIds") Collection<UUID> courseIds,
+            @Param("studentIds") Collection<UUID> studentIds,
+            @Param("status") EnrollmentStatus status,
+            Pageable pageable
     );
 }

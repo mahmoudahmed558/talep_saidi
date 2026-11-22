@@ -20,6 +20,8 @@ public interface CourseRepository extends JpaRepository<Course, UUID> {
 
     Optional<Course> findByIdAndTeacherId(UUID id, UUID teacherId);
 
+    java.util.List<Course> findAllByTeacherId(UUID teacherId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM Course c WHERE c.id = :id AND c.teacherId = :teacherId")
     Optional<Course> findByIdAndTeacherIdForUpdate(@Param("id") UUID id, @Param("teacherId") UUID teacherId);

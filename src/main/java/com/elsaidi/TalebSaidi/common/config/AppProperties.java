@@ -194,11 +194,21 @@ public class AppProperties {
 
         private int maxBatchQuantity = 10000;
 
+        @NotBlank
+        private String exportEncryptionSecret = "taleb_saidi_activation_export_aes_secret_2026_v1";
+
+        private long exportTempTtlMinutes = 15;
+
+        private String exportTempStoragePath = "./data/temp-code-exports";
+
         @Override
         public String toString() {
             return "EnrollmentProperties{"
                     + "activationCodeHmacSecret='[REDACTED]'"
                     + ", maxBatchQuantity=" + maxBatchQuantity
+                    + ", exportEncryptionSecret='[REDACTED]'"
+                    + ", exportTempTtlMinutes=" + exportTempTtlMinutes
+                    + ", exportTempStoragePath='" + exportTempStoragePath + '\''
                     + '}';
         }
     }

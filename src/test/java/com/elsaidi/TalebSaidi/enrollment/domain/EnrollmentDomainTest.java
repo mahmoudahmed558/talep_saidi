@@ -173,5 +173,48 @@ class EnrollmentDomainTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
         }
+
+        @Test
+        @DisplayName("revoke: sets REVOKED with reason, blocks reactivate/suspend/updateExpiration, and allows explicit regrantManual (ENR-005)")
+        void revokeLifecycleAndExplicitRegrant() {
+            UUID actorId = UUID.randomUUID();
+            Instant now = Instant.now();
+            Enrollment enrollment = Enrollment.createOpenEnded(studentId, courseId, EnrollmentSource.CODE);
+
+            // Blank or too-short reason rejected
+            assertThatThrownBy(() -> enrollment.revoke("  ", actorId, now))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+            assertThatThrownBy(() -> enrollment.revoke("ab", actorId, now))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+
+            // Valid revoke succeeds
+            enrollment.revoke("مشاركة الحساب بالمخالفة للشروط", actorId, now);
+            assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.REVOKED);
+            assertThat(enrollment.isRevoked()).isTrue();
+            assertThat(enrollment.isActive(now)).isFalse();
+            assertThat(enrollment.getStatusReason()).isEqualTo("مشاركة الحساب بالمخالفة للشروط");
+            assertThat(enrollment.getStatusChangedBy()).isEqualTo(actorId);
+            assertThat(enrollment.getStatusChangedAt()).isEqualTo(now);
+
+            // Cannot reactivate, suspend, or update expiration on REVOKED enrollment
+            assertThatThrownBy(() -> enrollment.reactivate("محاولة إعادة", actorId, now))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.ENROLLMENT_STATE_INVALID));
+            assertThatThrownBy(() -> enrollment.suspend("محاولة تعليق", actorId, now))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.ENROLLMENT_STATE_INVALID));
+            assertThatThrownBy(() -> enrollment.updateExpiration(now.plus(30, ChronoUnit.DAYS), "تمديد", actorId, now))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.ENROLLMENT_STATE_INVALID));
+
+            // Explicit manual re-grant succeeds and updates source/reason
+            enrollment.regrantManual(now, now.plus(30, ChronoUnit.DAYS), "تمت تسوية المخالفة وإعادة المنح", actorId, now);
+            assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.ACTIVE);
+            assertThat(enrollment.getSource()).isEqualTo(EnrollmentSource.MANUAL);
+            assertThat(enrollment.isActive(now)).isTrue();
+            assertThat(enrollment.getStatusReason()).isEqualTo("تمت تسوية المخالفة وإعادة المنح");
+        }
     }
 }
