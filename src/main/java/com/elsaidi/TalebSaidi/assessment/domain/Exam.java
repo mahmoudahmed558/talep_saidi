@@ -380,6 +380,46 @@ public class Exam extends BaseEntity {
     }
 
     /**
+     * Computes the authoritative server-side attempt deadline in UTC (ASM-009, BR-06):
+     * {@code deadline_at = min(started_at + duration, ends_at)}.
+     *
+     * <p>Client-supplied clocks are never accepted. For untimed practice homeworks without a due date,
+     * falls back to {@code startedAt + untimedHomeworkFallback}.</p>
+     */
+    public Instant calculateAttemptDeadline(Instant startedAtUtc, Duration untimedHomeworkFallback) {
+        Objects.requireNonNull(startedAtUtc, "startedAtUtc (server UTC time) must not be null");
+        assertCanEnterAssessment(startedAtUtc);
+
+        Instant durationCandidate = this.durationMin != null
+                ? startedAtUtc.plus(Duration.ofMinutes(this.durationMin))
+                : null;
+        Instant windowEndCandidate = this.endsAt;
+
+        Instant deadline;
+        if (durationCandidate != null && windowEndCandidate != null) {
+            deadline = durationCandidate.isBefore(windowEndCandidate) ? durationCandidate : windowEndCandidate;
+        } else if (durationCandidate != null) {
+            deadline = durationCandidate;
+        } else if (windowEndCandidate != null) {
+            deadline = windowEndCandidate;
+        } else {
+            Duration fallback = (untimedHomeworkFallback != null
+                    && !untimedHomeworkFallback.isNegative()
+                    && !untimedHomeworkFallback.isZero())
+                    ? untimedHomeworkFallback
+                    : Duration.ofHours(168);
+            deadline = startedAtUtc.plus(fallback);
+        }
+
+        if (!deadline.isAfter(startedAtUtc)) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_WINDOW_CLOSED,
+                    "No remaining time left in assessment window");
+        }
+        return deadline;
+    }
+
+    /**
      * Archives the assessment (cannot be reverted back to DRAFT once published/archived per V006 trigger).
      */
     public void archive() {

@@ -142,3 +142,7 @@ app:
     register-per-ip-per-hour: ${REGISTER_RATE_LIMIT_PER_IP_HOUR:20}
     captcha-enabled: ${CAPTCHA_ENABLED:false}
     captcha-secret: ${TURNSTILE_SECRET:}
+  assessment:
+    deadline-grace-seconds: ${ASSESSMENT_DEADLINE_GRACE_SECONDS:5}
+    disconnect-timeout-seconds: ${ASSESSMENT_DISCONNECT_TIMEOUT_SECONDS:60}
+    default-untimed-homework-hours: ${ASSESSMENT_DEFAULT_UNTIMED_HOMEWORK_HOURS:168}

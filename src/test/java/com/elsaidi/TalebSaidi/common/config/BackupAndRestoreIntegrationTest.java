@@ -204,7 +204,7 @@ class BackupAndRestoreIntegrationTest {
                 try (Statement stmt = conn.createStatement();
                      ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE")) {
                     assertThat(rs.next()).isTrue();
-                    assertThat(rs.getInt(1)).isEqualTo(14);
+                    assertThat(rs.getInt(1)).isEqualTo(15);
                 }
 
                 // Assert row counts and data fidelity

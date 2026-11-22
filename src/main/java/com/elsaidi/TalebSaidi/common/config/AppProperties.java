@@ -26,6 +26,7 @@ public class AppProperties {
     private EnrollmentProperties enrollment = new EnrollmentProperties();
     private AttachmentProperties attachment = new AttachmentProperties();
     private RateLimitProperties rateLimit = new RateLimitProperties();
+    private AssessmentProperties assessment = new AssessmentProperties();
 
     @Getter
     @Setter
@@ -245,5 +246,24 @@ public class AppProperties {
         private int registerPerIpPerHour = 20;
         private boolean captchaEnabled = false;
         private String captchaSecret = "";
+    }
+
+    @Getter
+    @Setter
+    public static class AssessmentProperties {
+        /**
+         * Network grace period added to hard {@code deadline_at} on server-side autosave/submission checks (ASM-009, DB-010).
+         */
+        private int deadlineGraceSeconds = 5;
+
+        /**
+         * Reconnection window before disconnect auto-submission per D-014 / D-016.
+         */
+        private int disconnectTimeoutSeconds = 60;
+
+        /**
+         * Fallback server-side attempt duration (in hours) for untimed practice HOMEWORK without a due date.
+         */
+        private int defaultUntimedHomeworkHours = 168;
     }
 }
