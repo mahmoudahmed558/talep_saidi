@@ -94,6 +94,7 @@ class CrossTenantMatrixIntegrationTest {
     private static UUID teacherAActivationBatchId;
     private static UUID teacherAQuestionId;
     private static UUID teacherAAssessmentId;
+    private static Long teacherAExamQuestionId;
     private static String teacherAToken;
     private static String moderatorAToken;
     private static String teacherBToken;
@@ -279,6 +280,15 @@ class CrossTenantMatrixIntegrationTest {
                     .andReturn();
             teacherAAssessmentId = UUID.fromString(objectMapper.readTree(assessmentRes.getResponse().getContentAsString()).at("/data/id").asText());
 
+            // Add a question to Tenant A assessment (ASM-005)
+            MvcResult addQRes = mockMvc.perform(post("/api/v1/teacher/assessments/" + teacherAAssessmentId + "/questions")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"questionId\":\"" + teacherAQuestionId + "\"}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            teacherAExamQuestionId = objectMapper.readTree(addQRes.getResponse().getContentAsString()).at("/data/id").asLong();
+
             fixtureReady = true;
         }
     }
@@ -393,7 +403,17 @@ class CrossTenantMatrixIntegrationTest {
             "GET /api/v1/teacher/assessments",
             "GET /api/v1/teacher/assessments/{assessmentId}",
             "PUT /api/v1/teacher/assessments/{assessmentId}",
-            "PATCH /api/v1/teacher/assessments/{assessmentId}/archive"
+            "PATCH /api/v1/teacher/assessments/{assessmentId}/archive",
+            // Assessment Question Assembly & Review State Machine (ASM-005, ASM-006, ASM-007)
+            "GET /api/v1/teacher/assessments/{assessmentId}/questions",
+            "POST /api/v1/teacher/assessments/{assessmentId}/questions",
+            "POST /api/v1/teacher/assessments/{assessmentId}/questions/batch",
+            "PUT /api/v1/teacher/assessments/{assessmentId}/questions/{examQuestionId}",
+            "DELETE /api/v1/teacher/assessments/{assessmentId}/questions/{examQuestionId}",
+            "PUT /api/v1/teacher/assessments/{assessmentId}/questions/reorder",
+            "POST /api/v1/teacher/assessments/{assessmentId}/submit-review",
+            "POST /api/v1/teacher/assessments/{assessmentId}/publish",
+            "POST /api/v1/teacher/assessments/{assessmentId}/reject"
     );
 
     @Test
@@ -507,7 +527,17 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("GET", "/api/v1/teacher/assessments?courseId={courseId}", null),
                 Arguments.of("GET", "/api/v1/teacher/assessments/{assessmentId}", null),
                 Arguments.of("PUT", "/api/v1/teacher/assessments/{assessmentId}", "{\"title\":\"Hacked HW\"}"),
-                Arguments.of("PATCH", "/api/v1/teacher/assessments/{assessmentId}/archive", null)
+                Arguments.of("PATCH", "/api/v1/teacher/assessments/{assessmentId}/archive", null),
+                // Direct-ID cross-tenant attacks targeting Question Assembly & Review (ASM-005, ASM-006, ASM-007)
+                Arguments.of("GET", "/api/v1/teacher/assessments/{assessmentId}/questions", null),
+                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/questions", "{\"questionId\":\"{questionId}\"}"),
+                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/questions/batch", "{\"questions\":[{\"questionId\":\"{questionId}\"}]}"),
+                Arguments.of("PUT", "/api/v1/teacher/assessments/{assessmentId}/questions/{examQuestionId}", "{\"marks\":10.0}"),
+                Arguments.of("DELETE", "/api/v1/teacher/assessments/{assessmentId}/questions/{examQuestionId}", null),
+                Arguments.of("PUT", "/api/v1/teacher/assessments/{assessmentId}/questions/reorder", "{\"questionIds\":[{examQuestionId}]}"),
+                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/submit-review", "{\"note\":\"Hacked review\"}"),
+                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/publish", null),
+                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/reject", "{\"reviewNote\":\"Hacked rejection\"}")
         );
     }
 
@@ -527,10 +557,13 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{batchId}", teacherAActivationBatchId != null ? teacherAActivationBatchId.toString() : "")
                 .replace("{questionId}", teacherAQuestionId != null ? teacherAQuestionId.toString() : "")
                 .replace("{assessmentId}", teacherAAssessmentId != null ? teacherAAssessmentId.toString() : "")
+                .replace("{examQuestionId}", teacherAExamQuestionId != null ? teacherAExamQuestionId.toString() : "1")
                 .replace("{studentId}", UUID.randomUUID().toString());
         String resolvedBody = jsonBody != null
                 ? jsonBody.replace("{courseId}", teacherACourseId.toString())
                         .replace("{lessonId}", teacherALessonId != null ? teacherALessonId.toString() : "")
+                        .replace("{questionId}", teacherAQuestionId != null ? teacherAQuestionId.toString() : "")
+                        .replace("{examQuestionId}", teacherAExamQuestionId != null ? teacherAExamQuestionId.toString() : "1")
                 : null;
 
         for (String attackerToken : new String[]{teacherBToken, moderatorBToken, studentToken, supportToken}) {

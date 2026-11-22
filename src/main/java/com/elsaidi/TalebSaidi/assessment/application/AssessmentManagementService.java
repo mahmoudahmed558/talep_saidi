@@ -1,18 +1,33 @@
 package com.elsaidi.TalebSaidi.assessment.application;
 
+import com.elsaidi.TalebSaidi.assessment.api.AddExamQuestionRequest;
+import com.elsaidi.TalebSaidi.assessment.api.BatchAddExamQuestionsRequest;
 import com.elsaidi.TalebSaidi.assessment.api.CreateExamRequest;
 import com.elsaidi.TalebSaidi.assessment.api.CreateHomeworkRequest;
+import com.elsaidi.TalebSaidi.assessment.api.RejectExamReviewRequest;
+import com.elsaidi.TalebSaidi.assessment.api.ReorderExamQuestionsRequest;
+import com.elsaidi.TalebSaidi.assessment.api.StudentAssessmentEntryView;
 import com.elsaidi.TalebSaidi.assessment.api.StudentAssessmentView;
+import com.elsaidi.TalebSaidi.assessment.api.SubmitExamReviewRequest;
 import com.elsaidi.TalebSaidi.assessment.api.TeacherAssessmentView;
+import com.elsaidi.TalebSaidi.assessment.api.TeacherExamQuestionOptionView;
+import com.elsaidi.TalebSaidi.assessment.api.TeacherExamQuestionView;
 import com.elsaidi.TalebSaidi.assessment.api.UpdateAssessmentRequest;
+import com.elsaidi.TalebSaidi.assessment.api.UpdateExamQuestionRequest;
 import com.elsaidi.TalebSaidi.assessment.domain.Exam;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamKind;
+import com.elsaidi.TalebSaidi.assessment.domain.ExamQuestion;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamStatus;
+import com.elsaidi.TalebSaidi.assessment.domain.Question;
+import com.elsaidi.TalebSaidi.assessment.domain.QuestionStatus;
+import com.elsaidi.TalebSaidi.assessment.infrastructure.ExamQuestionRepository;
 import com.elsaidi.TalebSaidi.assessment.infrastructure.ExamRepository;
+import com.elsaidi.TalebSaidi.assessment.infrastructure.QuestionRepository;
 import com.elsaidi.TalebSaidi.catalog.application.CourseCatalogGateway;
 import com.elsaidi.TalebSaidi.catalog.application.CourseSummaryDto;
 import com.elsaidi.TalebSaidi.catalog.application.LessonOwnershipSummaryDto;
 import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
+import com.elsaidi.TalebSaidi.common.audit.ContentReviewTrailPublisher;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
@@ -30,6 +45,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,13 +53,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
- * Application service managing lesson-linked Homeworks (ASM-003) and scheduled Exam configurations
- * (ASM-004, BR-06) plus student-authorized discovery enforcing active enrollment and publication gates.
+ * Application service managing lesson-linked Homeworks (ASM-003), scheduled Exam configurations
+ * (ASM-004, BR-06), question assembly (ASM-005), Copy-on-Add frozen snapshots (ASM-006, BR-07),
+ * and review workflow/schedule enforcement state machine (ASM-007, BR-02).
  *
  * <p>Strictly adheres to Modular Monolith boundaries: communicates with {@code catalog} via
- * {@link CourseCatalogGateway} and with {@code enrollment} via {@link EnrollmentAccessPolicy}.</p>
+ * {@link CourseCatalogGateway}, with {@code enrollment} via {@link EnrollmentAccessPolicy},
+ * and records immutable review transitions via {@link ContentReviewTrailPublisher}.</p>
  */
 @Slf4j
 @Service
@@ -51,11 +70,14 @@ import java.util.UUID;
 public class AssessmentManagementService {
 
     private final ExamRepository examRepository;
+    private final ExamQuestionRepository examQuestionRepository;
+    private final QuestionRepository questionRepository;
     private final CourseCatalogGateway courseCatalogGateway;
     private final EnrollmentAccessPolicy enrollmentAccessPolicy;
     private final TeacherScope teacherScope;
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
     private final AuditTrailPublisher auditTrailPublisher;
+    private final ContentReviewTrailPublisher contentReviewTrailPublisher;
 
     // ==================== Teacher / Moderator (EXAM_DRAFT) Operations ====================
 
@@ -239,12 +261,315 @@ public class AssessmentManagementService {
         exam.archive();
         Exam saved = examRepository.saveAndFlush(exam);
         publishAudit("ASSESSMENT_ARCHIVED", saved);
+        contentReviewTrailPublisher.publish("EXAM", saved.getId(), "ARCHIVE", actor.userId(), null, Instant.now());
         log.info("ASSESSMENT_EVENT=ASSESSMENT_ARCHIVED examId={} teacherId={} kind={}",
                 saved.getId(), effectiveTeacherId, saved.getKind());
         return toTeacherView(saved, Instant.now());
     }
 
-    // ==================== Student-Authorized Discovery (ASM-003 DoD) ====================
+    // ==================== Question Assembly & Snapshot (ASM-005, ASM-006) ====================
+
+    @Transactional(readOnly = true)
+    public List<TeacherExamQuestionView> listExamQuestions(UUID assessmentId) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.EXAM_DRAFT);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        findScopedOrThrow(assessmentId, effectiveTeacherId);
+        return examQuestionRepository.findAllByExamIdOrderBySortOrderAsc(assessmentId)
+                .stream()
+                .map(this::toTeacherQuestionView)
+                .toList();
+    }
+
+    @Transactional
+    public TeacherExamQuestionView addQuestionToExam(UUID assessmentId, AddExamQuestionRequest request) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.EXAM_DRAFT);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        exam.assertIsEditable();
+
+        Question question = questionRepository.findByIdAndTeacherId(request.questionId(), effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.QUESTION_NOT_FOUND,
+                        "Question not found in your question bank"));
+        if (question.getStatus() != QuestionStatus.ACTIVE) {
+            throw new BusinessException(
+                    ErrorCode.QUESTION_STATE_INVALID,
+                    "Archived questions cannot be added to an assessment");
+        }
+
+        int sortOrder = request.sortOrder() != null
+                ? Math.max(0, request.sortOrder())
+                : (int) examQuestionRepository.countByExamId(assessmentId);
+
+        ExamQuestion eq = ExamQuestion.fromQuestion(assessmentId, question, request.overrideMarks(), sortOrder);
+        ExamQuestion savedQuestion = examQuestionRepository.saveAndFlush(eq);
+
+        BigDecimal newTotal = examQuestionRepository.sumMarksByExamId(assessmentId);
+        exam.recalculateTotalMarks(newTotal, Instant.now());
+        examRepository.saveAndFlush(exam);
+
+        publishQuestionAudit("ASSESSMENT_QUESTION_ADDED", exam, savedQuestion.getId(), savedQuestion.getMarks());
+        log.info("ASSESSMENT_EVENT=QUESTION_ADDED examId={} questionId={} examQuestionId={} marks={}",
+                assessmentId, question.getId(), savedQuestion.getId(), savedQuestion.getMarks());
+        return toTeacherQuestionView(savedQuestion);
+    }
+
+    @Transactional
+    public List<TeacherExamQuestionView> batchAddQuestionsToExam(UUID assessmentId, BatchAddExamQuestionsRequest request) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.EXAM_DRAFT);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        exam.assertIsEditable();
+
+        int currentCount = (int) examQuestionRepository.countByExamId(assessmentId);
+        List<ExamQuestion> toSave = new ArrayList<>();
+
+        for (AddExamQuestionRequest item : request.questions()) {
+            Question question = questionRepository.findByIdAndTeacherId(item.questionId(), effectiveTeacherId)
+                    .orElseThrow(() -> new BusinessException(
+                            ErrorCode.QUESTION_NOT_FOUND,
+                            "Question " + item.questionId() + " not found in your question bank"));
+            if (question.getStatus() != QuestionStatus.ACTIVE) {
+                throw new BusinessException(
+                        ErrorCode.QUESTION_STATE_INVALID,
+                        "Archived question " + item.questionId() + " cannot be added to an assessment");
+            }
+            int order = item.sortOrder() != null ? Math.max(0, item.sortOrder()) : currentCount++;
+            toSave.add(ExamQuestion.fromQuestion(assessmentId, question, item.overrideMarks(), order));
+        }
+
+        List<ExamQuestion> saved = examQuestionRepository.saveAllAndFlush(toSave);
+        BigDecimal newTotal = examQuestionRepository.sumMarksByExamId(assessmentId);
+        exam.recalculateTotalMarks(newTotal, Instant.now());
+        examRepository.saveAndFlush(exam);
+
+        publishAudit("ASSESSMENT_QUESTIONS_BATCH_ADDED", exam);
+        log.info("ASSESSMENT_EVENT=QUESTIONS_BATCH_ADDED examId={} count={} totalMarks={}",
+                assessmentId, saved.size(), exam.getTotalMarks());
+        return saved.stream().map(this::toTeacherQuestionView).toList();
+    }
+
+    @Transactional
+    public TeacherExamQuestionView updateExamQuestion(
+            UUID assessmentId,
+            Long examQuestionId,
+            UpdateExamQuestionRequest request) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        Objects.requireNonNull(examQuestionId, "examQuestionId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.EXAM_DRAFT);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        exam.assertIsEditable();
+
+        ExamQuestion eq = examQuestionRepository.findByIdAndExamId(examQuestionId, assessmentId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.QUESTION_NOT_FOUND,
+                        "Question not found in this assessment"));
+
+        eq.update(request.marks(), request.sortOrder());
+        ExamQuestion savedQuestion = examQuestionRepository.saveAndFlush(eq);
+
+        BigDecimal newTotal = examQuestionRepository.sumMarksByExamId(assessmentId);
+        exam.recalculateTotalMarks(newTotal, Instant.now());
+        examRepository.saveAndFlush(exam);
+
+        publishQuestionAudit("ASSESSMENT_QUESTION_UPDATED", exam, savedQuestion.getId(), savedQuestion.getMarks());
+        return toTeacherQuestionView(savedQuestion);
+    }
+
+    @Transactional
+    public void removeExamQuestion(UUID assessmentId, Long examQuestionId) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        Objects.requireNonNull(examQuestionId, "examQuestionId must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.EXAM_DRAFT);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        exam.assertIsEditable();
+
+        ExamQuestion eq = examQuestionRepository.findByIdAndExamId(examQuestionId, assessmentId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.QUESTION_NOT_FOUND,
+                        "Question not found in this assessment"));
+
+        examQuestionRepository.delete(eq);
+        examQuestionRepository.flush();
+
+        BigDecimal newTotal = examQuestionRepository.sumMarksByExamId(assessmentId);
+        exam.recalculateTotalMarks(newTotal, Instant.now());
+        examRepository.saveAndFlush(exam);
+
+        publishQuestionAudit("ASSESSMENT_QUESTION_REMOVED", exam, examQuestionId, null);
+        log.info("ASSESSMENT_EVENT=QUESTION_REMOVED examId={} examQuestionId={} newTotal={}",
+                assessmentId, examQuestionId, exam.getTotalMarks());
+    }
+
+    @Transactional
+    public List<TeacherExamQuestionView> reorderExamQuestions(
+            UUID assessmentId,
+            ReorderExamQuestionsRequest request) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.EXAM_DRAFT);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        exam.assertIsEditable();
+
+        List<ExamQuestion> existing = examQuestionRepository.findAllByExamIdOrderBySortOrderAsc(assessmentId);
+        Map<Long, ExamQuestion> byId = existing.stream().collect(Collectors.toMap(ExamQuestion::getId, q -> q));
+
+        if (request.questionIds().size() != existing.size() || !byId.keySet().containsAll(request.questionIds())) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                    "Reorder list must contain all questions of the assessment exactly once");
+        }
+
+        for (int i = 0; i < request.questionIds().size(); i++) {
+            byId.get(request.questionIds().get(i)).setSortOrder(i);
+        }
+        examQuestionRepository.saveAllAndFlush(existing);
+
+        publishAudit("ASSESSMENT_QUESTIONS_REORDERED", exam);
+        return existing.stream()
+                .sorted((a, b) -> Integer.compare(a.getSortOrder(), b.getSortOrder()))
+                .map(this::toTeacherQuestionView)
+                .toList();
+    }
+
+    // ==================== Review Workflow & Publishing State Machine (ASM-007, BR-02) ====================
+
+    @Transactional
+    public TeacherAssessmentView submitAssessmentForReview(UUID assessmentId, SubmitExamReviewRequest request) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.EXAM_DRAFT);
+        AuthenticatedUser actor = requireAuthenticatedActor();
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        long questionCount = examQuestionRepository.countByExamId(assessmentId);
+        Instant now = Instant.now();
+
+        exam.submitForReview(actor.userId(), request != null ? request.note() : null, now, questionCount);
+        Exam saved = examRepository.saveAndFlush(exam);
+
+        contentReviewTrailPublisher.publish("EXAM", saved.getId(), "SUBMIT", actor.userId(),
+                request != null ? request.note() : null, now);
+        publishAudit("ASSESSMENT_SUBMITTED_FOR_REVIEW", saved);
+        log.info("ASSESSMENT_EVENT=SUBMIT_REVIEW examId={} actorId={} questionCount={} totalMarks={}",
+                saved.getId(), actor.userId(), questionCount, saved.getTotalMarks());
+        return toTeacherView(saved, now);
+    }
+
+    @Transactional
+    public TeacherAssessmentView publishAssessment(UUID assessmentId) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        AuthenticatedUser actor = requireAuthenticatedActor();
+        if (!PlatformRoles.TEACHER.equalsIgnoreCase(actor.role())) {
+            throw new BusinessException(
+                    ErrorCode.MODERATOR_CANNOT_PUBLISH,
+                    "Only the owning TEACHER can publish an assessment (BR-02)");
+        }
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        long questionCount = examQuestionRepository.countByExamId(assessmentId);
+        Instant now = Instant.now();
+
+        exam.approveAndPublish(effectiveTeacherId, now, questionCount);
+        Exam saved = examRepository.saveAndFlush(exam);
+
+        contentReviewTrailPublisher.publish("EXAM", saved.getId(), "PUBLISH", effectiveTeacherId, null, now);
+        publishAudit("ASSESSMENT_PUBLISHED", saved);
+        log.info("ASSESSMENT_EVENT=ASSESSMENT_PUBLISHED examId={} teacherId={} totalMarks={} questionCount={}",
+                saved.getId(), effectiveTeacherId, saved.getTotalMarks(), questionCount);
+        return toTeacherView(saved, now);
+    }
+
+    @Transactional
+    public TeacherAssessmentView rejectAssessmentReview(UUID assessmentId, RejectExamReviewRequest request) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        AuthenticatedUser actor = requireAuthenticatedActor();
+        if (!PlatformRoles.TEACHER.equalsIgnoreCase(actor.role())) {
+            throw new BusinessException(
+                    ErrorCode.ACCESS_DENIED,
+                    "Only the owning TEACHER can reject an assessment review (BR-02)");
+        }
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        Instant now = Instant.now();
+
+        exam.rejectReview(effectiveTeacherId, request.reviewNote(), now);
+        Exam saved = examRepository.saveAndFlush(exam);
+
+        contentReviewTrailPublisher.publish("EXAM", saved.getId(), "REJECT", effectiveTeacherId,
+                request.reviewNote(), now);
+        publishAudit("ASSESSMENT_REVIEW_REJECTED", saved);
+        log.info("ASSESSMENT_EVENT=REVIEW_REJECTED examId={} teacherId={} note={}",
+                saved.getId(), effectiveTeacherId, request.reviewNote());
+        return toTeacherView(saved, now);
+    }
+
+    // ==================== Student-Authorized Discovery & Schedule Enforcement (ASM-007) ====================
+
+    /**
+     * Confirms the student can enter the assessment enforcing server-side window time (ASM-007).
+     * Rejects UPCOMING or CLOSED windows with 403 ASSESSMENT_WINDOW_CLOSED.
+     */
+    @Transactional(readOnly = true)
+    public StudentAssessmentEntryView enterAssessmentForStudent(
+            UUID courseId,
+            UUID assessmentId,
+            AuthenticatedUser caller) {
+        Objects.requireNonNull(courseId, "courseId must not be null");
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        requireStudentOrAuthorizedEnrolledAccess(courseId, caller);
+
+        Exam exam = examRepository.findByIdAndCourseIdAndStatus(assessmentId, courseId, ExamStatus.PUBLISHED)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ASSESSMENT_NOT_FOUND, "Assessment not found"));
+
+        if (exam.getLessonId() != null
+                && courseCatalogGateway.findPublishedLessonSummary(courseId, exam.getLessonId()).isEmpty()) {
+            throw new BusinessException(ErrorCode.ASSESSMENT_NOT_FOUND, "Assessment not found");
+        }
+
+        Instant serverNow = Instant.now();
+        exam.assertCanEnterAssessment(serverNow);
+
+        long questionCount = examQuestionRepository.countByExamId(assessmentId);
+        return new StudentAssessmentEntryView(
+                exam.getId(),
+                exam.getCourseId(),
+                exam.getLessonId(),
+                exam.getKind(),
+                exam.getTitle(),
+                exam.getInstructions(),
+                exam.getStartsAt(),
+                exam.getEndsAt(),
+                exam.getDurationMin(),
+                exam.getMaxAttempts(),
+                exam.getResultPolicy(),
+                exam.isShuffleQuestions(),
+                exam.getTotalMarks(),
+                questionCount,
+                exam.resolveWindowState(serverNow),
+                serverNow
+        );
+    }
 
     /**
      * Lists PUBLISHED practice homeworks linked to a published lesson for an enrolled student ONLY (ASM-003 DoD).
@@ -371,6 +696,18 @@ public class AssessmentManagementService {
         auditTrailPublisher.publish(action, "EXAM", exam.getId().toString(), meta);
     }
 
+    private void publishQuestionAudit(String action, Exam exam, Long examQuestionId, BigDecimal marks) {
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("teacherId", exam.getTeacherId().toString());
+        meta.put("examId", exam.getId().toString());
+        meta.put("examQuestionId", examQuestionId != null ? examQuestionId.toString() : null);
+        if (marks != null) {
+            meta.put("marks", marks.toPlainString());
+        }
+        meta.put("newTotalMarks", exam.getTotalMarks().toPlainString());
+        auditTrailPublisher.publish(action, "EXAM_QUESTION", examQuestionId != null ? examQuestionId.toString() : exam.getId().toString(), meta);
+    }
+
     private TeacherAssessmentView toTeacherView(Exam exam, Instant now) {
         return new TeacherAssessmentView(
                 exam.getId(),
@@ -396,6 +733,26 @@ public class AssessmentManagementService {
                 exam.getVersion(),
                 exam.getCreatedAt(),
                 exam.getUpdatedAt()
+        );
+    }
+
+    private TeacherExamQuestionView toTeacherQuestionView(ExamQuestion q) {
+        List<TeacherExamQuestionOptionView> optionViews = q.getOptions() != null
+                ? q.getOptions().stream()
+                .map(opt -> new TeacherExamQuestionOptionView(opt.getId(), opt.getText(), opt.isCorrect(), opt.getSortOrder()))
+                .toList()
+                : List.of();
+        return new TeacherExamQuestionView(
+                q.getId(),
+                q.getExamId(),
+                q.getSourceQuestionId(),
+                q.getType(),
+                q.getText(),
+                q.getImageKey(),
+                q.getMarks(),
+                q.getExplanation(),
+                q.getSortOrder(),
+                optionViews
         );
     }
 

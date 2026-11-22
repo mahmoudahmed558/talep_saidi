@@ -253,6 +253,133 @@ public class Exam extends BaseEntity {
     }
 
     /**
+     * Asserts that the assessment is in an editable draft state (DRAFT or REJECTED).
+     * Frozen states (PUBLISHED or ARCHIVED) reject modifications (BR-07).
+     */
+    public void assertIsEditable() {
+        if (!this.status.isEditable()) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_STATE_INVALID,
+                    "Assessment cannot be modified in status " + this.status + " (BR-07)");
+        }
+    }
+
+    /**
+     * Recalculates total marks from assembled questions on an editable assessment (ASM-005).
+     */
+    public void recalculateTotalMarks(BigDecimal newTotalMarks, Instant now) {
+        assertIsEditable();
+        BigDecimal validTotal = newTotalMarks != null ? newTotalMarks.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2);
+        if (validTotal.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.ASSESSMENT_CONFIG_INVALID, "totalMarks must be >= 0");
+        }
+        this.totalMarks = validTotal;
+        setUpdatedAt(now != null ? now : Instant.now());
+    }
+
+    /**
+     * Submits assessment for teacher review (PR-review workflow, BR-02, ASM-007).
+     */
+    public void submitForReview(UUID actorId, String note, Instant now, long questionCount) {
+        assertIsEditable();
+        if (questionCount <= 0) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                    "Assessment must have at least one question before submission for review");
+        }
+        if (this.totalMarks == null || this.totalMarks.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                    "Assessment totalMarks must be greater than zero");
+        }
+        if (this.kind == ExamKind.EXAM) {
+            if (this.endsAt == null || !this.endsAt.isAfter(now != null ? now : Instant.now())) {
+                throw new BusinessException(
+                        ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                        "Exam endsAt must be in the future to submit for review");
+            }
+        }
+        this.status = ExamStatus.PENDING_REVIEW;
+        this.reviewNote = note != null ? note.trim() : null;
+        setUpdatedAt(now != null ? now : Instant.now());
+    }
+
+    /**
+     * Approves and publishes the assessment, freezing question snapshot (BR-02, BR-07, ASM-006, ASM-007).
+     * Strictly requires the owning teacher's identity for approvedBy.
+     */
+    public void approveAndPublish(UUID teacherId, Instant now, long questionCount) {
+        if (this.status != ExamStatus.PENDING_REVIEW && this.status != ExamStatus.DRAFT) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_STATE_INVALID,
+                    "Assessment cannot be published from status " + this.status);
+        }
+        if (questionCount <= 0) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                    "Assessment must have at least one question to be published");
+        }
+        if (this.totalMarks == null || this.totalMarks.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                    "Assessment totalMarks must be greater than zero");
+        }
+        if (this.kind == ExamKind.EXAM) {
+            if (this.endsAt == null || !this.endsAt.isAfter(now != null ? now : Instant.now())) {
+                throw new BusinessException(
+                        ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                        "Exam endsAt must be in the future to be published");
+            }
+        }
+        this.status = ExamStatus.PUBLISHED;
+        this.approvedBy = Objects.requireNonNull(teacherId, "approvedBy teacherId is mandatory (BR-02)");
+        setUpdatedAt(now != null ? now : Instant.now());
+    }
+
+    /**
+     * Rejects a PENDING_REVIEW assessment with a mandatory review note (BR-02, ASM-007).
+     */
+    public void rejectReview(UUID teacherId, String reviewNote, Instant now) {
+        if (this.status != ExamStatus.PENDING_REVIEW) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_STATE_INVALID,
+                    "Only PENDING_REVIEW assessments can be rejected (current: " + this.status + ")");
+        }
+        if (reviewNote == null || reviewNote.trim().isEmpty()) {
+            throw new BusinessException(
+                    ErrorCode.REVIEW_NOTE_REQUIRED,
+                    "A non-blank reviewNote is mandatory when rejecting assessment");
+        }
+        this.status = ExamStatus.REJECTED;
+        this.reviewNote = reviewNote.trim();
+        setUpdatedAt(now != null ? now : Instant.now());
+    }
+
+    /**
+     * Validates that a student can enter this assessment at server timestamp {@code now} (ASM-007).
+     * Server time is strictly enforced; browser/client time is ignored.
+     */
+    public void assertCanEnterAssessment(Instant now) {
+        Objects.requireNonNull(now, "server time (now) must not be null");
+        if (this.status != ExamStatus.PUBLISHED) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_NOT_FOUND,
+                    "Assessment is not published");
+        }
+        ExamWindowState windowState = resolveWindowState(now);
+        if (windowState == ExamWindowState.UPCOMING) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_WINDOW_CLOSED,
+                    "Assessment window has not opened yet (starts at " + this.startsAt + ")");
+        }
+        if (windowState == ExamWindowState.CLOSED) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_WINDOW_CLOSED,
+                    "Assessment window is closed (ended at " + this.endsAt + ")");
+        }
+    }
+
+    /**
      * Archives the assessment (cannot be reverted back to DRAFT once published/archived per V006 trigger).
      */
     public void archive() {

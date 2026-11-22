@@ -64,4 +64,15 @@ public class StudentAssessmentController {
                 courseId, assessmentId, caller);
         return ResponseEntity.ok(ApiResponse.success("Assessment retrieved successfully", view));
     }
+
+    @GetMapping("/assessments/{assessmentId}/enter")
+    @Operation(summary = "Validate student entry to assessment checking server-side schedule window (ASM-007)")
+    public ResponseEntity<ApiResponse<StudentAssessmentEntryView>> enterAssessment(
+            @PathVariable UUID courseId,
+            @PathVariable UUID assessmentId,
+            @AuthenticationPrincipal AuthenticatedUser caller) {
+        StudentAssessmentEntryView view = assessmentManagementService.enterAssessmentForStudent(
+                courseId, assessmentId, caller);
+        return ResponseEntity.ok(ApiResponse.success("Assessment entry authorized", view));
+    }
 }

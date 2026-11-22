@@ -94,13 +94,14 @@ public enum ErrorCode {
     ENROLLMENT_STATE_INVALID("ENR-002", "Operation is not allowed for the current enrollment status", HttpStatus.BAD_REQUEST),
     ENROLLMENT_TARGET_NOT_STUDENT("ENR-003", "Enrollments can only be granted to STUDENT accounts", HttpStatus.BAD_REQUEST),
 
-    // Assessment & Question Bank (ASM-001, ASM-002, ASM-003, ASM-004)
+    // Assessment & Question Bank (ASM-001..ASM-007)
     QUESTION_NOT_FOUND("ASM-001", "Question not found", HttpStatus.NOT_FOUND),
     QUESTION_STATE_INVALID("ASM-002", "Operation is not allowed for the current question status", HttpStatus.BAD_REQUEST),
     QUESTION_VALIDATION_FAILED("ASM-003", "Question structure or answer configuration is invalid", HttpStatus.BAD_REQUEST),
     ASSESSMENT_NOT_FOUND("ASM-004", "Assessment (homework or exam) not found", HttpStatus.NOT_FOUND),
     ASSESSMENT_STATE_INVALID("ASM-005", "Operation is not allowed for the current assessment status", HttpStatus.BAD_REQUEST),
-    ASSESSMENT_CONFIG_INVALID("ASM-006", "Assessment timing, marks, or policy configuration is invalid", HttpStatus.BAD_REQUEST);
+    ASSESSMENT_CONFIG_INVALID("ASM-006", "Assessment timing, marks, or policy configuration is invalid", HttpStatus.BAD_REQUEST),
+    ASSESSMENT_WINDOW_CLOSED("ASM-007", "Assessment window is currently closed or has not opened yet", HttpStatus.FORBIDDEN);
 
     private final String code;
     private final String defaultMessage;
