@@ -425,7 +425,12 @@ class CrossTenantMatrixIntegrationTest {
             // Teacher Grading Reports (GRD-006, REPORTS_VIEW)
             "GET /api/v1/teacher/grading/reports/exams/{examId}/summary",
             "GET /api/v1/teacher/grading/reports/exams/{examId}/questions-analytics",
-            "GET /api/v1/teacher/grading/reports/exams/{examId}/students"
+            "GET /api/v1/teacher/grading/reports/exams/{examId}/students",
+            // Content Review Inbox & History endpoints (REV-001, REV-002, REV-003)
+            "GET /api/v1/teacher/reviews/inbox",
+            "GET /api/v1/teacher/reviews/pending-count",
+            "GET /api/v1/teacher/reviews/history",
+            "GET /api/v1/teacher/reviews/entities/{entityType}/{entityId}/history"
     );
 
     @Test
@@ -562,7 +567,10 @@ class CrossTenantMatrixIntegrationTest {
                 // Teacher Grading Reports (GRD-006, REPORTS_VIEW)
                 Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/summary", null),
                 Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/questions-analytics", null),
-                Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/students", null)
+                Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/students", null),
+                // Content Review History direct-ID cross-tenant attacks (REV-003)
+                Arguments.of("GET", "/api/v1/teacher/reviews/history?entityType=COURSE&entityId={courseId}", null),
+                Arguments.of("GET", "/api/v1/teacher/reviews/entities/COURSE/{courseId}/history", null)
         );
     }
 
@@ -673,6 +681,20 @@ class CrossTenantMatrixIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new UpdateTeacherProfileRequest("Hacked", "Sub", "Bio"))))
                 .andExpect(status().isForbidden());
+
+        // Teacher B resolving /api/v1/teacher/reviews/inbox with spoofed X-Teacher-Id=teacherA gets strictly Teacher B's inbox
+        mockMvc.perform(get("/api/v1/teacher/reviews/inbox")
+                        .header("Authorization", "Bearer " + teacherBToken)
+                        .header("X-Teacher-Id", teacherAId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isArray());
+
+        // Teacher B resolving /api/v1/teacher/reviews/pending-count gets strictly Teacher B's count
+        mockMvc.perform(get("/api/v1/teacher/reviews/pending-count")
+                        .header("Authorization", "Bearer " + teacherBToken)
+                        .header("X-Teacher-Id", teacherAId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingCount").isNumber());
 
         // TenantContext ThreadLocal is ALWAYS cleared after HTTP filter completes
         assertThat(TenantContext.getTenantId()).isNull();

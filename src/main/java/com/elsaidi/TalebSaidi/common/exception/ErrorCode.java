@@ -117,7 +117,9 @@ public enum ErrorCode {
 
     // Review, Notifications & Audit (REV-001..REV-004, AUD-001..AUD-002)
     NOTIFICATION_NOT_FOUND("REV-004", "Notification not found", HttpStatus.NOT_FOUND),
-    AUDIT_LOG_NOT_FOUND("AUD-001", "Audit log record not found", HttpStatus.NOT_FOUND);
+    AUDIT_LOG_NOT_FOUND("AUD-001", "Audit log record not found", HttpStatus.NOT_FOUND),
+    REVIEW_ENTITY_NOT_FOUND("REV-001", "Content entity not found or does not belong to the teacher space", HttpStatus.NOT_FOUND),
+    UNSUPPORTED_REVIEW_ENTITY_TYPE("REV-002", "Unsupported content review entity type", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;
