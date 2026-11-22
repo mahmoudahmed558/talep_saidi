@@ -112,7 +112,8 @@ public enum ErrorCode {
     GRADING_SCORE_INVALID("GRD-003", "Score must be between 0 and the question's maximum marks", HttpStatus.BAD_REQUEST),
     GRADING_QUESTION_NOT_ESSAY("GRD-004", "Manual essay grading applies exclusively to ESSAY questions", HttpStatus.BAD_REQUEST),
     GRADING_ATTEMPT_NOT_PENDING("GRD-005", "Attempt is not eligible for manual grading (must be PENDING_MANUAL)", HttpStatus.BAD_REQUEST),
-    GRADING_ANSWER_ALREADY_GRADED("GRD-006", "Essay answer has already been graded with different values", HttpStatus.CONFLICT);
+    GRADING_ANSWER_ALREADY_GRADED("GRD-006", "Essay answer has already been graded with different values", HttpStatus.CONFLICT),
+    GRADING_ADJUSTMENT_REASON_REQUIRED("GRD-007", "Score adjustment requires an explicit reason (minimum 5 characters) (BR-12)", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;

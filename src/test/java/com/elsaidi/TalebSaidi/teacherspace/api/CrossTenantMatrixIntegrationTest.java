@@ -419,7 +419,13 @@ class CrossTenantMatrixIntegrationTest {
             "GET /api/v1/teacher/grading/queue",
             "GET /api/v1/teacher/grading/attempts/{attemptId}",
             "PUT /api/v1/teacher/grading/attempts/{attemptId}/questions/{examQuestionId}",
-            "POST /api/v1/teacher/grading/attempts/{attemptId}/grade-essays"
+            "POST /api/v1/teacher/grading/attempts/{attemptId}/grade-essays",
+            // Score Adjustment with audit reason (GRD-004, BR-12, ESSAY_GRADE)
+            "PUT /api/v1/teacher/grading/attempts/{attemptId}/questions/{examQuestionId}/adjust",
+            // Teacher Grading Reports (GRD-006, REPORTS_VIEW)
+            "GET /api/v1/teacher/grading/reports/exams/{examId}/summary",
+            "GET /api/v1/teacher/grading/reports/exams/{examId}/questions-analytics",
+            "GET /api/v1/teacher/grading/reports/exams/{examId}/students"
     );
 
     @Test
@@ -550,7 +556,13 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("GET", "/api/v1/teacher/grading/queue?examId={assessmentId}", null),
                 Arguments.of("GET", "/api/v1/teacher/grading/attempts/{attemptId}", null),
                 Arguments.of("PUT", "/api/v1/teacher/grading/attempts/{attemptId}/questions/{examQuestionId}", "{\"score\":4.00,\"feedback\":\"Hacked\"}"),
-                Arguments.of("POST", "/api/v1/teacher/grading/attempts/{attemptId}/grade-essays", "{\"items\":[{\"examQuestionId\":{examQuestionId},\"score\":4.00,\"feedback\":\"Hacked\"}]}")
+                Arguments.of("POST", "/api/v1/teacher/grading/attempts/{attemptId}/grade-essays", "{\"items\":[{\"examQuestionId\":{examQuestionId},\"score\":4.00,\"feedback\":\"Hacked\"}]}"),
+                // Score Adjustment with audit reason (GRD-004, BR-12)
+                Arguments.of("PUT", "/api/v1/teacher/grading/attempts/{attemptId}/questions/{examQuestionId}/adjust", "{\"newScore\":4.00,\"reason\":\"Authorized re-evaluation after review\"}"),
+                // Teacher Grading Reports (GRD-006, REPORTS_VIEW)
+                Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/summary", null),
+                Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/questions-analytics", null),
+                Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/students", null)
         );
     }
 
@@ -570,6 +582,7 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{batchId}", teacherAActivationBatchId != null ? teacherAActivationBatchId.toString() : "")
                 .replace("{questionId}", teacherAQuestionId != null ? teacherAQuestionId.toString() : "")
                 .replace("{assessmentId}", teacherAAssessmentId != null ? teacherAAssessmentId.toString() : "")
+                .replace("{examId}", teacherAAssessmentId != null ? teacherAAssessmentId.toString() : "")
                 .replace("{examQuestionId}", teacherAExamQuestionId != null ? teacherAExamQuestionId.toString() : "1")
                 .replace("{attemptId}", UUID.randomUUID().toString())
                 .replace("{studentId}", UUID.randomUUID().toString());

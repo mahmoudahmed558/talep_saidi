@@ -87,4 +87,15 @@ public class TeacherManualGradingController {
                 : "Essay answers graded successfully";
         return ResponseEntity.ok(ApiResponse.success(message, response));
     }
+
+    @PutMapping("/attempts/{attemptId}/questions/{examQuestionId}/adjust")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('ESSAY_GRADE')")
+    @Operation(summary = "Adjust an already graded question score with mandatory audit reason (GRD-004, BR-12)")
+    public ResponseEntity<ApiResponse<AdjustScoreResponse>> adjustScore(
+            @PathVariable UUID attemptId,
+            @PathVariable Long examQuestionId,
+            @Valid @RequestBody AdjustScoreRequest request) {
+        AdjustScoreResponse response = manualGradingService.adjustScore(attemptId, examQuestionId, request);
+        return ResponseEntity.ok(ApiResponse.success("Score adjusted successfully with audit trail", response));
+    }
 }

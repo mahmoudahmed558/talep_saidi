@@ -9,19 +9,28 @@ import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
 import com.elsaidi.TalebSaidi.common.security.StaffPermission;
 import com.elsaidi.TalebSaidi.common.security.TeacherScope;
 import com.elsaidi.TalebSaidi.common.security.TenantDatabaseSessionHelper;
+import com.elsaidi.TalebSaidi.grading.api.AdjustScoreRequest;
+import com.elsaidi.TalebSaidi.grading.api.AdjustScoreResponse;
 import com.elsaidi.TalebSaidi.grading.api.BatchGradeEssayAnswersRequest;
 import com.elsaidi.TalebSaidi.grading.api.BatchGradeEssayAnswersResponse;
 import com.elsaidi.TalebSaidi.grading.api.EssayAnswerGradingItemView;
+import com.elsaidi.TalebSaidi.grading.api.ExamReportSummaryView;
 import com.elsaidi.TalebSaidi.grading.api.GradeEssayAnswerRequest;
 import com.elsaidi.TalebSaidi.grading.api.GradeEssayAnswerResponse;
 import com.elsaidi.TalebSaidi.grading.api.ManualGradingAttemptDetailView;
 import com.elsaidi.TalebSaidi.grading.api.ManualGradingQueueItemView;
+import com.elsaidi.TalebSaidi.grading.api.QuestionAnalyticsReportItemView;
+import com.elsaidi.TalebSaidi.grading.api.StudentExamScoreReportItemView;
 import com.elsaidi.TalebSaidi.grading.domain.AttemptManualGradingCompletedEvent;
+import com.elsaidi.TalebSaidi.grading.domain.ExamScoreAdjustedEvent;
 import com.elsaidi.TalebSaidi.grading.domain.ScoreCalculationPolicy;
 import com.elsaidi.TalebSaidi.grading.infrastructure.JdbcManualGradingRepository;
 import com.elsaidi.TalebSaidi.grading.infrastructure.JdbcManualGradingRepository.AttemptHeaderRow;
 import com.elsaidi.TalebSaidi.grading.infrastructure.JdbcManualGradingRepository.AttemptQuestionAnswerRow;
+import com.elsaidi.TalebSaidi.grading.infrastructure.JdbcManualGradingRepository.ExamReportSummaryData;
 import com.elsaidi.TalebSaidi.grading.infrastructure.JdbcManualGradingRepository.PendingAttemptRow;
+import com.elsaidi.TalebSaidi.grading.infrastructure.JdbcManualGradingRepository.QuestionAnalyticsData;
+import com.elsaidi.TalebSaidi.grading.infrastructure.JdbcManualGradingRepository.StudentReportAttemptRow;
 import com.elsaidi.TalebSaidi.identity.api.UserSummaryView;
 import com.elsaidi.TalebSaidi.identity.application.UserLifecycleService;
 import org.slf4j.Logger;
@@ -34,6 +43,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -651,6 +661,339 @@ public class ManualGradingService {
                 false,
                 responseItems
         );
+    }
+
+    // ==================== GRD-004: Score Adjustment with Mandatory Audit Reason (BR-12) ====================
+
+    /**
+     * Adjusts the awarded score for an already graded question answer with a mandatory reason,
+     * immutable audit logging, optimistic concurrency checking, and final score recalculation (GRD-004, BR-12).
+     */
+    @Transactional
+    public AdjustScoreResponse adjustScore(
+            UUID attemptId,
+            Long examQuestionId,
+            AdjustScoreRequest request) {
+        Objects.requireNonNull(attemptId, "attemptId must not be null");
+        Objects.requireNonNull(examQuestionId, "examQuestionId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+
+        UUID teacherId = teacherScope.requirePermission(StaffPermission.ESSAY_GRADE);
+        AuthenticatedUser actor = requireAuthenticatedActor();
+        tenantDatabaseSessionHelper.bindTransactionTenant(teacherId);
+
+        String trimmedReason = request.reason() != null ? request.reason().trim() : "";
+        if (trimmedReason.length() < 5 || trimmedReason.length() > 500) {
+            throw new BusinessException(
+                    ErrorCode.GRADING_ADJUSTMENT_REASON_REQUIRED,
+                    "Score adjustment requires a valid reason between 5 and 500 characters (BR-12)");
+        }
+
+        AttemptHeaderRow lockedAttempt = gradingRepository.lockAttemptForTeacher(teacherId, attemptId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.GRADING_ATTEMPT_NOT_FOUND));
+
+        if (ScoreCalculationPolicy.STATUS_IN_PROGRESS.equals(lockedAttempt.status())) {
+            throw new BusinessException(
+                    ErrorCode.GRADING_ATTEMPT_NOT_PENDING,
+                    "Attempt is still IN_PROGRESS and cannot have scores adjusted");
+        }
+
+        List<AttemptQuestionAnswerRow> qaRows = gradingRepository.findAttemptQuestionsAndAnswers(attemptId);
+        AttemptQuestionAnswerRow target = qaRows.stream()
+                .filter(row -> examQuestionId.equals(row.examQuestionId()))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.GRADING_ANSWER_NOT_FOUND));
+
+        if (target.score() == null) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "Question " + examQuestionId + " has not been graded yet; use initial essay grading endpoint");
+        }
+
+        if (request.expectedVersion() != null && !request.expectedVersion().equals(lockedAttempt.scoreVersion())) {
+            throw new BusinessException(
+                    ErrorCode.CONCURRENCY_CONFLICT,
+                    "Attempt was modified concurrently (expected version " + request.expectedVersion()
+                            + ", actual " + lockedAttempt.scoreVersion() + ")");
+        }
+
+        BigDecimal normalizedNewScore = ScoreCalculationPolicy.validateAndNormalizeEssayScore(
+                request.newScore(), target.marks());
+        BigDecimal previousScore = target.score();
+        BigDecimal delta = normalizedNewScore.subtract(previousScore);
+
+        String effectiveFeedback = request.feedback() != null
+                ? ScoreCalculationPolicy.normalizeFeedback(request.feedback())
+                : ScoreCalculationPolicy.normalizeFeedback(target.feedback());
+
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        boolean isCorrect = ScoreCalculationPolicy.deriveEssayCorrectness(normalizedNewScore, target.marks());
+
+        gradingRepository.saveEssayAnswerGrade(
+                attemptId,
+                examQuestionId,
+                target.attemptAnswerId(),
+                normalizedNewScore,
+                isCorrect,
+                actor.userId(),
+                now,
+                effectiveFeedback
+        );
+
+        List<AttemptQuestionAnswerRow> updatedRows = qaRows.stream()
+                .map(row -> examQuestionId.equals(row.examQuestionId())
+                        ? new AttemptQuestionAnswerRow(
+                                row.examQuestionId(), row.type(), row.text(), row.imageKey(),
+                                row.marks(), row.explanation(), row.sortOrder(), row.attemptAnswerId(),
+                                row.answerText(), row.answerImageKey(), isCorrect, normalizedNewScore,
+                                actor.userId(), now, effectiveFeedback)
+                        : row)
+                .toList();
+
+        ScoreCalculationPolicy.FinalScoreSummary summary = computeScoreSummary(lockedAttempt, updatedRows);
+        long newVersion = gradingRepository.updateAttemptScoresAndStatus(
+                attemptId,
+                summary.manualScore(),
+                summary.finalScore(),
+                summary.targetStatus()
+        );
+
+        // Audit Trail log entry (BR-12)
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("teacherId", lockedAttempt.teacherId().toString());
+        meta.put("examId", lockedAttempt.examId().toString());
+        meta.put("courseId", lockedAttempt.courseId().toString());
+        meta.put("studentId", lockedAttempt.studentId().toString());
+        meta.put("examQuestionId", examQuestionId);
+        meta.put("previousScore", previousScore);
+        meta.put("newScore", normalizedNewScore);
+        meta.put("scoreDelta", delta);
+        meta.put("questionMaxMarks", ScoreCalculationPolicy.normalizeScale(target.marks()));
+        meta.put("reason", trimmedReason);
+        meta.put("adjustedBy", actor.userId().toString());
+        meta.put("newFinalScore", summary.finalScore());
+        meta.put("scoreVersion", newVersion);
+
+        auditTrailPublisher.publish(
+                "SCORE_ADJUSTED",
+                "EXAM_ATTEMPT",
+                lockedAttempt.attemptId().toString(),
+                meta
+        );
+
+        // Publish domain event for student notification and downstream consumers (GRD-005)
+        eventPublisher.publishEvent(new ExamScoreAdjustedEvent(
+                lockedAttempt.attemptId(),
+                lockedAttempt.examId(),
+                lockedAttempt.courseId(),
+                lockedAttempt.teacherId(),
+                lockedAttempt.studentId(),
+                examQuestionId,
+                previousScore,
+                normalizedNewScore,
+                delta,
+                trimmedReason,
+                summary.finalScore(),
+                summary.maxScore(),
+                summary.percentage(),
+                newVersion,
+                actor.userId(),
+                now
+        ));
+
+        log.info("GRADING_EVENT=SCORE_ADJUSTED attemptId={} questionId={} prev={} new={} delta={} reason='{}' version={}",
+                attemptId, examQuestionId, previousScore, normalizedNewScore, delta, trimmedReason, newVersion);
+
+        return new AdjustScoreResponse(
+                lockedAttempt.attemptId(),
+                lockedAttempt.examId(),
+                examQuestionId,
+                ScoreCalculationPolicy.normalizeScale(previousScore),
+                normalizedNewScore,
+                ScoreCalculationPolicy.normalizeScale(delta),
+                ScoreCalculationPolicy.normalizeScale(target.marks()),
+                isCorrect,
+                trimmedReason,
+                effectiveFeedback,
+                actor.userId(),
+                now,
+                summary.targetStatus(),
+                summary.autoScore(),
+                summary.autoMaxScore(),
+                summary.manualScore(),
+                summary.manualMaxScore(),
+                summary.finalScore(),
+                summary.maxScore(),
+                summary.percentage(),
+                newVersion
+        );
+    }
+
+    // ==================== GRD-006: Basic Teacher Reports ====================
+
+    /**
+     * Retrieves aggregated assessment performance KPIs (pass rate, averages, status breakdown) (GRD-006).
+     */
+    @Transactional(readOnly = true)
+    public ExamReportSummaryView getExamReportSummary(UUID examId) {
+        Objects.requireNonNull(examId, "examId must not be null");
+        UUID teacherId = teacherScope.requirePermission(StaffPermission.REPORTS_VIEW);
+        tenantDatabaseSessionHelper.bindTransactionTenant(teacherId);
+
+        ExamReportSummaryData data = gradingRepository.getExamReportSummary(teacherId, examId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ASSESSMENT_NOT_FOUND));
+
+        String courseTitle = courseCatalogGateway.findCourseSummary(data.courseId())
+                .map(CourseSummaryDto::title)
+                .orElse(null);
+
+        BigDecimal passingMarks = data.totalMarks() != null
+                ? data.totalMarks().multiply(BigDecimal.valueOf(0.50)).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2);
+
+        BigDecimal passRate = data.completedAttempts() > 0
+                ? BigDecimal.valueOf(data.passCount() * 100.0 / data.completedAttempts()).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2);
+
+        return new ExamReportSummaryView(
+                data.examId(),
+                data.examTitle(),
+                data.examKind(),
+                data.courseId(),
+                courseTitle,
+                ScoreCalculationPolicy.normalizeScale(data.totalMarks()),
+                passingMarks,
+                data.totalAttempts(),
+                data.completedAttempts(),
+                data.pendingManualAttempts(),
+                data.inProgressAttempts(),
+                data.averageScore(),
+                data.maxScore(),
+                data.minScore(),
+                data.passCount(),
+                data.failCount(),
+                passRate
+        );
+    }
+
+    /**
+     * Retrieves question error rates and average scores ordered by highest error rate first (الأسئلة الأكثر خطأ) (GRD-006).
+     */
+    @Transactional(readOnly = true)
+    public List<QuestionAnalyticsReportItemView> getExamQuestionsAnalytics(UUID examId) {
+        Objects.requireNonNull(examId, "examId must not be null");
+        UUID teacherId = teacherScope.requirePermission(StaffPermission.REPORTS_VIEW);
+        tenantDatabaseSessionHelper.bindTransactionTenant(teacherId);
+
+        if (!gradingRepository.isExamOwnedByTeacher(teacherId, examId)) {
+            throw new BusinessException(ErrorCode.ASSESSMENT_NOT_FOUND);
+        }
+
+        List<QuestionAnalyticsData> rows = gradingRepository.getExamQuestionsAnalytics(teacherId, examId);
+
+        return rows.stream()
+                .map(row -> {
+                    BigDecimal errorRate = row.totalAnswersCount() > 0
+                            ? BigDecimal.valueOf(row.incorrectAnswersCount() * 100.0 / row.totalAnswersCount()).setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2);
+
+                    return new QuestionAnalyticsReportItemView(
+                            row.examQuestionId(),
+                            row.sortOrder(),
+                            row.type(),
+                            row.text(),
+                            ScoreCalculationPolicy.normalizeScale(row.marks()),
+                            row.totalAnswersCount(),
+                            row.correctAnswersCount(),
+                            row.incorrectAnswersCount(),
+                            row.averageScore(),
+                            errorRate
+                    );
+                })
+                .toList();
+    }
+
+    /**
+     * Retrieves a paginated list of student scores for an assessment with search and masked phone (D-018) (GRD-006).
+     */
+    @Transactional(readOnly = true)
+    public Page<StudentExamScoreReportItemView> getStudentExamScoresReport(
+            UUID examId,
+            String studentQuery,
+            Pageable pageable) {
+        Objects.requireNonNull(examId, "examId must not be null");
+        Objects.requireNonNull(pageable, "pageable must not be null");
+
+        UUID teacherId = teacherScope.requirePermission(StaffPermission.REPORTS_VIEW);
+        tenantDatabaseSessionHelper.bindTransactionTenant(teacherId);
+
+        if (!gradingRepository.isExamOwnedByTeacher(teacherId, examId)) {
+            throw new BusinessException(ErrorCode.ASSESSMENT_NOT_FOUND);
+        }
+
+        Collection<UUID> matchedStudentIds = null;
+        Map<UUID, UserSummaryView> preloadedUsers = Map.of();
+
+        if (studentQuery != null && !studentQuery.isBlank()) {
+            List<UUID> scopedStudentIds = gradingRepository.findDistinctAttemptStudentIdsForTeacher(teacherId, examId);
+            if (scopedStudentIds.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            preloadedUsers = userLifecycleService.searchSummariesByIdsAndQuery(scopedStudentIds, studentQuery);
+            if (preloadedUsers.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            matchedStudentIds = preloadedUsers.keySet();
+        }
+
+        Page<StudentReportAttemptRow> page = gradingRepository.findStudentExamScoresReport(
+                teacherId, examId, matchedStudentIds, pageable);
+
+        if (page.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        Set<UUID> studentIds = page.getContent().stream()
+                .map(StudentReportAttemptRow::studentId)
+                .collect(Collectors.toSet());
+
+        Map<UUID, UserSummaryView> users = preloadedUsers.isEmpty()
+                ? userLifecycleService.getSummariesByIds(studentIds)
+                : preloadedUsers;
+
+        List<StudentExamScoreReportItemView> items = page.getContent().stream()
+                .map(row -> {
+                    UserSummaryView student = users.get(row.studentId());
+                    BigDecimal totalMarks = row.totalMarks() != null ? row.totalMarks() : BigDecimal.ZERO;
+                    BigDecimal passingMarks = totalMarks.multiply(BigDecimal.valueOf(0.50));
+                    boolean passed = row.finalScore() != null && row.finalScore().compareTo(passingMarks) >= 0;
+
+                    BigDecimal percentage = (row.finalScore() != null && totalMarks.compareTo(BigDecimal.ZERO) > 0)
+                            ? row.finalScore().multiply(BigDecimal.valueOf(100))
+                                    .divide(totalMarks, 2, RoundingMode.HALF_UP)
+                            : null;
+
+                    return new StudentExamScoreReportItemView(
+                            row.attemptId(),
+                            row.studentId(),
+                            student != null ? student.fullName() : null,
+                            student != null ? student.maskedPhone() : null,
+                            row.attemptNo(),
+                            row.status(),
+                            row.submitReason(),
+                            row.startedAt(),
+                            row.submittedAt(),
+                            row.autoScore() != null ? ScoreCalculationPolicy.normalizeScale(row.autoScore()) : null,
+                            row.manualScore() != null ? ScoreCalculationPolicy.normalizeScale(row.manualScore()) : null,
+                            row.finalScore() != null ? ScoreCalculationPolicy.normalizeScale(row.finalScore()) : null,
+                            ScoreCalculationPolicy.normalizeScale(totalMarks),
+                            percentage,
+                            passed
+                    );
+                })
+                .toList();
+
+        return new PageImpl<>(items, pageable, page.getTotalElements());
     }
 
     // ==================== Helpers ====================

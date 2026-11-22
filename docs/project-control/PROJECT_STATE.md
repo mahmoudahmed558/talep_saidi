@@ -1,27 +1,30 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-22 21:45 Cairo Time
+- **Last updated:** 2026-11-22 22:55 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 09 Assessment Backend 100% complete, Phase 10 Grading progressing (GRD-001..GRD-003 DONE: 3/6), 682 tests green (15 Flyway migrations V001..V015, 95/95 CrossTenantMatrix, 5/5 ArchUnit), ready for commit
-- **Current phase / Sprint:** Phase 10_GRADING_RESULTS (3 / 6 DONE: GRD-001, GRD-002, GRD-003)
+- **Git status:** Phase 10 Grading & Results Backend 100% complete (GRD-001..GRD-006 DONE: 6/6), 689+ tests green (15 Flyway migrations V001..V015, 99/99 CrossTenantMatrix, 5/5 ArchUnit), ready for commit & push
+- **Current phase / Sprint:** Phase 10_GRADING_RESULTS (6 / 6 DONE: 100% COMPLETE) -> Next: Phase 11_REVIEW_NOTIFICATIONS_AUDIT
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 90 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-003)
+- **DONE:** 93 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006)
 - **IN_PROGRESS:** 0
-- **READY:** 3 (GRD-004 Audited score adjustment, GRD-005 Publish results & feedback notifications, GRD-006 Basic teacher performance reports)
+- **READY:** 6 (AUD-001, REV-001, REV-002, REV-003, REV-004, AUD-002 in Phase 11)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 70
-- **MVP gate:** IN PROGRESS (90 of 118 MVP tasks completed)
+- **NOT_STARTED:** 67
+- **MVP gate:** IN PROGRESS (93 of 118 MVP tasks completed — 78.8% MVP completion)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
-  - `GRD-001` (إنشاء قائمة التصحيح اليدوي — `D-041`): نقاط `GET /api/v1/teacher/grading/queue` و`GET /api/v1/teacher/grading/attempts/{attemptId}` بصلاحية `ESSAY_GRADE` وعزل مساحة الأستاذ وفلاتر `examId`/`courseId`/`studentId`/`studentQuery` وترقيم `PageResponse` وأرقام هواتف مقنّعة (`D-018`) ومحمية في `CrossTenantMatrixIntegrationTest` (95/95).
-  - `GRD-002` (تصحيح Essay وإضافة feedback — `D-041`): نقاط `PUT .../attempts/{attemptId}/questions/{examQuestionId}` و`POST .../attempts/{attemptId}/grade-essays` بالتحقق الصارم من الحد الأقصى (`0..maxMarks`) ونوع `ESSAY` وهوية المصحح والـ `feedback` وقفل صف المحاولة `FOR UPDATE OF a` ومعالجة التكرار المطابق (`idempotentReplay=true`) ورفض التعديل المتعارض (`409 GRD-006`).
-  - `GRD-003` (تجميع الدرجة النهائية — `D-041`): خدمة المجال النقية `ScoreCalculationPolicy` التي تبقي `PENDING_MANUAL` و`finalScore = null` عند بقاء أي مقالي غير مصحح، وتجمع `final_score = auto_score + manual_score` بدقة `HALF_UP` مع `maxScore` و`percentage` ورفع `scoreVersion` والانتقال الذري لـ `GRADED` ونشر `AttemptManualGradingCompletedEvent`.
-- **Next Ready Tasks:** `GRD-004` (تعديل الدرجة مع سبب إلزامي وسجل تدقيق `BR-12`)، `GRD-005` (نشر النتائج والـ feedback وإشعارات الطالب)، و`GRD-006` (تقارير الأستاذ الأساسية).
+  - `GRD-004` (تعديل الدرجة مع سبب وسجل تدقيق — `D-042`، قاعدة `BR-12`): نقطة `PUT /api/v1/teacher/grading/attempts/{attemptId}/questions/{examQuestionId}/adjust` بطلب `AdjustScoreRequest` يشترط سبباً إلزامياً (5..500 حرف)، قفل الصف `FOR UPDATE OF a`، فحص التزامن `expectedVersion`، إعادة احتساب النتيجة والمجموع والنسبة المئوية، تسجيل حركة التدقيق في `audit_log` (`action = SCORE_ADJUSTED`) موثقة القيمة السابقة والجديدة والفارق والسبب والفاعل، ونشر حدث `ExamScoreAdjustedEvent`.
+  - `GRD-005` (نشر النتائج والـ feedback وإشعارات الطالب — `D-042`): مستمع الأحداث `GradingNotificationEventListener` ومحول `JdbcGradingNotificationWriter` في موديول `notification` يسجلان إشعارات فورية في `notifications` عند اكتمال التصحيح (`ASSESSMENT_GRADED`) وتعديل الدرجة (`SCORE_ADJUSTED`)، مع التحقق التام من عزل نتائج الطلاب وعرض تعليقات المصحح والدرجة النهائية المعتمدة للطالب المعني فقط دون تسريب بيانات بقية الطلاب (Anti-IDOR 404).
+  - `GRD-006` (تقارير الأستاذ الأساسية — `D-042`): وحدة تحكم مخصصة `TeacherGradingReportsController` تحت مسار `/api/v1/teacher/grading/reports` محمية بصلاحية `REPORTS_VIEW` وعزل مساحة الأستاذ (99/99 في المصفوفة):
+    1. `GET .../exams/{examId}/summary`: مؤشرات الأداء الأساسية KPIs (إجمالي المتقدمين، المكتملين، قيد التصحيح، المتوسط، الأعلى، الأدنى، عدد ونسبة النجاح).
+    2. `GET .../exams/{examId}/questions-analytics`: استعلام مجمع يفرز الأسئلة تنازلياً حسب أعلى نسبة خطأ (الأسئلة الأكثر خطأ).
+    3. `GET .../exams/{examId}/students`: قائمة درجات الطلاب مع ترقيم وبحث وتقنيع آمن للهواتف (`PhoneNormalizer.maskSafe` لحماية PII وفق `D-018`).
+- **Next Ready Tasks:** مهام Phase 11 (`11_REVIEW_NOTIFICATIONS_AUDIT`): `AUD-001` (تنفيذ Audit Log append-only)، `REV-001` (نظام المراجعة وملاحظات المدرس)، و`REV-004` (إدارة مركز الإشعارات للطالب والمدرس).
 
 ## Completed Tasks Summary (90 Tasks)
 | Epic | Task IDs | Scope | Status | Verification Evidence |

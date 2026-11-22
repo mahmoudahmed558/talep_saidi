@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -387,6 +388,164 @@ public class JdbcManualGradingRepository {
         );
     }
 
+    public List<UUID> findDistinctAttemptStudentIdsForTeacher(UUID teacherId, UUID examId) {
+        String sql = """
+                SELECT DISTINCT a.student_id
+                FROM exam_attempts a
+                JOIN exams e ON e.id = a.exam_id
+                WHERE e.teacher_id = ?
+                  AND a.exam_id = ?
+                """;
+        return jdbcTemplate.query(sql, (rs, rowNum) -> rs.getObject("student_id", UUID.class), teacherId, examId);
+    }
+
+    public Optional<ExamReportSummaryData> getExamReportSummary(UUID teacherId, UUID examId) {
+        String sql = """
+                SELECT e.id AS exam_id,
+                       e.title AS exam_title,
+                       e.kind AS exam_kind,
+                       e.course_id,
+                       e.total_marks,
+                       COUNT(a.id) AS total_attempts,
+                       COUNT(a.id) FILTER (WHERE a.status = 'GRADED') AS completed_attempts,
+                       COUNT(a.id) FILTER (WHERE a.status = 'PENDING_MANUAL') AS pending_manual_attempts,
+                       COUNT(a.id) FILTER (WHERE a.status = 'IN_PROGRESS') AS in_progress_attempts,
+                       COALESCE(AVG(a.final_score) FILTER (WHERE a.status = 'GRADED'), 0.0) AS average_score,
+                       COALESCE(MAX(a.final_score) FILTER (WHERE a.status = 'GRADED'), 0.0) AS max_score,
+                       COALESCE(MIN(a.final_score) FILTER (WHERE a.status = 'GRADED'), 0.0) AS min_score,
+                       COUNT(a.id) FILTER (WHERE a.status = 'GRADED' AND a.final_score >= (e.total_marks * 0.50)) AS pass_count,
+                       COUNT(a.id) FILTER (WHERE a.status = 'GRADED' AND a.final_score < (e.total_marks * 0.50)) AS fail_count
+                FROM exams e
+                LEFT JOIN exam_attempts a ON a.exam_id = e.id
+                WHERE e.id = ? AND e.teacher_id = ?
+                GROUP BY e.id, e.title, e.kind, e.course_id, e.total_marks
+                """;
+
+        List<ExamReportSummaryData> rows = jdbcTemplate.query(sql, (rs, rowNum) -> new ExamReportSummaryData(
+                rs.getObject("exam_id", UUID.class),
+                rs.getString("exam_title"),
+                rs.getString("exam_kind"),
+                rs.getObject("course_id", UUID.class),
+                rs.getBigDecimal("total_marks"),
+                rs.getLong("total_attempts"),
+                rs.getLong("completed_attempts"),
+                rs.getLong("pending_manual_attempts"),
+                rs.getLong("in_progress_attempts"),
+                BigDecimal.valueOf(rs.getDouble("average_score")).setScale(2, RoundingMode.HALF_UP),
+                rs.getBigDecimal("max_score") != null ? rs.getBigDecimal("max_score").setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2),
+                rs.getBigDecimal("min_score") != null ? rs.getBigDecimal("min_score").setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2),
+                rs.getLong("pass_count"),
+                rs.getLong("fail_count")
+        ), examId, teacherId);
+
+        return rows.stream().findFirst();
+    }
+
+    public List<QuestionAnalyticsData> getExamQuestionsAnalytics(UUID teacherId, UUID examId) {
+        String sql = """
+                SELECT eq.id AS exam_question_id,
+                       eq.sort_order,
+                       eq.type,
+                       eq.text,
+                       eq.marks,
+                       COUNT(aa.id) FILTER (WHERE a.status IN ('GRADED', 'PENDING_MANUAL')) AS total_answers,
+                       COUNT(aa.id) FILTER (WHERE a.status IN ('GRADED', 'PENDING_MANUAL') AND aa.is_correct = true) AS correct_answers,
+                       COUNT(aa.id) FILTER (WHERE a.status IN ('GRADED', 'PENDING_MANUAL') AND aa.is_correct = false) AS incorrect_answers,
+                       COALESCE(AVG(aa.score) FILTER (WHERE a.status IN ('GRADED', 'PENDING_MANUAL')), 0.0) AS average_score
+                FROM exam_questions eq
+                JOIN exams e ON e.id = eq.exam_id
+                LEFT JOIN exam_attempts a ON a.exam_id = eq.exam_id
+                LEFT JOIN attempt_answers aa ON aa.attempt_id = a.id AND aa.exam_question_id = eq.id
+                WHERE eq.exam_id = ? AND e.teacher_id = ?
+                GROUP BY eq.id, eq.sort_order, eq.type, eq.text, eq.marks
+                ORDER BY (CASE WHEN COUNT(aa.id) FILTER (WHERE a.status IN ('GRADED', 'PENDING_MANUAL')) > 0
+                               THEN (COUNT(aa.id) FILTER (WHERE a.status IN ('GRADED', 'PENDING_MANUAL') AND aa.is_correct = false)::decimal
+                                     / COUNT(aa.id) FILTER (WHERE a.status IN ('GRADED', 'PENDING_MANUAL')))
+                               ELSE 0 END) DESC, eq.sort_order ASC
+                """;
+
+        return jdbcTemplate.query(sql, (rs, rowNum) -> new QuestionAnalyticsData(
+                rs.getLong("exam_question_id"),
+                rs.getInt("sort_order"),
+                rs.getString("type"),
+                rs.getString("text"),
+                rs.getBigDecimal("marks"),
+                rs.getLong("total_answers"),
+                rs.getLong("correct_answers"),
+                rs.getLong("incorrect_answers"),
+                BigDecimal.valueOf(rs.getDouble("average_score")).setScale(2, RoundingMode.HALF_UP)
+        ), examId, teacherId);
+    }
+
+    public Page<StudentReportAttemptRow> findStudentExamScoresReport(
+            UUID teacherId,
+            UUID examId,
+            Collection<UUID> matchedStudentIds,
+            Pageable pageable) {
+        StringBuilder where = new StringBuilder(" WHERE e.teacher_id = :teacherId AND a.exam_id = :examId ");
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("teacherId", teacherId)
+                .addValue("examId", examId);
+
+        if (matchedStudentIds != null) {
+            if (matchedStudentIds.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            where.append(" AND a.student_id IN (:matchedStudentIds) ");
+            params.addValue("matchedStudentIds", matchedStudentIds);
+        }
+
+        String countSql = """
+                SELECT COUNT(*)
+                FROM exam_attempts a
+                JOIN exams e ON e.id = a.exam_id
+                """ + where;
+
+        Long totalObj = namedJdbc.queryForObject(countSql, params, Long.class);
+        long total = totalObj != null ? totalObj : 0L;
+        if (total == 0L) {
+            return new PageImpl<>(List.of(), pageable, 0L);
+        }
+
+        String selectSql = """
+                SELECT a.id AS attempt_id,
+                       a.student_id,
+                       a.attempt_no,
+                       a.status,
+                       a.submit_reason,
+                       a.started_at,
+                       a.submitted_at,
+                       a.auto_score,
+                       a.manual_score,
+                       a.final_score,
+                       e.total_marks
+                FROM exam_attempts a
+                JOIN exams e ON e.id = a.exam_id
+                """ + where + """
+                ORDER BY a.final_score DESC NULLS LAST, a.submitted_at DESC NULLS LAST, a.id ASC
+                LIMIT :limit OFFSET :offset
+                """;
+
+        params.addValue("limit", pageable.getPageSize());
+        params.addValue("offset", pageable.getOffset());
+
+        List<StudentReportAttemptRow> rows = namedJdbc.query(selectSql, params, (rs, rowNum) -> new StudentReportAttemptRow(
+                rs.getObject("attempt_id", UUID.class),
+                rs.getObject("student_id", UUID.class),
+                rs.getInt("attempt_no"),
+                rs.getString("status"),
+                rs.getString("submit_reason"),
+                toInstant(rs.getTimestamp("started_at")),
+                toInstant(rs.getTimestamp("submitted_at")),
+                rs.getBigDecimal("auto_score"),
+                rs.getBigDecimal("manual_score"),
+                rs.getBigDecimal("final_score"),
+                rs.getBigDecimal("total_marks")
+        ));
+
+        return new PageImpl<>(rows, pageable, total);
+    }
+
     private static Instant toInstant(Timestamp ts) {
         return ts != null ? ts.toInstant() : null;
     }
@@ -451,6 +610,52 @@ public class JdbcManualGradingRepository {
             UUID gradedBy,
             Instant gradedAt,
             String feedback
+    ) {
+    }
+
+    public record ExamReportSummaryData(
+            UUID examId,
+            String examTitle,
+            String examKind,
+            UUID courseId,
+            BigDecimal totalMarks,
+            long totalAttempts,
+            long completedAttempts,
+            long pendingManualAttempts,
+            long inProgressAttempts,
+            BigDecimal averageScore,
+            BigDecimal maxScore,
+            BigDecimal minScore,
+            long passCount,
+            long failCount
+    ) {
+    }
+
+    public record QuestionAnalyticsData(
+            Long examQuestionId,
+            int sortOrder,
+            String type,
+            String text,
+            BigDecimal marks,
+            long totalAnswersCount,
+            long correctAnswersCount,
+            long incorrectAnswersCount,
+            BigDecimal averageScore
+    ) {
+    }
+
+    public record StudentReportAttemptRow(
+            UUID attemptId,
+            UUID studentId,
+            int attemptNo,
+            String status,
+            String submitReason,
+            Instant startedAt,
+            Instant submittedAt,
+            BigDecimal autoScore,
+            BigDecimal manualScore,
+            BigDecimal finalScore,
+            BigDecimal totalMarks
     ) {
     }
 }
