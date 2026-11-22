@@ -196,4 +196,13 @@ public class TeacherAssessmentController {
         TeacherAssessmentView view = assessmentManagementService.rejectAssessmentReview(assessmentId, request);
         return ResponseEntity.ok(ApiResponse.success("Assessment review rejected", view));
     }
+
+    @PostMapping("/{assessmentId}/release-results")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('EXAM_DRAFT')")
+    @Operation(summary = "Explicitly release assessment results to enrolled students (Teacher owner only — ASM-014, D-008, D-015)")
+    public ResponseEntity<ApiResponse<TeacherAssessmentView>> releaseResults(
+            @PathVariable UUID assessmentId) {
+        TeacherAssessmentView view = assessmentManagementService.releaseResults(assessmentId);
+        return ResponseEntity.ok(ApiResponse.success("Assessment results released successfully", view));
+    }
 }

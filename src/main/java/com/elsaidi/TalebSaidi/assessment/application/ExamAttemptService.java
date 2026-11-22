@@ -4,15 +4,24 @@ import com.elsaidi.TalebSaidi.assessment.api.StartExamAttemptRequest;
 import com.elsaidi.TalebSaidi.assessment.api.StudentExamAttemptSummaryView;
 import com.elsaidi.TalebSaidi.assessment.api.StudentExamAttemptView;
 import com.elsaidi.TalebSaidi.assessment.api.StudentExamQuestionOptionView;
+import com.elsaidi.TalebSaidi.assessment.api.StudentExamQuestionResultView;
 import com.elsaidi.TalebSaidi.assessment.api.StudentExamQuestionView;
+import com.elsaidi.TalebSaidi.assessment.api.StudentExamResultOptionView;
+import com.elsaidi.TalebSaidi.assessment.api.StudentExamResultView;
+import com.elsaidi.TalebSaidi.assessment.domain.AttemptAnswer;
 import com.elsaidi.TalebSaidi.assessment.domain.Exam;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamAttempt;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamAttemptStatus;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamQuestion;
+import com.elsaidi.TalebSaidi.assessment.domain.ExamResultPolicy;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamStatus;
+import com.elsaidi.TalebSaidi.assessment.domain.ExplanationPolicy;
+import com.elsaidi.TalebSaidi.assessment.domain.Question;
+import com.elsaidi.TalebSaidi.assessment.infrastructure.AttemptAnswerRepository;
 import com.elsaidi.TalebSaidi.assessment.infrastructure.ExamAttemptRepository;
 import com.elsaidi.TalebSaidi.assessment.infrastructure.ExamQuestionRepository;
 import com.elsaidi.TalebSaidi.assessment.infrastructure.ExamRepository;
+import com.elsaidi.TalebSaidi.assessment.infrastructure.QuestionRepository;
 import com.elsaidi.TalebSaidi.catalog.application.CourseCatalogGateway;
 import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.config.AppProperties;
@@ -44,6 +53,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Application service governing student assessment attempts:
@@ -66,6 +77,8 @@ public class ExamAttemptService {
     private final ExamRepository examRepository;
     private final ExamQuestionRepository examQuestionRepository;
     private final ExamAttemptRepository examAttemptRepository;
+    private final AttemptAnswerRepository attemptAnswerRepository;
+    private final QuestionRepository questionRepository;
     private final CourseCatalogGateway courseCatalogGateway;
     private final EnrollmentAccessPolicy enrollmentAccessPolicy;
     private final AuditTrailPublisher auditTrailPublisher;
@@ -79,6 +92,8 @@ public class ExamAttemptService {
             ExamRepository examRepository,
             ExamQuestionRepository examQuestionRepository,
             ExamAttemptRepository examAttemptRepository,
+            AttemptAnswerRepository attemptAnswerRepository,
+            QuestionRepository questionRepository,
             CourseCatalogGateway courseCatalogGateway,
             EnrollmentAccessPolicy enrollmentAccessPolicy,
             AuditTrailPublisher auditTrailPublisher,
@@ -87,6 +102,8 @@ public class ExamAttemptService {
         this.examRepository = examRepository;
         this.examQuestionRepository = examQuestionRepository;
         this.examAttemptRepository = examAttemptRepository;
+        this.attemptAnswerRepository = attemptAnswerRepository;
+        this.questionRepository = questionRepository;
         this.courseCatalogGateway = courseCatalogGateway;
         this.enrollmentAccessPolicy = enrollmentAccessPolicy;
         this.auditTrailPublisher = auditTrailPublisher;
@@ -232,6 +249,157 @@ public class ExamAttemptService {
                     );
                 })
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public StudentExamResultView getStudentAttemptResult(
+            UUID courseId,
+            UUID assessmentId,
+            UUID attemptId,
+            AuthenticatedUser caller) {
+        Objects.requireNonNull(courseId, "courseId must not be null");
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        Objects.requireNonNull(attemptId, "attemptId must not be null");
+        Objects.requireNonNull(caller, "caller must not be null");
+
+        UUID studentId = caller.userId();
+        enrollmentAccessPolicy.assertCanAccessCourse(studentId, courseId);
+
+        Exam exam = examRepository.findById(assessmentId)
+                .filter(e -> e.getCourseId().equals(courseId))
+                .filter(e -> e.getStatus() == ExamStatus.PUBLISHED || e.getStatus() == ExamStatus.ARCHIVED)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ASSESSMENT_NOT_FOUND, "Assessment not found"));
+
+        ExamAttempt attempt = examAttemptRepository.findByIdAndExamIdAndStudentId(attemptId, assessmentId, studentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ATTEMPT_NOT_FOUND, "Attempt not found"));
+
+        if (attempt.getStatus().isActive()) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_STATE_INVALID,
+                    "Attempt is still in progress and has not been submitted yet");
+        }
+
+        Instant serverNow = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        boolean attemptSubmitted = true;
+        boolean canShow = exam.canShowAnswersToStudent(attemptSubmitted, serverNow);
+        boolean resultsReleased = exam.getResultsReleasedAt() != null;
+
+        if (!canShow) {
+            String waitingMessage = buildResultWaitingMessage(exam);
+            return new StudentExamResultView(
+                    attempt.getId(),
+                    exam.getId(),
+                    exam.getCourseId(),
+                    studentId,
+                    exam.getKind(),
+                    exam.getTitle(),
+                    attempt.getAttemptNo(),
+                    attempt.getStatus(),
+                    attempt.getSubmitReason(),
+                    attempt.getStartedAt(),
+                    attempt.getSubmittedAt(),
+                    serverNow,
+                    CANONICAL_TIMEZONE,
+                    exam.getResultPolicy(),
+                    resultsReleased,
+                    false,
+                    null,
+                    null,
+                    null,
+                    exam.getTotalMarks(),
+                    waitingMessage,
+                    List.of()
+            );
+        }
+
+        List<ExamQuestion> frozenQuestions = examQuestionRepository.findAllByExamIdOrderBySortOrderAsc(assessmentId);
+        List<AttemptAnswer> answers = attemptAnswerRepository.findAllByAttemptIdOrderByIdAsc(attemptId);
+        Map<Long, AttemptAnswer> answerMap = answers.stream()
+                .collect(Collectors.toMap(AttemptAnswer::getExamQuestionId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+
+        List<UUID> sourceQIds = frozenQuestions.stream()
+                .map(ExamQuestion::getSourceQuestionId)
+                .filter(Objects::nonNull)
+                .toList();
+        Map<UUID, Question> sourceQuestions = sourceQIds.isEmpty() ? Map.of()
+                : questionRepository.findAllById(sourceQIds).stream()
+                        .collect(Collectors.toMap(Question::getId, Function.identity(), (a, b) -> a));
+
+        List<StudentExamQuestionResultView> questionViews = new ArrayList<>(frozenQuestions.size());
+        for (ExamQuestion q : frozenQuestions) {
+            AttemptAnswer ans = answerMap.get(q.getId());
+            List<StudentExamResultOptionView> optionViews = q.getOptions().stream()
+                    .map(o -> new StudentExamResultOptionView(o.getId(), o.getText(), o.isCorrect(), o.getSortOrder()))
+                    .toList();
+
+            List<Long> selectedIds = ans != null ? ans.getSelectedOptionIdList() : List.of();
+            String ansText = ans != null ? ans.getAnswerText() : null;
+            String ansImage = ans != null ? ans.getAnswerImageKey() : null;
+            Boolean isCorrect = ans != null ? ans.getCorrect() : null;
+            BigDecimal awardedScore = ans != null ? ans.getScore() : null;
+            String feedback = ans != null ? ans.getFeedback() : null;
+
+            Question sourceQ = q.getSourceQuestionId() != null ? sourceQuestions.get(q.getSourceQuestionId()) : null;
+            ExplanationPolicy explPolicy = sourceQ != null ? sourceQ.getExplanationPolicy() : ExplanationPolicy.AFTER_RESULTS_RELEASE;
+            boolean showExplanation = explPolicy.isVisibleToStudent(
+                    true,
+                    resultsReleased || exam.getResultPolicy() == ExamResultPolicy.IMMEDIATE || (exam.getEndsAt() != null && !serverNow.isBefore(exam.getEndsAt())));
+            String visibleExplanation = showExplanation ? q.getExplanation() : null;
+
+            questionViews.add(new StudentExamQuestionResultView(
+                    q.getId(),
+                    q.getType(),
+                    q.getText(),
+                    q.getImageKey(),
+                    q.getMarks(),
+                    awardedScore,
+                    isCorrect,
+                    selectedIds,
+                    ansText,
+                    ansImage,
+                    optionViews,
+                    visibleExplanation,
+                    feedback
+            ));
+        }
+
+        String resultMessage = attempt.getStatus() == ExamAttemptStatus.PENDING_MANUAL
+                ? "Objective questions auto-graded; manual grading of essay questions is pending"
+                : "Assessment results and solution keys are available";
+
+        return new StudentExamResultView(
+                attempt.getId(),
+                exam.getId(),
+                exam.getCourseId(),
+                studentId,
+                exam.getKind(),
+                exam.getTitle(),
+                attempt.getAttemptNo(),
+                attempt.getStatus(),
+                attempt.getSubmitReason(),
+                attempt.getStartedAt(),
+                attempt.getSubmittedAt(),
+                serverNow,
+                CANONICAL_TIMEZONE,
+                exam.getResultPolicy(),
+                resultsReleased,
+                true,
+                attempt.getAutoScore(),
+                attempt.getManualScore(),
+                attempt.getFinalScore(),
+                exam.getTotalMarks(),
+                resultMessage,
+                questionViews
+        );
+    }
+
+    private String buildResultWaitingMessage(Exam exam) {
+        if (exam.getResultPolicy() == ExamResultPolicy.AFTER_CLOSE) {
+            return "Assessment results and solution keys will be available after the assessment window closes at " + exam.getEndsAt();
+        } else if (exam.getResultPolicy() == ExamResultPolicy.MANUAL) {
+            return "Assessment results are under review and have not been released by the instructor yet";
+        }
+        return "Assessment results are not currently available";
     }
 
     // ==================== Internal Transactional Helpers ====================

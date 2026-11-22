@@ -164,4 +164,18 @@ public class StudentAssessmentController {
                 .cacheControl(CacheControl.noStore())
                 .body(ApiResponse.success(message, view));
     }
+
+    @GetMapping("/assessments/{assessmentId}/attempts/{attemptId}/result")
+    @Operation(summary = "Retrieve finalized assessment attempt result enforcing ExamResultPolicy & ExplanationPolicy (ASM-014)")
+    public ResponseEntity<ApiResponse<StudentExamResultView>> getAttemptResult(
+            @PathVariable UUID courseId,
+            @PathVariable UUID assessmentId,
+            @PathVariable UUID attemptId,
+            @AuthenticationPrincipal AuthenticatedUser caller) {
+        StudentExamResultView view = examAttemptService.getStudentAttemptResult(
+                courseId, assessmentId, attemptId, caller);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success("Assessment result retrieved successfully", view));
+    }
 }

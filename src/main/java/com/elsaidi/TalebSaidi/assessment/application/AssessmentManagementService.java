@@ -46,6 +46,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -78,6 +79,12 @@ public class AssessmentManagementService {
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
     private final AuditTrailPublisher auditTrailPublisher;
     private final ContentReviewTrailPublisher contentReviewTrailPublisher;
+
+    private volatile Clock clock = Clock.systemUTC();
+
+    public void setClock(Clock clock) {
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    }
 
     // ==================== Teacher / Moderator (EXAM_DRAFT) Operations ====================
 
@@ -521,6 +528,30 @@ public class AssessmentManagementService {
         publishAudit("ASSESSMENT_REVIEW_REJECTED", saved);
         log.info("ASSESSMENT_EVENT=REVIEW_REJECTED examId={} teacherId={} note={}",
                 saved.getId(), effectiveTeacherId, request.reviewNote());
+        return toTeacherView(saved, now);
+    }
+
+    @Transactional
+    public TeacherAssessmentView releaseResults(UUID assessmentId) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        AuthenticatedUser actor = requireAuthenticatedActor();
+        if (!PlatformRoles.TEACHER.equalsIgnoreCase(actor.role())) {
+            throw new BusinessException(
+                    ErrorCode.ACCESS_DENIED,
+                    "Only the owning TEACHER can release assessment results (ASM-014, BR-02)");
+        }
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        Instant now = Instant.now(clock);
+
+        exam.releaseResults(effectiveTeacherId, now);
+        Exam saved = examRepository.saveAndFlush(exam);
+
+        publishAudit("ASSESSMENT_RESULTS_RELEASED", saved);
+        log.info("ASSESSMENT_EVENT=RESULTS_RELEASED examId={} teacherId={} courseId={}",
+                saved.getId(), effectiveTeacherId, saved.getCourseId());
         return toTeacherView(saved, now);
     }
 

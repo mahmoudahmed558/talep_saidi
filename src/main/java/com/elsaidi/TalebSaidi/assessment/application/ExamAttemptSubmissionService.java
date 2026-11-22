@@ -8,6 +8,7 @@ import com.elsaidi.TalebSaidi.assessment.api.SubmitExamAttemptView;
 import com.elsaidi.TalebSaidi.assessment.api.SubmittedAnswerView;
 import com.elsaidi.TalebSaidi.assessment.domain.AttemptAnswer;
 import com.elsaidi.TalebSaidi.assessment.domain.AttemptDraftCodec;
+import com.elsaidi.TalebSaidi.assessment.domain.AutoGradingEngine;
 import com.elsaidi.TalebSaidi.assessment.domain.Exam;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamAttemptStatus;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamAttemptSubmitReason;
@@ -40,6 +41,7 @@ import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -509,8 +511,9 @@ public class ExamAttemptSubmissionService {
             ExamAttemptSubmitReason submitReason,
             Instant submittedAt,
             boolean preserveLastSeenAt) {
-        boolean hasEssay = frozenQuestions.stream().anyMatch(q -> q.getType() == QuestionType.ESSAY);
-        ExamAttemptStatus targetStatus = hasEssay ? ExamAttemptStatus.PENDING_MANUAL : ExamAttemptStatus.GRADED;
+        AutoGradingEngine.AttemptGradeSummary gradeSummary = AutoGradingEngine.gradeAttempt(
+                frozenQuestions, finalDraft, submittedAt);
+        ExamAttemptStatus targetStatus = gradeSummary.targetStatus();
         Instant effectiveLastSeenAt = preserveLastSeenAt ? locked.lastSeenAt() : submittedAt;
 
         String finalDraftJson = writeJson(finalDraft);
@@ -522,6 +525,8 @@ public class ExamAttemptSubmissionService {
                     submitted_at = ?,
                     last_seen_at = ?,
                     answers_draft = CAST(? AS jsonb),
+                    auto_score = ?,
+                    final_score = ?,
                     version = version + 1
                 WHERE id = ?
                   AND status = 'IN_PROGRESS'
@@ -531,6 +536,8 @@ public class ExamAttemptSubmissionService {
                 Timestamp.from(submittedAt),
                 Timestamp.from(effectiveLastSeenAt),
                 finalDraftJson,
+                gradeSummary.autoScore(),
+                gradeSummary.finalScore(),
                 locked.id()
         );
 
@@ -538,13 +545,13 @@ public class ExamAttemptSubmissionService {
             return new FinalizedResult(false, locked.status(), 0, List.of());
         }
 
-        // Materialize one structured attempt_answers row per frozen question (idempotent via ux_answer)
+        // Materialize one structured attempt_answers row per frozen question with auto-grading results (idempotent via ux_answer)
         List<SubmittedAnswerView> answerViews = new ArrayList<>(frozenQuestions.size());
         int answeredCount = 0;
 
         String insertAnswerSql = """
-                INSERT INTO attempt_answers (attempt_id, exam_question_id, selected_option_ids, answer_text, answer_image_key)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO attempt_answers (attempt_id, exam_question_id, selected_option_ids, answer_text, answer_image_key, is_correct, score, graded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (attempt_id, exam_question_id) DO NOTHING
                 """;
 
@@ -553,6 +560,7 @@ public class ExamAttemptSubmissionService {
             if (extracted.hasResponse()) {
                 answeredCount++;
             }
+            AutoGradingEngine.QuestionGradeResult grade = gradeSummary.questionGrades().get(q.getId());
 
             jdbcTemplate.update((Connection conn) -> {
                 PreparedStatement ps = conn.prepareStatement(insertAnswerSql);
@@ -562,6 +570,21 @@ public class ExamAttemptSubmissionService {
                 ps.setArray(3, pgArray);
                 ps.setString(4, extracted.answerText());
                 ps.setString(5, extracted.answerImageKey());
+                if (grade != null && grade.isCorrect() != null) {
+                    ps.setBoolean(6, grade.isCorrect());
+                } else {
+                    ps.setNull(6, Types.BOOLEAN);
+                }
+                if (grade != null && grade.score() != null) {
+                    ps.setBigDecimal(7, grade.score());
+                } else {
+                    ps.setNull(7, Types.NUMERIC);
+                }
+                if (grade != null && grade.gradedAt() != null) {
+                    ps.setTimestamp(8, Timestamp.from(grade.gradedAt()));
+                } else {
+                    ps.setNull(8, Types.TIMESTAMP_WITH_TIMEZONE);
+                }
                 return ps;
             });
 

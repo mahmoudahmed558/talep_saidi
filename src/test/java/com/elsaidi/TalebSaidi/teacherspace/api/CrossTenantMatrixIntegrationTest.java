@@ -413,7 +413,8 @@ class CrossTenantMatrixIntegrationTest {
             "PUT /api/v1/teacher/assessments/{assessmentId}/questions/reorder",
             "POST /api/v1/teacher/assessments/{assessmentId}/submit-review",
             "POST /api/v1/teacher/assessments/{assessmentId}/publish",
-            "POST /api/v1/teacher/assessments/{assessmentId}/reject"
+            "POST /api/v1/teacher/assessments/{assessmentId}/reject",
+            "POST /api/v1/teacher/assessments/{assessmentId}/release-results"
     );
 
     @Test
@@ -537,7 +538,8 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("PUT", "/api/v1/teacher/assessments/{assessmentId}/questions/reorder", "{\"questionIds\":[{examQuestionId}]}"),
                 Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/submit-review", "{\"note\":\"Hacked review\"}"),
                 Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/publish", null),
-                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/reject", "{\"reviewNote\":\"Hacked rejection\"}")
+                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/reject", "{\"reviewNote\":\"Hacked rejection\"}"),
+                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/release-results", null)
         );
     }
 

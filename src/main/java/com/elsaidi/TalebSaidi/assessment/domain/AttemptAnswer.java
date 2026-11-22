@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -96,6 +97,12 @@ public class AttemptAnswer {
         boolean hasText = answerText != null && !answerText.isBlank();
         boolean hasImage = answerImageKey != null && !answerImageKey.isBlank();
         return hasOptions || hasText || hasImage;
+    }
+
+    public void markAutoGraded(Boolean isCorrect, BigDecimal score, Instant gradedAt) {
+        this.correct = isCorrect;
+        this.score = score != null ? score.setScale(2, RoundingMode.HALF_UP) : null;
+        this.gradedAt = gradedAt;
     }
 
     @Override

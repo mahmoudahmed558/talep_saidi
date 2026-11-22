@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -452,6 +453,22 @@ public class Exam extends BaseEntity {
                 this.endsAt,
                 this.resultsReleasedAt,
                 now);
+    }
+
+    /**
+     * Explicitly releases assessment results for enrolled students (ASM-014, D-008, D-015).
+     * Allowed only on PUBLISHED or ARCHIVED assessments. Idempotent on repeated calls.
+     */
+    public void releaseResults(UUID teacherId, Instant now) {
+        if (this.status != ExamStatus.PUBLISHED && this.status != ExamStatus.ARCHIVED) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_STATE_INVALID,
+                    "Results can only be released for PUBLISHED or ARCHIVED assessments; current status is " + this.status);
+        }
+        if (this.resultsReleasedAt == null) {
+            this.resultsReleasedAt = Objects.requireNonNull(now, "now must not be null").truncatedTo(ChronoUnit.MICROS);
+            setUpdatedAt(this.resultsReleasedAt);
+        }
     }
 
     public boolean isPublished() {

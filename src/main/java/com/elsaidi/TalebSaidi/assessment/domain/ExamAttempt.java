@@ -17,6 +17,7 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -231,6 +232,12 @@ public class ExamAttempt {
 
     public Map<String, Object> getAnswersDraftView() {
         return this.answersDraft == null ? Collections.emptyMap() : Collections.unmodifiableMap(this.answersDraft);
+    }
+
+    public void recordAutoGrading(BigDecimal autoScore, BigDecimal finalScore, ExamAttemptStatus status) {
+        this.autoScore = autoScore != null ? autoScore.setScale(2, RoundingMode.HALF_UP) : null;
+        this.finalScore = finalScore != null ? finalScore.setScale(2, RoundingMode.HALF_UP) : null;
+        this.status = Objects.requireNonNull(status, "status must not be null");
     }
 
     private static Duration sanitizeGrace(Duration gracePeriod) {
