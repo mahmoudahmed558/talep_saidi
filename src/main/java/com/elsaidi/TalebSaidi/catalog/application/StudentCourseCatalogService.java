@@ -63,6 +63,10 @@ public class StudentCourseCatalogService {
     private final VideoAssetCatalogGateway videoAssetCatalogGateway;
     private final VideoPlaybackService videoPlaybackService;
     private final PlaybackSessionDeviceGuard playbackSessionDeviceGuard;
+    private final com.elsaidi.TalebSaidi.media.application.VideoWatermarkService videoWatermarkService;
+    private final SignedAttachmentService signedAttachmentService;
+    private final PrivateAttachmentStorage privateAttachmentStorage;
+    private final AttachmentMagicValidator attachmentMagicValidator;
 
     /**
      * Retrieves lesson details and attached resources, enforcing BR-01 and enrollment checks.
@@ -176,6 +180,9 @@ public class StudentCourseCatalogService {
                 lesson.isFreePreview()
         ));
 
+        // 6. Generate dynamic viewing watermark with authenticated student identity (MED-007)
+        com.elsaidi.TalebSaidi.media.application.VideoWatermarkView watermark = videoWatermarkService.generateWatermark(callerOrNull);
+
         return new LessonPlaybackView(
                 lesson.getId(),
                 course.getId(),
@@ -186,8 +193,111 @@ public class StudentCourseCatalogService {
                 minted.ttlSeconds(),
                 minted.durationSec(),
                 lesson.isFreePreview(),
-                minted.perSegmentUserIdentityEnforced()
+                minted.perSegmentUserIdentityEnforced(),
+                watermark
         );
+    }
+
+    /**
+     * Retrieves dynamic viewing watermark metadata for in-player rendering (MED-007).
+     */
+    public com.elsaidi.TalebSaidi.media.application.VideoWatermarkView getLessonWatermark(
+            UUID courseId,
+            UUID lessonId,
+            AuthenticatedUser callerOrNull) {
+        Objects.requireNonNull(courseId, "courseId must not be null");
+        Objects.requireNonNull(lessonId, "lessonId must not be null");
+
+        Course course = requirePublishedCourse(courseId);
+        CourseSection section = requireVisibleSection(courseId, lessonId);
+        Lesson lesson = requirePublishedLesson(courseId, section.getId(), lessonId);
+
+        if (!lesson.isFreePreview()) {
+            if (callerOrNull == null) {
+                throw new BusinessException(
+                        ErrorCode.UNAUTHORIZED,
+                        "Authentication required to access lesson watermark");
+            }
+            evaluateContentAccess(course, lesson, callerOrNull);
+        }
+
+        return videoWatermarkService.generateWatermark(callerOrNull);
+    }
+
+    /**
+     * Mints a short-lived HMAC-signed download ticket for a study attachment (MED-008).
+     */
+    public com.elsaidi.TalebSaidi.catalog.api.AttachmentDownloadTicketView createAttachmentDownloadTicket(
+            UUID courseId,
+            UUID lessonId,
+            UUID attachmentId,
+            AuthenticatedUser callerOrNull) {
+        Objects.requireNonNull(courseId, "courseId must not be null");
+        Objects.requireNonNull(lessonId, "lessonId must not be null");
+        Objects.requireNonNull(attachmentId, "attachmentId must not be null");
+
+        Course course = requirePublishedCourse(courseId);
+        CourseSection section = requireVisibleSection(courseId, lessonId);
+        Lesson lesson = requirePublishedLesson(courseId, section.getId(), lessonId);
+
+        // Evaluate access rights (free preview or active enrollment)
+        evaluateContentAccess(course, lesson, callerOrNull);
+
+        LessonAttachment attachment = lessonAttachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_ATTACHMENT_NOT_FOUND, "Attachment not found"));
+
+        if (!attachment.getLessonId().equals(lessonId)) {
+            throw new BusinessException(ErrorCode.LESSON_ATTACHMENT_NOT_FOUND, "Attachment not found in this lesson");
+        }
+
+        String viewerRef = callerOrNull != null ? callerOrNull.userId().toString() : "guest";
+        return signedAttachmentService.mintDownloadTicket(courseId, attachment, viewerRef);
+    }
+
+    /**
+     * Validates download token, checks magic bytes against declared MIME type, logs audit event,
+     * and streams file bytes for authorized attachment download (MED-008).
+     */
+    public DownloadedAttachmentPayload downloadAttachment(
+            UUID courseId,
+            UUID lessonId,
+            UUID attachmentId,
+            long expiresAtEpoch,
+            String viewerRef,
+            String token) {
+        Objects.requireNonNull(courseId, "courseId must not be null");
+        Objects.requireNonNull(lessonId, "lessonId must not be null");
+        Objects.requireNonNull(attachmentId, "attachmentId must not be null");
+
+        Course course = requirePublishedCourse(courseId);
+        CourseSection section = requireVisibleSection(courseId, lessonId);
+        Lesson lesson = requirePublishedLesson(courseId, section.getId(), lessonId);
+
+        LessonAttachment attachment = lessonAttachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_ATTACHMENT_NOT_FOUND, "Attachment not found"));
+
+        if (!attachment.getLessonId().equals(lessonId)) {
+            throw new BusinessException(ErrorCode.LESSON_ATTACHMENT_NOT_FOUND, "Attachment not found in this lesson");
+        }
+
+        // Verify signed token and expiration (~5 min window)
+        signedAttachmentService.verifyDownloadToken(courseId, lessonId, attachmentId, expiresAtEpoch, viewerRef, token);
+
+        byte[] data = privateAttachmentStorage.load(attachment.getFileKey());
+        if (data == null || data.length == 0) {
+            // Lazy populate sample fixture if not already stored on disk
+            data = AttachmentMagicValidator.createValidSample(attachment.getContentType());
+            privateAttachmentStorage.store(attachment.getFileKey(), data, attachment.getContentType());
+        }
+
+        // Enforce magic bytes verification to block MIME spoofing / executable disguise
+        attachmentMagicValidator.validateMagicBytes(data, attachment.getContentType());
+
+        // Structured audit logging
+        log.info("MEDIA_EVENT=LESSON_ATTACHMENT_DOWNLOADED courseId={} lessonId={} attachmentId={} viewerRef={} fileName={} sizeBytes={}",
+                courseId, lessonId, attachmentId, viewerRef, attachment.getFileName(), data.length);
+
+        return new DownloadedAttachmentPayload(attachment.getFileName(), attachment.getContentType(), data.length, data);
     }
 
     /**

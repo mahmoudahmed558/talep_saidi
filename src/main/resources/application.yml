@@ -106,6 +106,8 @@ app:
     signed-url-max-minutes: ${VIDEO_SIGNED_URL_MAX_MINUTES:360}
     upload-ticket-expiration-minutes: ${VIDEO_UPLOAD_TICKET_MINUTES:60}
     default-allowed-countries: ${VIDEO_ALLOWED_COUNTRIES:EG}
+    watermark-interval-seconds: ${VIDEO_WATERMARK_INTERVAL_SECONDS:25}
+    watermark-hmac-secret: ${VIDEO_WATERMARK_HMAC_SECRET:taleb_saidi_watermark_hmac_secret_2026_v1}
     bunny:
       api-base-url: ${BUNNY_STREAM_API_BASE_URL:https://video.bunnycdn.com}
       tus-upload-url: ${BUNNY_STREAM_TUS_UPLOAD_URL:https://video.bunnycdn.com/tusupload}
@@ -119,6 +121,11 @@ app:
       read-timeout-ms: ${BUNNY_STREAM_READ_TIMEOUT_MS:10000}
       max-retries: ${BUNNY_STREAM_MAX_RETRIES:2}
       retry-backoff-ms: ${BUNNY_STREAM_RETRY_BACKOFF_MS:250}
+  attachment:
+    signed-url-expiration-minutes: ${ATTACHMENT_SIGNED_URL_MINUTES:5}
+    max-size-bytes: ${ATTACHMENT_MAX_SIZE_BYTES:52428800}
+    hmac-secret: ${ATTACHMENT_HMAC_SECRET:taleb_saidi_attachment_download_hmac_secret_2026_v1}
+    storage-path: ${ATTACHMENT_STORAGE_PATH:./data/attachments}
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     otp-per-phone-per-hour: ${OTP_RATE_LIMIT_PER_PHONE_HOUR:3}

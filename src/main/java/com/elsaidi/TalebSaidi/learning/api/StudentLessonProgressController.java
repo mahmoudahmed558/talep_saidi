@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,6 +46,20 @@ public class StudentLessonProgressController {
         }
         LessonProgressView view = lessonProgressService.recordProgress(user.userId(), courseId, lessonId, request);
         return ResponseEntity.ok(ApiResponse.success("Lesson progress updated successfully", view));
+    }
+
+    @PostMapping("/courses/{courseId}/lessons/{lessonId}/heartbeat")
+    @Operation(summary = "Periodic video playback heartbeat (~30s) saving resume position and enforcing max_views")
+    public ResponseEntity<ApiResponse<LessonProgressView>> sendPlaybackHeartbeat(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @Valid @RequestBody LessonHeartbeatRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        if (user == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        LessonProgressView view = lessonProgressService.processHeartbeat(user.userId(), courseId, lessonId, request);
+        return ResponseEntity.ok(ApiResponse.success("Heartbeat processed successfully", view));
     }
 
     @GetMapping("/courses/{courseId}/lessons/{lessonId}/progress")

@@ -1,6 +1,6 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-21 23:52 Cairo Time
+- **Handoff timestamp:** 2026-11-22 02:20 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Canonical execution kit path:** `D:\elsaidi_ya_3am\TalebSaidi_SpringBoot_Mahmoud_Kit`
@@ -8,17 +8,18 @@
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Phase 07 (MED-001..MED-005: 5/9 DONE) & Phase 08 (ENR-001..ENR-003 + LRN-001: 4/9 DONE) complete, 516 tests green, ready for commit.
+- **Git status:** Phase 07 (MED-001..MED-008: 8/9 DONE, Phase 07 MVP 100% COMPLETE!) & Phase 08 (ENR-001..ENR-003 + LRN-001: 4/9 DONE) complete, 542 tests green, ready for commit.
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
-  - `ENR-003` (تفعيل كود ذريًا مرة واحدة — `D-031`): تفعيل كود الاشتراك بتحديث شرطي ذري واحد على PostgreSQL (`UPDATE ... FROM ... WHERE status='NEW' RETURNING ...`) يمنع نجاح طلبين متزامنين (مثبت بـ 10 خيوط متزامنة: فائز واحد و9 `409 BIZ-002`)، مع تراجع كامل يحفظ الكود `NEW` عند أي خطأ، وIdempotency لإعادة محاولة نفس الطالب.
-  - `LRN-001` (تنفيذ Lesson Progress — `D-031`): تتبع تقدم الطالب (`NOT_STARTED / IN_PROGRESS / COMPLETED`) وموضع الاستئناف `last_position_sec` وقاعدة إتمام `>= 60%` المانعة للتخطي (`D-009/BR-15`) وتزامن خالٍ من التصادم (`ON CONFLICT DO NOTHING` + `FOR UPDATE`) ولوحة تقدم الكورس كمصدر واحد صحيح.
+  - `MED-006` (تنفيذ progress heartbeat واستئناف الدرس — `D-032`): نبضات المشاهدة كل ~30 ثانية مع تقييد `deltaSec <= 60s` لمنع الغش، وتحديث موضع الاستئناف `lastPositionSec` وحساب الثواني الصادقة، وفرض سقف المشاهدات `max_views` المعتمد في `BR-15` ومنع التجاوز بـ `403 Forbidden MED-007`.
+  - `MED-007` (تطبيق watermark للمشاهدة — `D-032`): توليد علامة مائية ديناميكية ترتبط بهوية الطالب الحقيقية من الـ Profile دون تسريب الكيانات (الاسم الكامل ورقم الهاتف مقنعاً جزئياً `010****5678`)، وتحريكها كل 20–30 ثانية وتوقيعها بـ `HMAC-SHA256` لضمان تكامل المشغل، وتوثيق صريح بأنها ردع بصري وليست DRM عتادي مشفر للذاكرة، وتضمينها في ترخيص التشغيل `LessonPlaybackView` وبنقطة استعلام مخصصة.
+  - `MED-008` (حماية مرفقات PDF بروابط مؤقتة — `D-032`): تخزين خاص للمرفقات الدراسية (`PrivateAttachmentStorage`)، وفحص البايتات السحرية (`AttachmentMagicValidator`) لكشف التزييف MIME Spoofing، وإصدار تذاكر تحميل موقّعة بـ `HMAC-SHA256` صالحة لـ 5 دقائق فقط عبر `POST .../ticket` مع ترويسات أمان مشددة (`Content-Disposition`, `nosniff`, `no-store`) وحظر الروابط المنتهية والمتلاعب بها، وتسجيل حدث التدقيق `MEDIA_EVENT=LESSON_ATTACHMENT_DOWNLOADED`.
 - **Phase 06_CATALOG_CONTENT Status:** **7 / 8 COMPLETED** (`CAT-001..CAT-007` DONE).
-- **Phase 07_MEDIA_VIDEO Status:** **5 / 9 COMPLETED** (`MED-001..MED-005` DONE).
+- **Phase 07_MEDIA_VIDEO Status:** **8 / 9 COMPLETED (Phase 07 MVP 100% COMPLETE)** (`MED-001..MED-008` DONE, only MED-009 M2 remaining).
 - **Phase 08_ENROLLMENT_LEARNING Status:** **4 / 9 COMPLETED** (`ENR-001..ENR-003, LRN-001` DONE).
-- **Next Task IDs:** `MED-006` (progress heartbeat واستئناف الدرس), `MED-007` (العلامة المائية للمشاهدة), `MED-008` (حماية مرفقات PDF بروابط مؤقتة), `ENR-004` (تصدير الأكواد للطباعة).
-- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/07_MEDIA_VIDEO/MED-006__EXECUTE.md` and `MED-007__EXECUTE.md` (or `MED-008` / `ENR-004`).
+- **Next Task IDs:** `ENR-004` (تصدير الأكواد للطباعة CSV/PDF), `ENR-005` (إدارة دورة حياة اشتراكات الطلاب), `LRN-004` (منع مشاركة الوصول بعد إلغاء الاشتراك).
+- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/08_ENROLLMENT_LEARNING/ENR-004__EXECUTE.md`.
 
 ## Work Performed Up to This Checkpoint
 | Epic | Completed Tasks | Key Deliverables | Test Evidence |
@@ -29,8 +30,8 @@
 | **04_IDENTITY_SECURITY** | ID-001 .. ID-014 | User, PhoneNormalizer, OtpChallenge, SmsProvider, StudentRegistration, PasswordHash, Auth, JWT, RefreshRotation, DeviceManagement (D-021), RBAC, RateLimiting & OTP Abuse Controls, PasswordRecovery + Notification Event, Comprehensive Security Audit & Hardening | 127 identity/security tests passing + [SECURITY_AUDIT_PHASE04.md](../SECURITY_AUDIT_PHASE04.md) |
 | **05_TEACHER_SPACE** | TEN-001 .. TEN-007 | TeacherProfile, TeacherStaff + race test, 7-key StaffPermission catalog & bundles, TeacherScope (`@scope`) + Cross-Tenant Matrix, Teacher team onboarding + `audit` module (`audit_log`), Quotas (`V007` + `TeacherQuotaGuard`), Bounded `SUPPORT` scope | 66/66 CrossTenantMatrix endpoints + 86 teacherspace tests passing |
 | **06_CATALOG_CONTENT** | CAT-001 .. CAT-007 | Course, CourseSection (`V008`), Lesson & LessonAttachment (`V011`, `VideoAssetCatalogGateway`, media READY gate, soft delete), LearningPath (`V009`), Public Catalog search/filter, Strict `ContentPublishingStateMachine` (approve != publish, `content_reviews` + `audit_log`), Fail-Closed Anti-Tampering Content Access (`CAT-007`) | 46 StateMachine unit tests + 17 Lesson domain tests + 3 E2E Lesson/Workflow suites + 18/18 StudentContentAccessApiIntegrationTest + 66/66 CrossTenantMatrix |
-| **07_MEDIA_VIDEO** | MED-001 .. MED-005 | Live Bunny Stream PoC + ADR-006 (`D-027`), Vendor-agnostic `VideoProvider` SPI, `BunnyStreamVideoProvider` & `MockVideoProvider`, ArchUnit isolation, Direct Upload API (`MED-003`), Webhook processing & HMAC-SHA256 safety net (`MED-004`), Signed Playback Authorization (`MED-005`) | 5 SignedPlaybackTokenAndServiceTest + 11 SignedPlaybackAuthorizationApiIntegrationTest + 62 prior Media/Webhook tests PASS |
-| **08_ENROLLMENT_LEARNING** | ENR-001 .. ENR-003, LRN-001 | Enrollment & `EnrollmentAccessPolicy` (`V012`), Activation Code Batches (`ENR-002`), Atomic Single-Use Code Redemption (`ENR-003`), Lesson Progress (`LRN-001`, 60% completion rule, resume position, single source of truth) | 10-thread concurrency redemption test + 5-thread concurrent progress upsert test + 32 unit/integration tests (516 total project tests green) |
+| **07_MEDIA_VIDEO** | MED-001 .. MED-008 (8 tasks — MVP Complete) | Bunny Stream PoC (`D-027`), `VideoProvider` SPI, Direct Upload (`MED-003`), Webhooks (`MED-004`), Signed Playback (`MED-005`), Progress Heartbeat & Resume (`MED-006`), Dynamic Signed Watermark (`MED-007`), Protected PDF Temporary Signed URLs (`MED-008`) | `MediaVideoPhaseSevenIntegrationTest` (9/9), `LessonProgressHeartbeatTest` (5/5), `VideoWatermarkServiceTest` (4/4), `AttachmentMagicValidatorTest` (5/5), `SignedAttachmentServiceTest` (3/3), `SignedPlaybackAuthorizationApiIntegrationTest` (11/11) |
+| **08_ENROLLMENT_LEARNING** | ENR-001 .. ENR-003, LRN-001 | Enrollment & `EnrollmentAccessPolicy` (`V012`), Activation Code Batches (`ENR-002`), Atomic Single-Use Code Redemption (`ENR-003`), Lesson Progress (`LRN-001`, 60% completion rule, resume position, single source of truth) | 10-thread concurrency redemption test + 5-thread concurrent progress upsert test + 32 unit/integration tests (542 total project tests green) |
 
 ## Exact Resume Instruction
-Read `AGENTS.md`, `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status, then execute **MED-006** / **MED-007** / **MED-008** (completing Phase 07 Media & Video MVP!) or **ENR-004** / **ENR-005** / **LRN-004**. Do not repeat any Task marked DONE.
+Read `AGENTS.md`, `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status, then execute **ENR-004** (تصدير الأكواد للطباعة والتوزيع) or **ENR-005** / **LRN-004**. Do not repeat any Task marked DONE.

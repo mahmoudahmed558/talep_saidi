@@ -77,13 +77,17 @@ public enum ErrorCode {
     LESSON_REORDER_INVALID("CAT-015", "Reorder request must contain exact unique lesson IDs belonging to this section", HttpStatus.BAD_REQUEST),
     REVIEW_NOTE_REQUIRED("CAT-016", "A review note is required when rejecting content", HttpStatus.BAD_REQUEST),
 
-    // Media & Video Provider Abstraction (MED-002)
+    // Media & Video Provider Abstraction (MED-002, MED-005, MED-006, MED-007, MED-008)
     VIDEO_ASSET_NOT_FOUND("MED-001", "Video asset not found", HttpStatus.NOT_FOUND),
     VIDEO_PROVIDER_UNAVAILABLE("MED-002", "Video service is temporarily unavailable. Please retry later", HttpStatus.SERVICE_UNAVAILABLE),
     VIDEO_PROVIDER_ERROR("MED-003", "Video provider request could not be completed", HttpStatus.BAD_GATEWAY),
     VIDEO_PROVIDER_MISCONFIGURED("MED-004", "Video provider configuration is invalid or incomplete", HttpStatus.INTERNAL_SERVER_ERROR),
     VIDEO_PLAYBACK_NOT_READY("MED-005", "Video is not ready for playback yet", HttpStatus.CONFLICT),
-    VIDEO_WEBHOOK_SIGNATURE_INVALID("MED-006", "Invalid video webhook signature", HttpStatus.UNAUTHORIZED);
+    VIDEO_WEBHOOK_SIGNATURE_INVALID("MED-006", "Invalid video webhook signature", HttpStatus.UNAUTHORIZED),
+    LESSON_MAX_VIEWS_EXCEEDED("MED-007", "Maximum allowed views reached for this lesson", HttpStatus.FORBIDDEN),
+    ATTACHMENT_LINK_EXPIRED("MED-008", "Attachment download link has expired. Please request a new download link", HttpStatus.FORBIDDEN),
+    ATTACHMENT_SIGNATURE_INVALID("MED-009", "Attachment download link signature is invalid or tampered", HttpStatus.FORBIDDEN),
+    ATTACHMENT_MIME_SPOOFED("MED-010", "File contents do not match the declared MIME type (magic bytes validation failed)", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;

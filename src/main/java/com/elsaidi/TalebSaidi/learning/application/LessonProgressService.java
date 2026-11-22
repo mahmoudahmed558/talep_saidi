@@ -86,6 +86,57 @@ public class LessonProgressService {
     }
 
     /**
+     * Processes periodic video playback heartbeat (~30s intervals), updating resume position,
+     * accumulating honest watched seconds with max 60s per-ping delta cap, and enforcing
+     * the lesson max_views ceiling (MED-006, BR-15, D-009).
+     */
+    @Transactional
+    public LessonProgressView processHeartbeat(
+            UUID studentId,
+            UUID courseId,
+            UUID lessonId,
+            com.elsaidi.TalebSaidi.learning.api.LessonHeartbeatRequest request) {
+        Objects.requireNonNull(studentId, "studentId must not be null");
+        Objects.requireNonNull(courseId, "courseId must not be null");
+        Objects.requireNonNull(lessonId, "lessonId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+
+        PublishedLessonSummaryDto lesson = requirePublishedLessonWithAccess(studentId, courseId, lessonId);
+        Instant now = Instant.now();
+
+        // Concurrency-safe upsert + row lock on composite PK (student_id, lesson_id)
+        lessonProgressRepository.ensureRowExists(studentId, lessonId, now);
+        LessonProgress progress = lessonProgressRepository.findByStudentIdAndLessonIdForUpdate(studentId, lessonId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "Failed to lock lesson progress row"));
+
+        // Enforce max_views rule (BR-15): if a new playback session is signaled
+        if (Boolean.TRUE.equals(request.startSession())) {
+            if (lesson.maxViews() != null && progress.getViewsUsed() >= lesson.maxViews()) {
+                throw new BusinessException(
+                        ErrorCode.LESSON_MAX_VIEWS_EXCEEDED,
+                        "Maximum allowed views (" + lesson.maxViews() + ") reached for this lesson");
+            }
+            progress.incrementViewsUsed(now);
+        } else if (lesson.maxViews() != null && progress.getViewsUsed() > lesson.maxViews()) {
+            throw new BusinessException(
+                    ErrorCode.LESSON_MAX_VIEWS_EXCEEDED,
+                    "Maximum allowed views reached for this lesson");
+        }
+
+        // Record activity: update resume position and accumulate watched seconds
+        progress.recordActivity(
+                request.positionSec(),
+                request.deltaSec(),
+                false,
+                lesson.durationSec(),
+                now
+        );
+        LessonProgress saved = lessonProgressRepository.saveAndFlush(progress);
+
+        return toView(studentId, lesson, saved);
+    }
+
+    /**
      * Retrieves a student's progress and resume position for a single published lesson.
      * Returns canonical {@link LessonProgressStatus#NOT_STARTED} if the student has not yet started the lesson.
      */
@@ -206,17 +257,20 @@ public class LessonProgressService {
     }
 
     private LessonProgressView toView(UUID studentId, PublishedLessonSummaryDto lesson, LessonProgress progress) {
+        LessonProgressStatus status = progress.resolveStatus();
         return new LessonProgressView(
                 studentId,
                 lesson.courseId(),
                 lesson.lessonId(),
                 lesson.title(),
-                progress.resolveStatus(),
+                status,
                 progress.getLastPositionSec(),
                 progress.getWatchedSec(),
                 lesson.durationSec(),
                 progress.calculateCompletionPercent(lesson.durationSec()),
                 progress.getViewsUsed(),
+                lesson.maxViews(),
+                status == LessonProgressStatus.COMPLETED,
                 progress.getCompletedAt(),
                 progress.getUpdatedAt()
         );
@@ -234,6 +288,8 @@ public class LessonProgressService {
                 lesson.durationSec(),
                 0,
                 0,
+                lesson.maxViews(),
+                false,
                 null,
                 null
         );

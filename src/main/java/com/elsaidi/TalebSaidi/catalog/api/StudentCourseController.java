@@ -3,6 +3,7 @@ package com.elsaidi.TalebSaidi.catalog.api;
 import com.elsaidi.TalebSaidi.catalog.application.StudentCourseCatalogService;
 import com.elsaidi.TalebSaidi.common.api.ApiResponse;
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
+import com.elsaidi.TalebSaidi.media.application.VideoWatermarkView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -15,12 +16,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
 /**
- * Student & visitor content delivery endpoints enforcing BR-01, free preview, and active enrollment (CAT-007, ENR-001).
+ * Student & visitor content delivery endpoints enforcing BR-01, free preview, active enrollment,
+ * dynamic watermarking, and secure temporary attachment links (CAT-007, ENR-001, MED-005, MED-007, MED-008).
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -98,5 +101,85 @@ public class StudentCourseController {
                 .cacheControl(CacheControl.noStore().mustRevalidate())
                 .header(HttpHeaders.PRAGMA, "no-cache")
                 .body(ApiResponse.success("Signed playback authorized successfully", view));
+    }
+
+    @GetMapping("/courses/{courseId}/lessons/{lessonId}/watermark")
+    @Operation(summary = "Retrieve dynamic viewing watermark metadata (Free preview or Active enrollment required)")
+    public ResponseEntity<ApiResponse<VideoWatermarkView>> getWatermark(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        VideoWatermarkView view = studentCourseCatalogService.getLessonWatermark(courseId, lessonId, user);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().mustRevalidate())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(ApiResponse.success("Watermark metadata retrieved successfully", view));
+    }
+
+    @GetMapping("/student/courses/{courseId}/lessons/{lessonId}/watermark")
+    @Operation(summary = "Student portal dynamic viewing watermark endpoint")
+    public ResponseEntity<ApiResponse<VideoWatermarkView>> getStudentWatermark(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        VideoWatermarkView view = studentCourseCatalogService.getLessonWatermark(courseId, lessonId, user);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().mustRevalidate())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(ApiResponse.success("Watermark metadata retrieved successfully", view));
+    }
+
+    @PostMapping("/courses/{courseId}/lessons/{lessonId}/attachments/{attachmentId}/ticket")
+    @Operation(summary = "Mint short-lived signed download ticket for a study attachment (~5 min)")
+    public ResponseEntity<ApiResponse<AttachmentDownloadTicketView>> createAttachmentTicket(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @PathVariable UUID attachmentId,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        AttachmentDownloadTicketView ticket = studentCourseCatalogService.createAttachmentDownloadTicket(
+                courseId, lessonId, attachmentId, user);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().mustRevalidate())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(ApiResponse.success("Attachment download ticket minted successfully", ticket));
+    }
+
+    @PostMapping("/student/courses/{courseId}/lessons/{lessonId}/attachments/{attachmentId}/ticket")
+    @Operation(summary = "Student portal attachment download ticket endpoint (~5 min)")
+    public ResponseEntity<ApiResponse<AttachmentDownloadTicketView>> createStudentAttachmentTicket(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @PathVariable UUID attachmentId,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        AttachmentDownloadTicketView ticket = studentCourseCatalogService.createAttachmentDownloadTicket(
+                courseId, lessonId, attachmentId, user);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().mustRevalidate())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(ApiResponse.success("Attachment download ticket minted successfully", ticket));
+    }
+
+    @GetMapping("/courses/{courseId}/lessons/{lessonId}/attachments/{attachmentId}/download")
+    @Operation(summary = "Download verified private attachment using short-lived signed token")
+    public ResponseEntity<byte[]> downloadAttachment(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @PathVariable UUID attachmentId,
+            @RequestParam("expires") long expires,
+            @RequestParam(value = "viewer", required = false, defaultValue = "guest") String viewer,
+            @RequestParam("token") String token) {
+        var payload = studentCourseCatalogService.downloadAttachment(
+                courseId, lessonId, attachmentId, expires, viewer, token);
+
+        String safeFileName = payload.fileName().replaceAll("[\\r\\n\"]", "_");
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().mustRevalidate())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + safeFileName + "\"")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'")
+                .contentType(org.springframework.http.MediaType.parseMediaType(payload.contentType()))
+                .contentLength(payload.sizeBytes())
+                .body(payload.data());
     }
 }

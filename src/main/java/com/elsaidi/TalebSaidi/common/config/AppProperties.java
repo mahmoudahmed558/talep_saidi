@@ -24,6 +24,7 @@ public class AppProperties {
     private OtpProperties otp = new OtpProperties();
     private VideoProperties video = new VideoProperties();
     private EnrollmentProperties enrollment = new EnrollmentProperties();
+    private AttachmentProperties attachment = new AttachmentProperties();
     private RateLimitProperties rateLimit = new RateLimitProperties();
 
     @Getter
@@ -145,6 +146,8 @@ public class AppProperties {
         private String defaultAllowedCountries = "EG";
         private long staleCheckIntervalMs = 1800000;
         private long staleCutoffMinutes = 30;
+        private int watermarkIntervalSeconds = 25;
+        private String watermarkHmacSecret = "taleb_saidi_watermark_hmac_secret_2026_v1";
         private BunnyProperties bunny = new BunnyProperties();
 
         @Getter
@@ -196,6 +199,26 @@ public class AppProperties {
             return "EnrollmentProperties{"
                     + "activationCodeHmacSecret='[REDACTED]'"
                     + ", maxBatchQuantity=" + maxBatchQuantity
+                    + '}';
+        }
+    }
+
+    @Getter
+    @Setter
+    public static class AttachmentProperties {
+        private long signedUrlExpirationMinutes = 5;
+        private long maxSizeBytes = 52_428_800L; // 50MB
+        @NotBlank
+        private String hmacSecret = "taleb_saidi_attachment_download_hmac_secret_2026_v1";
+        private String storagePath = "./data/attachments";
+
+        @Override
+        public String toString() {
+            return "AttachmentProperties{"
+                    + "signedUrlExpirationMinutes=" + signedUrlExpirationMinutes
+                    + ", maxSizeBytes=" + maxSizeBytes
+                    + ", hmacSecret='[REDACTED]'"
+                    + ", storagePath='" + storagePath + '\''
                     + '}';
         }
     }
