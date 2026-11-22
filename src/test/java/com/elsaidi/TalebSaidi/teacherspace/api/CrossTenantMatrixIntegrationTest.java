@@ -92,6 +92,7 @@ class CrossTenantMatrixIntegrationTest {
     private static UUID teacherALearningPathId;
     private static UUID teacherAVideoAssetId;
     private static UUID teacherAActivationBatchId;
+    private static UUID teacherAQuestionId;
     private static String teacherAToken;
     private static String moderatorAToken;
     private static String teacherBToken;
@@ -259,6 +260,15 @@ class CrossTenantMatrixIntegrationTest {
                     .andReturn();
             teacherAActivationBatchId = UUID.fromString(objectMapper.readTree(batchRes.getResponse().getContentAsString()).at("/data/id").asText());
 
+            // Create a Question Bank item for Tenant A (ASM-001, ASM-002)
+            MvcResult questionRes = mockMvc.perform(post("/api/v1/teacher/questions")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"type\":\"TRUE_FALSE\",\"prompt\":\"Tenant A Confidential Question\",\"marks\":2.00,\"options\":[{\"text\":\"صح\",\"correct\":true},{\"text\":\"خطأ\",\"correct\":false}]}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            teacherAQuestionId = UUID.fromString(objectMapper.readTree(questionRes.getResponse().getContentAsString()).at("/data/id").asText());
+
             fixtureReady = true;
         }
     }
@@ -359,7 +369,14 @@ class CrossTenantMatrixIntegrationTest {
             "GET /api/v1/teacher/activation-batches",
             "GET /api/v1/teacher/activation-batches/{batchId}",
             "POST /api/v1/teacher/activation-batches/{batchId}/export",
-            "POST /api/v1/teacher/activation-batches/export"
+            "POST /api/v1/teacher/activation-batches/export",
+            // Assessment Question Bank CRUD endpoints (ASM-001, ASM-002, QUESTION_WRITE)
+            "POST /api/v1/teacher/questions",
+            "GET /api/v1/teacher/questions",
+            "GET /api/v1/teacher/questions/{questionId}",
+            "PUT /api/v1/teacher/questions/{questionId}",
+            "PATCH /api/v1/teacher/questions/{questionId}/archive",
+            "PATCH /api/v1/teacher/questions/{questionId}/restore"
     );
 
     @Test
@@ -461,7 +478,12 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("GET", "/api/v1/teacher/activation-batches?courseId={courseId}", null),
                 Arguments.of("GET", "/api/v1/teacher/activation-batches/{batchId}", null),
                 Arguments.of("POST", "/api/v1/teacher/activation-batches/{batchId}/export?format=PDF", null),
-                Arguments.of("POST", "/api/v1/teacher/activation-batches/export?format=CSV", "{\"courseId\":\"{courseId}\",\"quantity\":5}")
+                Arguments.of("POST", "/api/v1/teacher/activation-batches/export?format=CSV", "{\"courseId\":\"{courseId}\",\"quantity\":5}"),
+                // Direct-ID cross-tenant attacks targeting Tenant A's Question Bank items (ASM-002)
+                Arguments.of("GET", "/api/v1/teacher/questions/{questionId}", null),
+                Arguments.of("PUT", "/api/v1/teacher/questions/{questionId}", "{\"type\":\"ESSAY\",\"prompt\":\"Hacked question\",\"marks\":5.00,\"options\":[]}"),
+                Arguments.of("PATCH", "/api/v1/teacher/questions/{questionId}/archive", null),
+                Arguments.of("PATCH", "/api/v1/teacher/questions/{questionId}/restore", null)
         );
     }
 
@@ -479,6 +501,7 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{id}", teacherALearningPathId.toString())
                 .replace("{assetId}", teacherAVideoAssetId != null ? teacherAVideoAssetId.toString() : "")
                 .replace("{batchId}", teacherAActivationBatchId != null ? teacherAActivationBatchId.toString() : "")
+                .replace("{questionId}", teacherAQuestionId != null ? teacherAQuestionId.toString() : "")
                 .replace("{studentId}", UUID.randomUUID().toString());
         String resolvedBody = jsonBody != null
                 ? jsonBody.replace("{courseId}", teacherACourseId.toString())

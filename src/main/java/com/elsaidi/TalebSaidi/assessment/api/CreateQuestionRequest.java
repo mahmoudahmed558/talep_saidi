@@ -1,0 +1,54 @@
+package com.elsaidi.TalebSaidi.assessment.api;
+
+import com.elsaidi.TalebSaidi.assessment.domain.ExplanationPolicy;
+import com.elsaidi.TalebSaidi.assessment.domain.QuestionDifficulty;
+import com.elsaidi.TalebSaidi.assessment.domain.QuestionType;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * Request payload for creating a new Question Bank item (ASM-001, ASM-002).
+ */
+public record CreateQuestionRequest(
+        @NotNull(message = "Question type is required")
+        QuestionType type,
+
+        @NotBlank(message = "Question prompt must not be blank")
+        @Size(max = 10000, message = "Question prompt must not exceed 10000 characters")
+        String prompt,
+
+        @Size(max = 300, message = "Image key must not exceed 300 characters")
+        String imageKey,
+
+        @NotNull(message = "Question marks are required")
+        @DecimalMin(value = "0.01", message = "Question marks must be greater than 0")
+        @DecimalMax(value = "9999.99", message = "Question marks must not exceed 9999.99")
+        BigDecimal marks,
+
+        @Size(max = 5000, message = "Explanation must not exceed 5000 characters")
+        String explanation,
+
+        ExplanationPolicy explanationPolicy,
+
+        @Size(max = 100, message = "Topic must not exceed 100 characters")
+        String topic,
+
+        @Size(max = 100, message = "Subject must not exceed 100 characters")
+        String subject,
+
+        QuestionDifficulty difficulty,
+
+        @Size(max = 10, message = "A question cannot have more than 10 tags")
+        List<@Size(max = 40, message = "Each tag must not exceed 40 characters") String> tags,
+
+        @Valid
+        List<QuestionOptionRequest> options
+) {
+}

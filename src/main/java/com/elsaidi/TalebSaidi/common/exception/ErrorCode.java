@@ -92,7 +92,12 @@ public enum ErrorCode {
     // Enrollment & Activation Code Export (ENR-004, ENR-005)
     ACTIVATION_BATCH_EXPORT_EXPIRED("ENR-001", "Activation code export window has expired or codes were already exported", HttpStatus.GONE),
     ENROLLMENT_STATE_INVALID("ENR-002", "Operation is not allowed for the current enrollment status", HttpStatus.BAD_REQUEST),
-    ENROLLMENT_TARGET_NOT_STUDENT("ENR-003", "Enrollments can only be granted to STUDENT accounts", HttpStatus.BAD_REQUEST);
+    ENROLLMENT_TARGET_NOT_STUDENT("ENR-003", "Enrollments can only be granted to STUDENT accounts", HttpStatus.BAD_REQUEST),
+
+    // Assessment & Question Bank (ASM-001, ASM-002)
+    QUESTION_NOT_FOUND("ASM-001", "Question not found", HttpStatus.NOT_FOUND),
+    QUESTION_STATE_INVALID("ASM-002", "Operation is not allowed for the current question status", HttpStatus.BAD_REQUEST),
+    QUESTION_VALIDATION_FAILED("ASM-003", "Question structure or answer configuration is invalid", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;
