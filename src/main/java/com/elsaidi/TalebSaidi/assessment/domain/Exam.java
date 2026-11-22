@@ -1,0 +1,452 @@
+package com.elsaidi.TalebSaidi.assessment.domain;
+
+import com.elsaidi.TalebSaidi.common.domain.BaseEntity;
+import com.elsaidi.TalebSaidi.common.exception.BusinessException;
+import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Aggregate root representing either a lesson-linked practice {@link ExamKind#HOMEWORK} (ASM-003)
+ * or a scheduled timed {@link ExamKind#EXAM} (ASM-004), mapped to {@code exams} (V004 + V006).
+ *
+ * <p><strong>Domain invariants:</strong>
+ * <ul>
+ *   <li>{@code HOMEWORK}: requires {@code lessonId}; {@code startsAt}/{@code endsAt} (due date) and {@code durationMin} are optional;
+ *       if {@code resultPolicy == AFTER_CLOSE}, an {@code endsAt} due date is required.</li>
+ *   <li>{@code EXAM} (BR-06): requires {@code startsAt}, {@code endsAt} ({@code endsAt > startsAt} and not already ended in the past),
+ *       and {@code durationMin > 0} fitting inside the {@code startsAt..endsAt} window.</li>
+ *   <li>{@code maxAttempts}: strictly {@code 1..20}.</li>
+ *   <li>{@code totalMarks}: {@code NUMERIC(7,2) >= 0}.</li>
+ *   <li>{@code PUBLISHED}/{@code ARCHIVED} assessments are frozen (BR-07) and reject configuration edits.</li>
+ * </ul>
+ * </p>
+ */
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Entity
+@Table(name = "exams")
+public class Exam extends BaseEntity {
+
+    public static final int MIN_ATTEMPTS = 1;
+    public static final int MAX_ATTEMPTS = 20;
+    public static final int DEFAULT_HOMEWORK_ATTEMPTS = 3;
+    public static final int DEFAULT_EXAM_ATTEMPTS = 1;
+    public static final int MAX_DURATION_MINUTES = 600;
+    public static final int MAX_TITLE_LENGTH = 200;
+    public static final int MAX_INSTRUCTIONS_LENGTH = 5_000;
+    public static final BigDecimal MAX_TOTAL_MARKS = new BigDecimal("99999.99");
+
+    @Column(name = "teacher_id", nullable = false, updatable = false)
+    private UUID teacherId;
+
+    @Column(name = "course_id", nullable = false, updatable = false)
+    private UUID courseId;
+
+    @Column(name = "lesson_id")
+    private UUID lessonId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "kind", nullable = false, updatable = false, length = 10)
+    private ExamKind kind;
+
+    @Column(name = "title", nullable = false, length = 200)
+    private String title;
+
+    @Column(name = "instructions", columnDefinition = "TEXT")
+    private String instructions;
+
+    @Column(name = "starts_at")
+    private Instant startsAt;
+
+    @Column(name = "ends_at")
+    private Instant endsAt;
+
+    @Column(name = "duration_min")
+    private Integer durationMin;
+
+    @Column(name = "max_attempts", nullable = false)
+    private int maxAttempts = 1;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "result_policy", nullable = false, length = 15)
+    private ExamResultPolicy resultPolicy = ExamResultPolicy.IMMEDIATE;
+
+    @Column(name = "shuffle_questions", nullable = false)
+    private boolean shuffleQuestions = false;
+
+    @Column(name = "total_marks", nullable = false, precision = 7, scale = 2)
+    private BigDecimal totalMarks = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private ExamStatus status = ExamStatus.DRAFT;
+
+    @Column(name = "results_released_at")
+    private Instant resultsReleasedAt;
+
+    @Column(name = "created_by", nullable = false, updatable = false)
+    private UUID createdBy;
+
+    @Column(name = "approved_by")
+    private UUID approvedBy;
+
+    @Column(name = "review_note", columnDefinition = "TEXT")
+    private String reviewNote;
+
+    private Exam(
+            UUID teacherId,
+            UUID courseId,
+            UUID lessonId,
+            UUID createdBy,
+            ExamKind kind,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant endsAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            Boolean shuffleQuestions,
+            BigDecimal totalMarks,
+            Instant now) {
+        this.teacherId = Objects.requireNonNull(teacherId, "teacherId must not be null");
+        this.courseId = Objects.requireNonNull(courseId, "courseId must not be null");
+        this.createdBy = Objects.requireNonNull(createdBy, "createdBy must not be null");
+        this.kind = Objects.requireNonNull(kind, "kind must not be null");
+        this.status = ExamStatus.DRAFT;
+
+        applyConfiguration(
+                lessonId,
+                title,
+                instructions,
+                startsAt,
+                endsAt,
+                durationMin,
+                maxAttempts,
+                resultPolicy,
+                shuffleQuestions,
+                totalMarks,
+                now);
+    }
+
+    /**
+     * Creates a new DRAFT practice {@link ExamKind#HOMEWORK} linked to a specific lesson (ASM-003).
+     */
+    public static Exam createHomework(
+            UUID teacherId,
+            UUID courseId,
+            UUID lessonId,
+            UUID createdBy,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant dueAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            Boolean shuffleQuestions,
+            BigDecimal totalMarks,
+            Instant now) {
+        return new Exam(
+                teacherId,
+                courseId,
+                lessonId,
+                createdBy,
+                ExamKind.HOMEWORK,
+                title,
+                instructions,
+                startsAt,
+                dueAt,
+                durationMin,
+                maxAttempts != null ? maxAttempts : DEFAULT_HOMEWORK_ATTEMPTS,
+                resultPolicy,
+                shuffleQuestions,
+                totalMarks,
+                now
+        );
+    }
+
+    /**
+     * Creates a new DRAFT scheduled {@link ExamKind#EXAM} enforcing BR-06 timing window & duration rules (ASM-004).
+     */
+    public static Exam createExam(
+            UUID teacherId,
+            UUID courseId,
+            UUID optionalLessonId,
+            UUID createdBy,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant endsAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            Boolean shuffleQuestions,
+            BigDecimal totalMarks,
+            Instant now) {
+        return new Exam(
+                teacherId,
+                courseId,
+                optionalLessonId,
+                createdBy,
+                ExamKind.EXAM,
+                title,
+                instructions,
+                startsAt,
+                endsAt,
+                durationMin,
+                maxAttempts != null ? maxAttempts : DEFAULT_EXAM_ATTEMPTS,
+                resultPolicy,
+                shuffleQuestions,
+                totalMarks,
+                now
+        );
+    }
+
+    /**
+     * Updates configuration of an editable ({@code DRAFT} or {@code REJECTED}) homework or exam.
+     * Frozen ({@code PUBLISHED} or {@code ARCHIVED}) assessments reject all configuration mutations (BR-07).
+     */
+    public void updateConfiguration(
+            UUID lessonId,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant endsAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            Boolean shuffleQuestions,
+            BigDecimal totalMarks,
+            Instant now) {
+        if (!this.status.isEditable()) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_STATE_INVALID,
+                    "Only DRAFT or REJECTED assessments can be updated; current status is " + this.status);
+        }
+        applyConfiguration(
+                lessonId,
+                title,
+                instructions,
+                startsAt,
+                endsAt,
+                durationMin,
+                maxAttempts != null ? maxAttempts : this.maxAttempts,
+                resultPolicy != null ? resultPolicy : this.resultPolicy,
+                shuffleQuestions != null ? shuffleQuestions : this.shuffleQuestions,
+                totalMarks != null ? totalMarks : this.totalMarks,
+                now);
+    }
+
+    /**
+     * Archives the assessment (cannot be reverted back to DRAFT once published/archived per V006 trigger).
+     */
+    public void archive() {
+        if (this.status == ExamStatus.ARCHIVED) {
+            throw new BusinessException(ErrorCode.ASSESSMENT_STATE_INVALID, "Assessment is already archived");
+        }
+        this.status = ExamStatus.ARCHIVED;
+    }
+
+    /**
+     * Evaluates server-side whether this assessment is currently UPCOMING, OPEN, or CLOSED at {@code now}.
+     */
+    public ExamWindowState resolveWindowState(Instant now) {
+        Objects.requireNonNull(now, "now must not be null");
+        if (this.startsAt != null && now.isBefore(this.startsAt)) {
+            return ExamWindowState.UPCOMING;
+        }
+        if (this.endsAt != null && !now.isBefore(this.endsAt)) {
+            return ExamWindowState.CLOSED;
+        }
+        return ExamWindowState.OPEN;
+    }
+
+    /**
+     * Evaluates whether a student can currently view answers/solutions based on {@link #resultPolicy}.
+     */
+    public boolean canShowAnswersToStudent(boolean attemptSubmitted, Instant now) {
+        return this.resultPolicy.canShowAnswersAndResultToStudent(
+                attemptSubmitted,
+                this.endsAt,
+                this.resultsReleasedAt,
+                now);
+    }
+
+    public boolean isPublished() {
+        return this.status == ExamStatus.PUBLISHED;
+    }
+
+    private void applyConfiguration(
+            UUID lessonId,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant endsAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            Boolean shuffleQuestions,
+            BigDecimal totalMarks,
+            Instant now) {
+        Instant effectiveNow = now != null ? now : Instant.now();
+
+        String cleanTitle = validateRequiredText(title, "Assessment title", MAX_TITLE_LENGTH);
+        String cleanInstructions = validateOptionalText(instructions, "Assessment instructions", MAX_INSTRUCTIONS_LENGTH);
+        int cleanMaxAttempts = validateMaxAttempts(maxAttempts);
+        ExamResultPolicy cleanPolicy = resultPolicy != null ? resultPolicy : ExamResultPolicy.IMMEDIATE;
+        boolean cleanShuffle = Boolean.TRUE.equals(shuffleQuestions);
+        BigDecimal cleanTotalMarks = validateTotalMarks(totalMarks);
+
+        // Kind-specific invariants (ASM-003 vs ASM-004 / BR-06)
+        if (this.kind == ExamKind.HOMEWORK) {
+            if (lessonId == null) {
+                throw new BusinessException(
+                        ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                        "HOMEWORK must be linked to a lessonId");
+            }
+            validateTimingWindow(startsAt, endsAt, durationMin, false, effectiveNow);
+            if (cleanPolicy == ExamResultPolicy.AFTER_CLOSE && endsAt == null) {
+                throw new BusinessException(
+                        ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                        "AFTER_CLOSE result policy on HOMEWORK requires a due date (endsAt)");
+            }
+        } else {
+            // ExamKind.EXAM (BR-06)
+            validateTimingWindow(startsAt, endsAt, durationMin, true, effectiveNow);
+        }
+
+        this.lessonId = lessonId;
+        this.title = cleanTitle;
+        this.instructions = cleanInstructions;
+        this.startsAt = startsAt;
+        this.endsAt = endsAt;
+        this.durationMin = durationMin;
+        this.maxAttempts = cleanMaxAttempts;
+        this.resultPolicy = cleanPolicy;
+        this.shuffleQuestions = cleanShuffle;
+        this.totalMarks = cleanTotalMarks;
+    }
+
+    private static void validateTimingWindow(
+            Instant startsAt,
+            Instant endsAt,
+            Integer durationMin,
+            boolean requiredForExam,
+            Instant now) {
+        if (requiredForExam) {
+            if (startsAt == null || endsAt == null || durationMin == null) {
+                throw new BusinessException(
+                        ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                        "Scheduled EXAM requires startsAt, endsAt, and durationMin (BR-06)");
+            }
+        }
+
+        if (durationMin != null) {
+            if (durationMin <= 0 || durationMin > MAX_DURATION_MINUTES) {
+                throw new BusinessException(
+                        ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                        "durationMin must be between 1 and " + MAX_DURATION_MINUTES + " minutes");
+            }
+        }
+
+        if (startsAt != null && endsAt != null) {
+            if (!endsAt.isAfter(startsAt)) {
+                throw new BusinessException(
+                        ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                        "endsAt must be strictly after startsAt");
+            }
+            if (durationMin != null) {
+                Duration window = Duration.between(startsAt, endsAt);
+                if (Duration.ofMinutes(durationMin).compareTo(window) > 0) {
+                    throw new BusinessException(
+                            ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                            "durationMin (" + durationMin + "m) cannot exceed the assessment window (" + window.toMinutes() + "m)");
+                }
+            }
+        }
+
+        if (endsAt != null && !endsAt.isAfter(now)) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                    "endsAt (due date / closing time) must be in the future");
+        }
+    }
+
+    private static int validateMaxAttempts(Integer maxAttempts) {
+        if (maxAttempts == null || maxAttempts < MIN_ATTEMPTS || maxAttempts > MAX_ATTEMPTS) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                    "maxAttempts must be between " + MIN_ATTEMPTS + " and " + MAX_ATTEMPTS);
+        }
+        return maxAttempts;
+    }
+
+    private static BigDecimal validateTotalMarks(BigDecimal totalMarks) {
+        if (totalMarks == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal scaled = totalMarks.setScale(2, RoundingMode.HALF_UP);
+        if (scaled.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.ASSESSMENT_CONFIG_INVALID, "totalMarks cannot be negative");
+        }
+        if (scaled.compareTo(MAX_TOTAL_MARKS) > 0) {
+            throw new BusinessException(ErrorCode.ASSESSMENT_CONFIG_INVALID, "totalMarks must not exceed " + MAX_TOTAL_MARKS);
+        }
+        return scaled;
+    }
+
+    private static String validateRequiredText(String raw, String fieldName, int maxLength) {
+        if (raw == null || raw.isBlank()) {
+            throw new BusinessException(ErrorCode.ASSESSMENT_CONFIG_INVALID, fieldName + " must not be blank");
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > maxLength) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                    fieldName + " must not exceed " + maxLength + " characters");
+        }
+        return trimmed;
+    }
+
+    private static String validateOptionalText(String raw, String fieldName, int maxLength) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > maxLength) {
+            throw new BusinessException(
+                    ErrorCode.ASSESSMENT_CONFIG_INVALID,
+                    fieldName + " must not exceed " + maxLength + " characters");
+        }
+        return trimmed;
+    }
+
+    @Override
+    public String toString() {
+        return "Exam{id=" + getId()
+                + ", teacherId=" + teacherId
+                + ", courseId=" + courseId
+                + ", lessonId=" + lessonId
+                + ", kind=" + kind
+                + ", status=" + status
+                + ", maxAttempts=" + maxAttempts
+                + ", totalMarks=" + totalMarks
+                + ", version=" + getVersion()
+                + '}';
+    }
+}

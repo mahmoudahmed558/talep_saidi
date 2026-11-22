@@ -67,6 +67,47 @@ public class CourseCatalogGateway {
     }
 
     /**
+     * Looks up a lesson inside a course (regardless of publication status) for authoring modules
+     * such as {@code assessment} to verify strict lesson-to-course and course-to-teacher ownership (ASM-003, ASM-004).
+     */
+    @Transactional(readOnly = true)
+    public Optional<LessonOwnershipSummaryDto> findLessonOwnership(UUID courseId, UUID lessonId) {
+        if (courseId == null || lessonId == null) {
+            return Optional.empty();
+        }
+        Optional<Course> courseOpt = courseRepository.findById(courseId);
+        if (courseOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        Course course = courseOpt.get();
+        return lessonRepository.findByIdAndCourseId(lessonId, courseId)
+                .filter(lesson -> lesson.getDeletedAt() == null)
+                .map(lesson -> new LessonOwnershipSummaryDto(
+                        lesson.getId(),
+                        course.getId(),
+                        course.getTeacherId(),
+                        lesson.getTitle(),
+                        lesson.isPublished(),
+                        lesson.isArchived(),
+                        lesson.isFreePreview()
+                ));
+    }
+
+    /**
+     * Checks whether a course is currently published and belongs to an active teacher space (BR-01).
+     */
+    @Transactional(readOnly = true)
+    public boolean isCoursePubliclyPublished(UUID courseId) {
+        if (courseId == null) {
+            return false;
+        }
+        return courseRepository.findById(courseId)
+                .filter(Course::isPublished)
+                .map(c -> isTeacherActive(c.getTeacherId()))
+                .orElse(false);
+    }
+
+    /**
      * Looks up a single published, non-archived lesson inside a visible section of a published course
      * belonging to an active teacher space (BR-01 fail-closed).
      */

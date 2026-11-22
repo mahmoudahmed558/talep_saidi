@@ -93,6 +93,7 @@ class CrossTenantMatrixIntegrationTest {
     private static UUID teacherAVideoAssetId;
     private static UUID teacherAActivationBatchId;
     private static UUID teacherAQuestionId;
+    private static UUID teacherAAssessmentId;
     private static String teacherAToken;
     private static String moderatorAToken;
     private static String teacherBToken;
@@ -269,6 +270,15 @@ class CrossTenantMatrixIntegrationTest {
                     .andReturn();
             teacherAQuestionId = UUID.fromString(objectMapper.readTree(questionRes.getResponse().getContentAsString()).at("/data/id").asText());
 
+            // Create a Homework assessment for Tenant A (ASM-003, ASM-004)
+            MvcResult assessmentRes = mockMvc.perform(post("/api/v1/teacher/assessments/homeworks")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"courseId\":\"" + teacherACourseId + "\",\"lessonId\":\"" + teacherALessonId + "\",\"title\":\"Tenant A Homework\",\"maxAttempts\":3}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            teacherAAssessmentId = UUID.fromString(objectMapper.readTree(assessmentRes.getResponse().getContentAsString()).at("/data/id").asText());
+
             fixtureReady = true;
         }
     }
@@ -376,7 +386,14 @@ class CrossTenantMatrixIntegrationTest {
             "GET /api/v1/teacher/questions/{questionId}",
             "PUT /api/v1/teacher/questions/{questionId}",
             "PATCH /api/v1/teacher/questions/{questionId}/archive",
-            "PATCH /api/v1/teacher/questions/{questionId}/restore"
+            "PATCH /api/v1/teacher/questions/{questionId}/restore",
+            // Assessment Homework & Exam Configuration endpoints (ASM-003, ASM-004, EXAM_DRAFT)
+            "POST /api/v1/teacher/assessments/homeworks",
+            "POST /api/v1/teacher/assessments/exams",
+            "GET /api/v1/teacher/assessments",
+            "GET /api/v1/teacher/assessments/{assessmentId}",
+            "PUT /api/v1/teacher/assessments/{assessmentId}",
+            "PATCH /api/v1/teacher/assessments/{assessmentId}/archive"
     );
 
     @Test
@@ -483,7 +500,14 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("GET", "/api/v1/teacher/questions/{questionId}", null),
                 Arguments.of("PUT", "/api/v1/teacher/questions/{questionId}", "{\"type\":\"ESSAY\",\"prompt\":\"Hacked question\",\"marks\":5.00,\"options\":[]}"),
                 Arguments.of("PATCH", "/api/v1/teacher/questions/{questionId}/archive", null),
-                Arguments.of("PATCH", "/api/v1/teacher/questions/{questionId}/restore", null)
+                Arguments.of("PATCH", "/api/v1/teacher/questions/{questionId}/restore", null),
+                // Direct-ID cross-tenant attacks targeting Tenant A's Homeworks & Exams (ASM-003, ASM-004)
+                Arguments.of("POST", "/api/v1/teacher/assessments/homeworks", "{\"courseId\":\"{courseId}\",\"lessonId\":\"{lessonId}\",\"title\":\"Injected HW\"}"),
+                Arguments.of("POST", "/api/v1/teacher/assessments/exams", "{\"courseId\":\"{courseId}\",\"title\":\"Injected Exam\",\"startsAt\":\"2027-01-01T10:00:00Z\",\"endsAt\":\"2027-01-01T12:00:00Z\",\"durationMin\":60}"),
+                Arguments.of("GET", "/api/v1/teacher/assessments?courseId={courseId}", null),
+                Arguments.of("GET", "/api/v1/teacher/assessments/{assessmentId}", null),
+                Arguments.of("PUT", "/api/v1/teacher/assessments/{assessmentId}", "{\"title\":\"Hacked HW\"}"),
+                Arguments.of("PATCH", "/api/v1/teacher/assessments/{assessmentId}/archive", null)
         );
     }
 
@@ -502,9 +526,11 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{assetId}", teacherAVideoAssetId != null ? teacherAVideoAssetId.toString() : "")
                 .replace("{batchId}", teacherAActivationBatchId != null ? teacherAActivationBatchId.toString() : "")
                 .replace("{questionId}", teacherAQuestionId != null ? teacherAQuestionId.toString() : "")
+                .replace("{assessmentId}", teacherAAssessmentId != null ? teacherAAssessmentId.toString() : "")
                 .replace("{studentId}", UUID.randomUUID().toString());
         String resolvedBody = jsonBody != null
                 ? jsonBody.replace("{courseId}", teacherACourseId.toString())
+                        .replace("{lessonId}", teacherALessonId != null ? teacherALessonId.toString() : "")
                 : null;
 
         for (String attackerToken : new String[]{teacherBToken, moderatorBToken, studentToken, supportToken}) {
