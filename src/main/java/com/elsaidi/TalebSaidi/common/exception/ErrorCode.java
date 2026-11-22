@@ -104,7 +104,15 @@ public enum ErrorCode {
     ASSESSMENT_WINDOW_CLOSED("ASM-007", "Assessment window is currently closed or has not opened yet", HttpStatus.FORBIDDEN),
     ATTEMPT_ALREADY_IN_PROGRESS("ASM-008", "An active in-progress attempt already exists for this assessment", HttpStatus.CONFLICT),
     MAX_ATTEMPTS_EXCEEDED("ASM-009", "Maximum allowed attempts reached for this assessment", HttpStatus.FORBIDDEN),
-    ATTEMPT_NOT_FOUND("ASM-010", "Exam attempt not found", HttpStatus.NOT_FOUND);
+    ATTEMPT_NOT_FOUND("ASM-010", "Exam attempt not found", HttpStatus.NOT_FOUND),
+
+    // Grading & Manual Essay Review (GRD-001..GRD-006)
+    GRADING_ATTEMPT_NOT_FOUND("GRD-001", "Attempt not found in this teacher space", HttpStatus.NOT_FOUND),
+    GRADING_ANSWER_NOT_FOUND("GRD-002", "Essay answer not found for this attempt", HttpStatus.NOT_FOUND),
+    GRADING_SCORE_INVALID("GRD-003", "Score must be between 0 and the question's maximum marks", HttpStatus.BAD_REQUEST),
+    GRADING_QUESTION_NOT_ESSAY("GRD-004", "Manual essay grading applies exclusively to ESSAY questions", HttpStatus.BAD_REQUEST),
+    GRADING_ATTEMPT_NOT_PENDING("GRD-005", "Attempt is not eligible for manual grading (must be PENDING_MANUAL)", HttpStatus.BAD_REQUEST),
+    GRADING_ANSWER_ALREADY_GRADED("GRD-006", "Essay answer has already been graded with different values", HttpStatus.CONFLICT);
 
     private final String code;
     private final String defaultMessage;

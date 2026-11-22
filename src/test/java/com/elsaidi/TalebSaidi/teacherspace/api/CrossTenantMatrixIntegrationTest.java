@@ -414,7 +414,12 @@ class CrossTenantMatrixIntegrationTest {
             "POST /api/v1/teacher/assessments/{assessmentId}/submit-review",
             "POST /api/v1/teacher/assessments/{assessmentId}/publish",
             "POST /api/v1/teacher/assessments/{assessmentId}/reject",
-            "POST /api/v1/teacher/assessments/{assessmentId}/release-results"
+            "POST /api/v1/teacher/assessments/{assessmentId}/release-results",
+            // Manual Grading Queue & Essay Grading endpoints (GRD-001, GRD-002, GRD-003, ESSAY_GRADE)
+            "GET /api/v1/teacher/grading/queue",
+            "GET /api/v1/teacher/grading/attempts/{attemptId}",
+            "PUT /api/v1/teacher/grading/attempts/{attemptId}/questions/{examQuestionId}",
+            "POST /api/v1/teacher/grading/attempts/{attemptId}/grade-essays"
     );
 
     @Test
@@ -539,7 +544,13 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/submit-review", "{\"note\":\"Hacked review\"}"),
                 Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/publish", null),
                 Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/reject", "{\"reviewNote\":\"Hacked rejection\"}"),
-                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/release-results", null)
+                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/release-results", null),
+                // Direct-ID cross-tenant attacks targeting Manual Grading endpoints (GRD-001, GRD-002, GRD-003)
+                Arguments.of("GET", "/api/v1/teacher/grading/queue?courseId={courseId}", null),
+                Arguments.of("GET", "/api/v1/teacher/grading/queue?examId={assessmentId}", null),
+                Arguments.of("GET", "/api/v1/teacher/grading/attempts/{attemptId}", null),
+                Arguments.of("PUT", "/api/v1/teacher/grading/attempts/{attemptId}/questions/{examQuestionId}", "{\"score\":4.00,\"feedback\":\"Hacked\"}"),
+                Arguments.of("POST", "/api/v1/teacher/grading/attempts/{attemptId}/grade-essays", "{\"items\":[{\"examQuestionId\":{examQuestionId},\"score\":4.00,\"feedback\":\"Hacked\"}]}")
         );
     }
 
@@ -560,6 +571,7 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{questionId}", teacherAQuestionId != null ? teacherAQuestionId.toString() : "")
                 .replace("{assessmentId}", teacherAAssessmentId != null ? teacherAAssessmentId.toString() : "")
                 .replace("{examQuestionId}", teacherAExamQuestionId != null ? teacherAExamQuestionId.toString() : "1")
+                .replace("{attemptId}", UUID.randomUUID().toString())
                 .replace("{studentId}", UUID.randomUUID().toString());
         String resolvedBody = jsonBody != null
                 ? jsonBody.replace("{courseId}", teacherACourseId.toString())
