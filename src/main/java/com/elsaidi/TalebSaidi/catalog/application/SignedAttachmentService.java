@@ -63,13 +63,32 @@ public class SignedAttachmentService {
             UUID courseId,
             LessonAttachment attachment,
             String viewerRef) {
+        return mintDownloadTicket(courseId, attachment, viewerRef, null);
+    }
+
+    /**
+     * Mints a short-lived download ticket (~5 min) clamped by an optional {@code maxExpiresAt}
+     * (e.g., the student's enrollment expiration timestamp — LRN-004).
+     */
+    public AttachmentDownloadTicketView mintDownloadTicket(
+            UUID courseId,
+            LessonAttachment attachment,
+            String viewerRef,
+            Instant maxExpiresAt) {
         Objects.requireNonNull(courseId, "courseId must not be null");
         Objects.requireNonNull(attachment, "attachment must not be null");
 
         String effectiveViewer = (viewerRef != null && !viewerRef.isBlank()) ? viewerRef.trim() : "guest";
+        Instant now = clock.instant();
         long expirationMinutes = Math.max(1, appProperties.getAttachment().getSignedUrlExpirationMinutes());
-        Instant expiresAt = clock.instant().plus(Duration.ofMinutes(expirationMinutes));
-        long ttlSeconds = Duration.between(clock.instant(), expiresAt).getSeconds();
+        Instant expiresAt = now.plus(Duration.ofMinutes(expirationMinutes));
+        if (maxExpiresAt != null && maxExpiresAt.isBefore(expiresAt)) {
+            if (!maxExpiresAt.isAfter(now)) {
+                throw new BusinessException(ErrorCode.ENROLLMENT_REQUIRED, "Course enrollment has expired");
+            }
+            expiresAt = maxExpiresAt;
+        }
+        long ttlSeconds = Math.max(1L, Duration.between(now, expiresAt).getSeconds());
 
         String token = computeHmac(
                 attachment.getId(),
@@ -100,6 +119,10 @@ public class SignedAttachmentService {
                 expiresAt,
                 ttlSeconds
         );
+    }
+
+    public long getConfiguredExpirationMinutes() {
+        return Math.max(1, appProperties.getAttachment().getSignedUrlExpirationMinutes());
     }
 
     /**

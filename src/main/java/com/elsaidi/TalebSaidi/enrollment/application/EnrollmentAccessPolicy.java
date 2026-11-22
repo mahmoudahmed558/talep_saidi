@@ -82,4 +82,24 @@ public class EnrollmentAccessPolicy {
 
         return EnrollmentAccessDecision.NOT_ENROLLED;
     }
+
+    /**
+     * Returns the expiration timestamp of an active enrollment (if finite) so downstream media/file
+     * token issuers can clamp signed URL lifetimes so tokens never outlive the enrollment (LRN-004).
+     */
+    @Transactional(readOnly = true)
+    public Optional<Instant> findActiveEnrollmentExpiry(UUID studentId, UUID courseId) {
+        if (studentId == null || courseId == null) {
+            return Optional.empty();
+        }
+        Optional<Enrollment> optionalEnrollment = enrollmentRepository.findByStudentIdAndCourseId(studentId, courseId);
+        if (optionalEnrollment.isEmpty()) {
+            return Optional.empty();
+        }
+        Enrollment enrollment = optionalEnrollment.get();
+        if (!enrollment.isActive(Instant.now())) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(enrollment.getExpiresAt());
+    }
 }

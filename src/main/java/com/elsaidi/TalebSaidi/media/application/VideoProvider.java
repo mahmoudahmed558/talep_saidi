@@ -53,4 +53,21 @@ public interface VideoProvider {
      * using constant-time comparison.
      */
     boolean verifyWebhookSignature(byte[] rawPayload, String signatureHeader);
+
+    /**
+     * Revokes active streaming/playback sessions for a viewer across the specified provider video IDs
+     * when the underlying provider supports stateful session revocation (LRN-004).
+     * Providers using stateless CDN edge tokens must return {@code providerSupportsSessionRevocation = false}
+     * rather than claiming mid-stream revocation that does not exist at the edge.
+     */
+    default MediaSessionRevocationResult revokeViewerSessions(
+            String viewerRef,
+            java.util.Collection<String> providerVideoIds) {
+        return new MediaSessionRevocationResult(
+                getProviderName(),
+                false,
+                0,
+                "Provider does not support mid-stream session revocation; enforced via short TTL and live enrollment checks"
+        );
+    }
 }

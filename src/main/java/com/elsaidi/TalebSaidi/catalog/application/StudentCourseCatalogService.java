@@ -20,6 +20,7 @@ import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
 import com.elsaidi.TalebSaidi.common.security.PlaybackSessionDeviceGuard;
 import com.elsaidi.TalebSaidi.enrollment.application.EnrollmentAccessPolicy;
+import com.elsaidi.TalebSaidi.media.application.ActiveMediaSessionRegistry;
 import com.elsaidi.TalebSaidi.media.application.MintPlaybackRequest;
 import com.elsaidi.TalebSaidi.media.application.MintedPlaybackResult;
 import com.elsaidi.TalebSaidi.media.application.VideoAssetCatalogGateway;
@@ -32,6 +33,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -63,6 +66,7 @@ public class StudentCourseCatalogService {
     private final VideoAssetCatalogGateway videoAssetCatalogGateway;
     private final VideoPlaybackService videoPlaybackService;
     private final PlaybackSessionDeviceGuard playbackSessionDeviceGuard;
+    private final ActiveMediaSessionRegistry activeMediaSessionRegistry;
     private final com.elsaidi.TalebSaidi.media.application.VideoWatermarkService videoWatermarkService;
     private final SignedAttachmentService signedAttachmentService;
     private final PrivateAttachmentStorage privateAttachmentStorage;
@@ -169,15 +173,18 @@ public class StudentCourseCatalogService {
                     "This lesson does not have an attached video asset");
         }
 
-        // 5. Mint short-lived signed HLS playback URL via decoupled media.application service
+        // 5. Mint short-lived signed HLS playback URL via decoupled media.application service,
+        //    clamped to enrollment expiration so links never outlive subscription validity (MED-005, LRN-004)
         String viewerRef = callerOrNull != null ? callerOrNull.userId().toString() : "guest";
+        Instant enrollmentExpiresAt = resolveStudentEnrollmentExpiry(course, lesson, callerOrNull);
         MintedPlaybackResult minted = videoPlaybackService.mintSignedPlayback(new MintPlaybackRequest(
                 lesson.getVideoAssetId(),
                 course.getTeacherId(),
                 lesson.getId(),
                 course.getId(),
                 viewerRef,
-                lesson.isFreePreview()
+                lesson.isFreePreview(),
+                enrollmentExpiresAt
         ));
 
         // 6. Generate dynamic viewing watermark with authenticated student identity (MED-007)
@@ -240,7 +247,10 @@ public class StudentCourseCatalogService {
         CourseSection section = requireVisibleSection(courseId, lessonId);
         Lesson lesson = requirePublishedLesson(courseId, section.getId(), lessonId);
 
-        // Evaluate access rights (free preview or active enrollment)
+        // Evaluate access rights (free preview or active enrollment + live single-session check — LRN-004)
+        if (!lesson.isFreePreview() && callerOrNull != null) {
+            playbackSessionDeviceGuard.verifyActiveSession(callerOrNull);
+        }
         evaluateContentAccess(course, lesson, callerOrNull);
 
         LessonAttachment attachment = lessonAttachmentRepository.findById(attachmentId)
@@ -251,12 +261,14 @@ public class StudentCourseCatalogService {
         }
 
         String viewerRef = callerOrNull != null ? callerOrNull.userId().toString() : "guest";
-        return signedAttachmentService.mintDownloadTicket(courseId, attachment, viewerRef);
+        Instant enrollmentExpiresAt = resolveStudentEnrollmentExpiry(course, lesson, callerOrNull);
+        return signedAttachmentService.mintDownloadTicket(courseId, attachment, viewerRef, enrollmentExpiresAt);
     }
 
     /**
-     * Validates download token, checks magic bytes against declared MIME type, logs audit event,
-     * and streams file bytes for authorized attachment download (MED-008).
+     * Validates download token, re-verifies live enrollment & revocation cutoff (LRN-004),
+     * checks magic bytes against declared MIME type, logs audit event, and streams file bytes
+     * for authorized attachment download (MED-008, LRN-004).
      */
     public DownloadedAttachmentPayload downloadAttachment(
             UUID courseId,
@@ -280,8 +292,24 @@ public class StudentCourseCatalogService {
             throw new BusinessException(ErrorCode.LESSON_ATTACHMENT_NOT_FOUND, "Attachment not found in this lesson");
         }
 
-        // Verify signed token and expiration (~5 min window)
+        // 1. Verify signed token and expiration (~5 min window — returns MED-008 / MED-009 on expiry/tampering)
         signedAttachmentService.verifyDownloadToken(courseId, lessonId, attachmentId, expiresAtEpoch, viewerRef, token);
+
+        // 2. LRN-004 Live post-revocation guard: even a valid pre-issued 5-minute ticket is blocked immediately
+        //    if the student's enrollment was revoked, suspended, or expired after the ticket was minted
+        if (!lesson.isFreePreview()) {
+            UUID viewerUuid = parseViewerUuidOrDeny(viewerRef);
+            if (!viewerUuid.equals(course.getTeacherId())) {
+                enrollmentAccessPolicy.assertCanAccessCourse(viewerUuid, courseId);
+                Instant estimatedIssuedAt = Instant.ofEpochSecond(expiresAtEpoch)
+                        .minus(Duration.ofMinutes(signedAttachmentService.getConfiguredExpirationMinutes()));
+                if (activeMediaSessionRegistry.isIssuedBeforeRevocation(viewerUuid, courseId, estimatedIssuedAt)) {
+                    throw new BusinessException(
+                            ErrorCode.ENROLLMENT_REQUIRED,
+                            "Attachment download link was invalidated by enrollment revocation");
+                }
+            }
+        }
 
         byte[] data = privateAttachmentStorage.load(attachment.getFileKey());
         if (data == null || data.length == 0) {
@@ -464,5 +492,27 @@ public class StudentCourseCatalogService {
         // Student requires active enrollment (ENR-001, BR-01)
         enrollmentAccessPolicy.assertCanAccessCourse(callerOrNull.userId(), course.getId());
         return true;
+    }
+
+    private Instant resolveStudentEnrollmentExpiry(Course course, Lesson lesson, AuthenticatedUser callerOrNull) {
+        if (lesson.isFreePreview() || callerOrNull == null) {
+            return null;
+        }
+        if ("SUPER_ADMIN".equalsIgnoreCase(callerOrNull.role())
+                || ("TEACHER".equalsIgnoreCase(callerOrNull.role()) && callerOrNull.userId().equals(course.getTeacherId()))) {
+            return null;
+        }
+        return enrollmentAccessPolicy.findActiveEnrollmentExpiry(callerOrNull.userId(), course.getId()).orElse(null);
+    }
+
+    private static UUID parseViewerUuidOrDeny(String viewerRef) {
+        if (viewerRef == null || viewerRef.isBlank()) {
+            throw new BusinessException(ErrorCode.ENROLLMENT_REQUIRED, "Active course enrollment is required to download this attachment");
+        }
+        try {
+            return UUID.fromString(viewerRef.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(ErrorCode.ENROLLMENT_REQUIRED, "Active course enrollment is required to download this attachment");
+        }
     }
 }

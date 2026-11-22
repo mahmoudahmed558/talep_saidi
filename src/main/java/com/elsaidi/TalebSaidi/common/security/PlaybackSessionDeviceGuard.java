@@ -14,4 +14,11 @@ public interface PlaybackSessionDeviceGuard {
      * @param rawDeviceFingerprint optional raw device fingerprint supplied by the client ({@code X-Device-Fingerprint})
      */
     void verifyActiveSessionAndDevice(AuthenticatedUser caller, String rawDeviceFingerprint);
+
+    /**
+     * Verifies only that the authenticated caller's session is still the user's live active session (BR-04, LRN-004).
+     */
+    default void verifyActiveSession(AuthenticatedUser caller) {
+        verifyActiveSessionAndDevice(caller, null);
+    }
 }

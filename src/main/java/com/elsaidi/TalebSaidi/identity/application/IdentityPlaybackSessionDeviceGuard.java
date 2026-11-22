@@ -42,16 +42,21 @@ public class IdentityPlaybackSessionDeviceGuard implements PlaybackSessionDevice
 
     @Override
     @Transactional(readOnly = true)
-    public void verifyActiveSessionAndDevice(AuthenticatedUser caller, String rawDeviceFingerprint) {
+    public void verifyActiveSession(AuthenticatedUser caller) {
         Objects.requireNonNull(caller, "caller must not be null");
-
         if (caller.userId() == null || caller.sessionId() == null
                 || !activeSessionStore.isSessionActive(caller.userId(), caller.sessionId())) {
-            log.warn("PLAYBACK_DENIED reason=SESSION_INACTIVE userId={}", caller.userId());
+            log.warn("SESSION_DENIED reason=SESSION_INACTIVE userId={}", caller.userId());
             throw new BusinessException(
                     ErrorCode.SESSION_EXPIRED,
                     "Session has expired or was terminated from another device");
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void verifyActiveSessionAndDevice(AuthenticatedUser caller, String rawDeviceFingerprint) {
+        verifyActiveSession(caller);
 
         AppProperties.DeviceProperties deviceProps = appProperties.getSecurity().getDevice();
         boolean deviceCheckApplies = !deviceProps.isEnforceDeviceLimitForStudentsOnly()

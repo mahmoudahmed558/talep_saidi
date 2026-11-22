@@ -5,6 +5,7 @@ import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.media.application.CreatePlaybackCommand;
 import com.elsaidi.TalebSaidi.media.application.CreateUploadCommand;
+import com.elsaidi.TalebSaidi.media.application.MediaSessionRevocationResult;
 import com.elsaidi.TalebSaidi.media.application.PlaybackInfo;
 import com.elsaidi.TalebSaidi.media.application.UploadProtocol;
 import com.elsaidi.TalebSaidi.media.application.UploadTicket;
@@ -24,11 +25,13 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -48,6 +51,8 @@ public class MockVideoProvider implements VideoProvider {
     private final AppProperties appProperties;
     private final Clock clock;
     private final Map<String, MockAssetRecord> assets = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> viewerVideoTokens = new ConcurrentHashMap<>();
+    private final Set<String> revokedTokens = ConcurrentHashMap.newKeySet();
 
     @Autowired
     public MockVideoProvider(AppProperties appProperties) {
@@ -132,7 +137,14 @@ public class MockVideoProvider implements VideoProvider {
             target = maxTtl;
         }
 
-        Instant expiresAt = clock.instant().plus(target);
+        Instant now = clock.instant();
+        Instant expiresAt = now.plus(target);
+        if (command.hardMaxExpiresAt() != null && command.hardMaxExpiresAt().isBefore(expiresAt)) {
+            if (!command.hardMaxExpiresAt().isAfter(now)) {
+                throw new BusinessException(ErrorCode.ENROLLMENT_REQUIRED, "Enrollment has already expired");
+            }
+            expiresAt = command.hardMaxExpiresAt();
+        }
         long expiresUnix = expiresAt.getEpochSecond();
         String country = command.allowedCountryCode() != null
                 ? command.allowedCountryCode()
@@ -143,6 +155,10 @@ public class MockVideoProvider implements VideoProvider {
                 + "?token=" + token
                 + "&expires=" + expiresUnix
                 + (!normalizedCountry.isEmpty() ? "&country=" + normalizedCountry : "");
+
+        String viewerVideoKey = viewerVideoKey(command.viewerRef(), id);
+        viewerVideoTokens.computeIfAbsent(viewerVideoKey, k -> ConcurrentHashMap.newKeySet()).add(token);
+        revokedTokens.remove(token);
 
         return new PlaybackInfo(PROVIDER_NAME, id, hlsUrl, expiresAt, false);
     }
@@ -193,13 +209,46 @@ public class MockVideoProvider implements VideoProvider {
                 return false;
             }
             String expectedToken = signMockPlayback(expectedProviderVideoId.trim(), expiresUnix, country);
+            String normalizedToken = token.trim().toLowerCase();
+            if (revokedTokens.contains(normalizedToken)) {
+                return false;
+            }
             return MessageDigest.isEqual(
                     expectedToken.getBytes(StandardCharsets.UTF_8),
-                    token.trim().toLowerCase().getBytes(StandardCharsets.UTF_8)
+                    normalizedToken.getBytes(StandardCharsets.UTF_8)
             );
         } catch (Exception ex) {
             return false;
         }
+    }
+
+    @Override
+    public MediaSessionRevocationResult revokeViewerSessions(String viewerRef, Collection<String> providerVideoIds) {
+        if (viewerRef == null || viewerRef.isBlank() || providerVideoIds == null || providerVideoIds.isEmpty()) {
+            return new MediaSessionRevocationResult(
+                    PROVIDER_NAME, true, 0, "No active mock playback sessions to revoke");
+        }
+        int revokedCount = 0;
+        for (String videoId : providerVideoIds) {
+            if (videoId == null || videoId.isBlank()) {
+                continue;
+            }
+            Set<String> tokens = viewerVideoTokens.remove(viewerVideoKey(viewerRef.trim(), videoId.trim()));
+            if (tokens != null && !tokens.isEmpty()) {
+                revokedTokens.addAll(tokens);
+                revokedCount += tokens.size();
+            }
+        }
+        return new MediaSessionRevocationResult(
+                PROVIDER_NAME,
+                true,
+                revokedCount,
+                "Mock provider immediately revoked " + revokedCount + " active signed playback token(s)"
+        );
+    }
+
+    private static String viewerVideoKey(String viewerRef, String providerVideoId) {
+        return viewerRef + "|" + providerVideoId;
     }
 
     private static String signMockPlayback(String providerVideoId, long expiresUnix, String country) {

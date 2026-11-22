@@ -5,6 +5,7 @@ import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.media.application.CreatePlaybackCommand;
 import com.elsaidi.TalebSaidi.media.application.CreateUploadCommand;
+import com.elsaidi.TalebSaidi.media.application.MediaSessionRevocationResult;
 import com.elsaidi.TalebSaidi.media.application.PlaybackInfo;
 import com.elsaidi.TalebSaidi.media.application.UploadProtocol;
 import com.elsaidi.TalebSaidi.media.application.UploadTicket;
@@ -159,7 +160,14 @@ public class BunnyStreamVideoProvider implements VideoProvider {
         AppProperties.VideoProperties.BunnyProperties cfg = requirePlaybackConfig();
 
         Duration effectiveTtl = clampPlaybackTtl(command.requestedTtl());
-        Instant expiresAt = clock.instant().plus(effectiveTtl);
+        Instant now = clock.instant();
+        Instant expiresAt = now.plus(effectiveTtl);
+        if (command.hardMaxExpiresAt() != null && command.hardMaxExpiresAt().isBefore(expiresAt)) {
+            if (!command.hardMaxExpiresAt().isAfter(now)) {
+                throw new BusinessException(ErrorCode.ENROLLMENT_REQUIRED, "Enrollment has already expired");
+            }
+            expiresAt = command.hardMaxExpiresAt();
+        }
         long expiresUnix = expiresAt.getEpochSecond();
 
         String tokenPath = "/" + safeId + "/";
@@ -276,6 +284,20 @@ public class BunnyStreamVideoProvider implements VideoProvider {
         } catch (Exception ex) {
             return false;
         }
+    }
+
+    @Override
+    public MediaSessionRevocationResult revokeViewerSessions(
+            String viewerRef,
+            java.util.Collection<String> providerVideoIds) {
+        log.info("[VIDEO_BUNNY] Mid-stream session revocation requested for viewerRef={} videosCount={} (supported=false; stateless CDN edge tokens per D-027)",
+                viewerRef, providerVideoIds != null ? providerVideoIds.size() : 0);
+        return new MediaSessionRevocationResult(
+                PROVIDER_NAME,
+                false,
+                0,
+                "Bunny Stream Token Auth V2 uses stateless HMAC edge tokens without per-viewer mid-stream revocation API; access revocation is enforced via bounded TTL, Redis cache invalidation, and live enrollment re-checks on every playback/heartbeat/attachment request (D-027, LRN-004)"
+        );
     }
 
     @Override
