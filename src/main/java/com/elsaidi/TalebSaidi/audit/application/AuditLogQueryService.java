@@ -27,11 +27,12 @@ public class AuditLogQueryService {
             String action,
             String entityType,
             String entityId,
+            String correlationId,
             Instant from,
             Instant to,
             Pageable pageable
     ) {
-        return auditLogQueryRepository.findAuditLogs(actorId, action, entityType, entityId, from, to, pageable);
+        return auditLogQueryRepository.findAuditLogs(actorId, action, entityType, entityId, correlationId, from, to, pageable);
     }
 
     public AuditLogEntryView getAuditLogById(Long id) {

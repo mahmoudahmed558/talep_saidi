@@ -41,11 +41,12 @@ public class AdminAuditLogController {
             @RequestParam(name = "action", required = false) String action,
             @RequestParam(name = "entityType", required = false) String entityType,
             @RequestParam(name = "entityId", required = false) String entityId,
+            @RequestParam(name = "correlationId", required = false) String correlationId,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        var page = auditLogQueryService.findAuditLogs(actorId, action, entityType, entityId, from, to, pageable);
+        var page = auditLogQueryService.findAuditLogs(actorId, action, entityType, entityId, correlationId, from, to, pageable);
         return ResponseEntity.ok(ApiResponse.success(
                 "Audit logs retrieved successfully",
                 PageResponse.of(page)

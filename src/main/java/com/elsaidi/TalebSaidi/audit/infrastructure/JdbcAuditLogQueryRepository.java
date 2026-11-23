@@ -38,6 +38,7 @@ public class JdbcAuditLogQueryRepository implements AuditLogQueryRepository {
             String action,
             String entityType,
             String entityId,
+            String correlationId,
             Instant from,
             Instant to,
             Pageable pageable) {
@@ -59,6 +60,10 @@ public class JdbcAuditLogQueryRepository implements AuditLogQueryRepository {
         if (entityId != null && !entityId.isBlank()) {
             where.append(" AND entity_id = :entityId ");
             params.addValue("entityId", entityId.trim());
+        }
+        if (correlationId != null && !correlationId.isBlank()) {
+            where.append(" AND meta->>'correlationId' = :correlationId ");
+            params.addValue("correlationId", correlationId.trim());
         }
         if (from != null) {
             where.append(" AND created_at >= :from ");

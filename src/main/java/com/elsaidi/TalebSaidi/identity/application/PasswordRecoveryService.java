@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.identity.application;
 
+import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.config.AppProperties;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
@@ -51,6 +52,7 @@ public class PasswordRecoveryService {
     private final ActiveSessionStore activeSessionStore;
     private final AppProperties appProperties;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditTrailPublisher auditTrailPublisher;
     private volatile Clock clock;
 
     @Autowired
@@ -61,7 +63,8 @@ public class PasswordRecoveryService {
             PasswordHashService passwordHashService,
             ActiveSessionStore activeSessionStore,
             AppProperties appProperties,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            AuditTrailPublisher auditTrailPublisher) {
         this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
         this.deviceRepository = Objects.requireNonNull(deviceRepository, "deviceRepository must not be null");
         this.otpDeliveryService = Objects.requireNonNull(otpDeliveryService, "otpDeliveryService must not be null");
@@ -69,6 +72,7 @@ public class PasswordRecoveryService {
         this.activeSessionStore = Objects.requireNonNull(activeSessionStore, "activeSessionStore must not be null");
         this.appProperties = Objects.requireNonNull(appProperties, "appProperties must not be null");
         this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher must not be null");
+        this.auditTrailPublisher = Objects.requireNonNull(auditTrailPublisher, "auditTrailPublisher must not be null");
         this.clock = Clock.systemUTC();
     }
 
@@ -158,5 +162,18 @@ public class PasswordRecoveryService {
                 revokedDevices,
                 RequestIpHolder.get()
         ));
+
+        auditTrailPublisher.publishAs(
+                user.getId(),
+                user.getRole().name(),
+                "PASSWORD_RESET_COMPLETED",
+                "USER",
+                user.getId().toString(),
+                java.util.Map.of(
+                        "phone", maskedPhone,
+                        "revokedRefreshTokens", revokedRefreshTokens,
+                        "revokedDevices", revokedDevices
+                )
+        );
     }
 }

@@ -4,6 +4,7 @@ import com.elsaidi.TalebSaidi.common.security.AccessTokenAuthenticator;
 import com.elsaidi.TalebSaidi.common.security.AuthRateLimitFilter;
 import com.elsaidi.TalebSaidi.common.security.BearerTokenAuthenticationFilter;
 import com.elsaidi.TalebSaidi.common.security.CaptchaVerifier;
+import com.elsaidi.TalebSaidi.common.security.CorrelationIdFilter;
 import com.elsaidi.TalebSaidi.common.security.JsonSecurityErrorHandler;
 import com.elsaidi.TalebSaidi.common.security.PlatformRoles;
 import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
@@ -56,6 +57,7 @@ public class SecurityConfig {
             AppProperties appProperties) throws Exception {
         JsonSecurityErrorHandler errorHandler = new JsonSecurityErrorHandler();
         // Filters are intentionally NOT Spring beans to avoid double registration as servlet filters.
+        CorrelationIdFilter correlationIdFilter = new CorrelationIdFilter();
         AuthRateLimitFilter rateLimitFilter = new AuthRateLimitFilter(rateLimitStore, captchaVerifier, appProperties);
         BearerTokenAuthenticationFilter bearerFilter = new BearerTokenAuthenticationFilter(accessTokenAuthenticator);
         TeacherScopeFilter teacherScopeFilter = new TeacherScopeFilter(teacherScopeResolver);
@@ -66,8 +68,9 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(errorHandler)
                         .accessDeniedHandler(errorHandler))
-                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(rateLimitFilter, BearerTokenAuthenticationFilter.class)
+                .addFilterBefore(correlationIdFilter, AuthRateLimitFilter.class)
                 .addFilterAfter(teacherScopeFilter, BearerTokenAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(

@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.identity.application;
 
+import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.identity.api.UserAccountView;
@@ -8,6 +9,7 @@ import com.elsaidi.TalebSaidi.identity.domain.GradeLevel;
 import com.elsaidi.TalebSaidi.identity.domain.PhoneNormalizer;
 import com.elsaidi.TalebSaidi.identity.domain.User;
 import com.elsaidi.TalebSaidi.identity.domain.UserRole;
+import com.elsaidi.TalebSaidi.identity.domain.UserStatus;
 import com.elsaidi.TalebSaidi.identity.infrastructure.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,6 +33,7 @@ public class UserLifecycleService {
 
     private final UserRepository userRepository;
     private final ActiveSessionStore activeSessionStore;
+    private final AuditTrailPublisher auditTrailPublisher;
 
     @Transactional
     public UserAccountView createPendingAccount(
@@ -167,28 +170,60 @@ public class UserLifecycleService {
     @Transactional
     public UserAccountView suspendAccount(UUID userId) {
         User user = findUserOrThrow(userId);
+        UserStatus prev = user.getStatus();
         user.suspend();
         User saved = userRepository.saveAndFlush(user);
         userRepository.revokeActiveRefreshTokens(userId, Instant.now());
         activeSessionStore.evictSession(userId);
+        auditTrailPublisher.publish(
+                "USER_SUSPENDED",
+                "USER",
+                userId.toString(),
+                Map.of(
+                        "phone", PhoneNormalizer.maskSafe(user.getPhone()),
+                        "previousStatus", prev.name(),
+                        "newStatus", saved.getStatus().name()
+                )
+        );
         return toView(saved);
     }
 
     @Transactional
     public UserAccountView reactivateAccount(UUID userId) {
         User user = findUserOrThrow(userId);
+        UserStatus prev = user.getStatus();
         user.reactivate();
         User saved = userRepository.saveAndFlush(user);
+        auditTrailPublisher.publish(
+                "USER_REACTIVATED",
+                "USER",
+                userId.toString(),
+                Map.of(
+                        "phone", PhoneNormalizer.maskSafe(user.getPhone()),
+                        "previousStatus", prev.name(),
+                        "newStatus", saved.getStatus().name()
+                )
+        );
         return toView(saved);
     }
 
     @Transactional
     public UserAccountView softDisableAccount(UUID userId) {
         User user = findUserOrThrow(userId);
+        UserStatus prev = user.getStatus();
         user.softDisableAndAnonymize();
         User saved = userRepository.saveAndFlush(user);
         userRepository.revokeActiveRefreshTokens(userId, Instant.now());
         activeSessionStore.evictSession(userId);
+        auditTrailPublisher.publish(
+                "USER_DELETED_ANONYMIZED",
+                "USER",
+                userId.toString(),
+                Map.of(
+                        "previousStatus", prev.name(),
+                        "newStatus", saved.getStatus().name()
+                )
+        );
         return toView(saved);
     }
 

@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.identity.application;
 
+import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.config.AppProperties;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
@@ -55,6 +56,7 @@ public class AuthenticationService {
     private final RefreshTokenService refreshTokenService;
     private final DeviceManagementService deviceManagementService;
     private final ActiveSessionStore activeSessionStore;
+    private final AuditTrailPublisher auditTrailPublisher;
     private volatile Clock clock;
 
     @Autowired
@@ -65,7 +67,8 @@ public class AuthenticationService {
             JwtTokenService jwtTokenService,
             RefreshTokenService refreshTokenService,
             DeviceManagementService deviceManagementService,
-            ActiveSessionStore activeSessionStore) {
+            ActiveSessionStore activeSessionStore,
+            AuditTrailPublisher auditTrailPublisher) {
         this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
         this.passwordHashService = Objects.requireNonNull(passwordHashService, "passwordHashService must not be null");
         this.appProperties = Objects.requireNonNull(appProperties, "appProperties must not be null");
@@ -73,6 +76,7 @@ public class AuthenticationService {
         this.refreshTokenService = Objects.requireNonNull(refreshTokenService, "refreshTokenService must not be null");
         this.deviceManagementService = Objects.requireNonNull(deviceManagementService, "deviceManagementService must not be null");
         this.activeSessionStore = Objects.requireNonNull(activeSessionStore, "activeSessionStore must not be null");
+        this.auditTrailPublisher = Objects.requireNonNull(auditTrailPublisher, "auditTrailPublisher must not be null");
         this.clock = Clock.systemUTC();
     }
 
@@ -91,6 +95,14 @@ public class AuthenticationService {
         if (userOpt.isEmpty()) {
             passwordHashService.performDummyCheck(request.password());
             log.warn("AUTH_EVENT=LOGIN_FAILED reason=USER_NOT_FOUND phone={}", maskedPhone);
+            auditTrailPublisher.publishAs(
+                    null,
+                    null,
+                    "USER_LOGIN_FAILED",
+                    "USER",
+                    "UNKNOWN",
+                    java.util.Map.of("reason", "USER_NOT_FOUND", "phone", maskedPhone)
+            );
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, GENERIC_AUTH_FAILURE_MESSAGE);
         }
 
@@ -100,6 +112,18 @@ public class AuthenticationService {
             passwordHashService.performDummyCheck(request.password());
             log.warn("AUTH_EVENT=LOGIN_FAILED reason=ACCOUNT_LOCKED userId={} phone={} lockedUntil={}",
                     user.getId(), maskedPhone, user.getLockedUntil());
+            auditTrailPublisher.publishAs(
+                    user.getId(),
+                    user.getRole().name(),
+                    "USER_LOGIN_FAILED",
+                    "USER",
+                    user.getId().toString(),
+                    java.util.Map.of(
+                            "reason", "ACCOUNT_LOCKED",
+                            "phone", maskedPhone,
+                            "lockedUntil", user.getLockedUntil() != null ? user.getLockedUntil().toString() : ""
+                    )
+            );
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, GENERIC_AUTH_FAILURE_MESSAGE);
         }
 
@@ -107,6 +131,18 @@ public class AuthenticationService {
             passwordHashService.performDummyCheck(request.password());
             log.warn("AUTH_EVENT=LOGIN_FAILED reason=ACCOUNT_INACTIVE status={} userId={} phone={}",
                     user.getStatus(), user.getId(), maskedPhone);
+            auditTrailPublisher.publishAs(
+                    user.getId(),
+                    user.getRole().name(),
+                    "USER_LOGIN_FAILED",
+                    "USER",
+                    user.getId().toString(),
+                    java.util.Map.of(
+                            "reason", "ACCOUNT_INACTIVE",
+                            "status", user.getStatus().name(),
+                            "phone", maskedPhone
+                    )
+            );
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, GENERIC_AUTH_FAILURE_MESSAGE);
         }
 
@@ -120,6 +156,22 @@ public class AuthenticationService {
 
             log.warn("AUTH_EVENT=LOGIN_FAILED reason=WRONG_PASSWORD userId={} phone={} failedCount={} lockedUntil={}",
                     user.getId(), maskedPhone, user.getFailedLoginCount(), user.getLockedUntil());
+
+            java.util.Map<String, Object> failMeta = new java.util.LinkedHashMap<>();
+            failMeta.put("reason", "WRONG_PASSWORD");
+            failMeta.put("phone", maskedPhone);
+            failMeta.put("failedCount", user.getFailedLoginCount());
+            if (user.getLockedUntil() != null) {
+                failMeta.put("lockedUntil", user.getLockedUntil().toString());
+            }
+            auditTrailPublisher.publishAs(
+                    user.getId(),
+                    user.getRole().name(),
+                    "USER_LOGIN_FAILED",
+                    "USER",
+                    user.getId().toString(),
+                    failMeta
+            );
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, GENERIC_AUTH_FAILURE_MESSAGE);
         }
 
@@ -144,6 +196,21 @@ public class AuthenticationService {
 
         log.info("AUTH_EVENT=LOGIN_SUCCESS userId={} phone={} role={} sessionId={} deviceId={} previousRefreshTokensRevoked={}",
                 user.getId(), maskedPhone, user.getRole(), sessionId, deviceId, revoked);
+
+        auditTrailPublisher.publishAs(
+                user.getId(),
+                user.getRole().name(),
+                "USER_LOGIN_SUCCESS",
+                "USER",
+                user.getId().toString(),
+                java.util.Map.of(
+                        "phone", maskedPhone,
+                        "role", user.getRole().name(),
+                        "sessionId", sessionId.toString(),
+                        "deviceId", deviceId != null ? deviceId.toString() : "NONE",
+                        "previousRefreshTokensRevoked", revoked
+                )
+        );
 
         LoginResponse body = new LoginResponse(
                 user.getId(),
@@ -225,6 +292,19 @@ public class AuthenticationService {
         activeSessionStore.evictSession(user.getId());
         log.info("AUTH_EVENT=LOGOUT_SUCCESS userId={} phone={} sessionCleared={} revokedRefreshTokens={}",
                 user.getId(), PhoneNormalizer.maskSafe(user.getPhone()), cleared, revoked);
+
+        auditTrailPublisher.publishAs(
+                user.getId(),
+                user.getRole().name(),
+                "USER_LOGOUT",
+                "USER",
+                user.getId().toString(),
+                java.util.Map.of(
+                        "phone", PhoneNormalizer.maskSafe(user.getPhone()),
+                        "sessionCleared", cleared,
+                        "revokedRefreshTokens", revoked
+                )
+        );
     }
 
     private AccessTokenView toView(JwtTokenService.IssuedAccessToken issued, Instant now) {

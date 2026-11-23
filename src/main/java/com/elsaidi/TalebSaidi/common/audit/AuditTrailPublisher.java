@@ -1,6 +1,7 @@
 package com.elsaidi.TalebSaidi.common.audit;
 
 import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
+import com.elsaidi.TalebSaidi.common.security.CorrelationIdHolder;
 import com.elsaidi.TalebSaidi.common.security.RequestIpHolder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -45,7 +47,14 @@ public class AuditTrailPublisher {
             String entityId,
             Map<String, Object> metadata) {
         String safeAction = Objects.requireNonNull(action, "action must not be null");
-        Map<String, Object> safeMeta = metadata != null ? Collections.unmodifiableMap(metadata) : Map.of();
+        Map<String, Object> safeMeta = new LinkedHashMap<>();
+        if (metadata != null) {
+            safeMeta.putAll(metadata);
+        }
+        String correlationId = CorrelationIdHolder.get();
+        if (correlationId != null && !correlationId.isBlank() && !safeMeta.containsKey("correlationId")) {
+            safeMeta.put("correlationId", correlationId);
+        }
         eventPublisher.publishEvent(new AuditRecordEvent(
                 actorId,
                 actorRole,
@@ -53,7 +62,7 @@ public class AuditTrailPublisher {
                 entityType,
                 entityId,
                 RequestIpHolder.get(),
-                safeMeta,
+                Collections.unmodifiableMap(safeMeta),
                 Instant.now()
         ));
     }

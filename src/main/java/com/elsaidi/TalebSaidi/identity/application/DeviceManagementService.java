@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.identity.application;
 
+import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.config.AppProperties;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
@@ -40,6 +41,7 @@ public class DeviceManagementService {
     private final UserRepository userRepository;
     private final ActiveSessionStore activeSessionStore;
     private final AppProperties appProperties;
+    private final AuditTrailPublisher auditTrailPublisher;
 
     /**
      * Verifies or registers the caller's device during login.
@@ -104,6 +106,18 @@ public class DeviceManagementService {
         Device saved = deviceRepository.saveAndFlush(created);
         log.info("AUTH_EVENT=DEVICE_REGISTERED userId={} deviceId={} phone={} label={}",
                 user.getId(), saved.getId(), PhoneNormalizer.maskSafe(user.getPhone()), saved.getLabel());
+
+        auditTrailPublisher.publishAs(
+                user.getId(),
+                user.getRole().name(),
+                "DEVICE_REGISTERED",
+                "DEVICE",
+                saved.getId().toString(),
+                java.util.Map.of(
+                        "label", saved.getLabel() != null ? saved.getLabel() : "",
+                        "phone", PhoneNormalizer.maskSafe(user.getPhone())
+                )
+        );
         return saved.getId();
     }
 
@@ -146,6 +160,19 @@ public class DeviceManagementService {
 
         log.info("AUTH_EVENT=DEVICES_RESET targetUserId={} actorUserId={} phone={} revokedDevices={} revokedRefreshTokens={}",
                 targetUserId, actorUserId, PhoneNormalizer.maskSafe(target.getPhone()), revokedDevices, revokedRefreshTokens);
+
+        auditTrailPublisher.publishAs(
+                actorUserId,
+                null,
+                "DEVICES_RESET",
+                "USER",
+                targetUserId.toString(),
+                java.util.Map.of(
+                        "phone", PhoneNormalizer.maskSafe(target.getPhone()),
+                        "revokedDevicesCount", revokedDevices,
+                        "revokedRefreshTokensCount", revokedRefreshTokens
+                )
+        );
 
         return new DeviceResetResponse(targetUserId, revokedDevices, revokedRefreshTokens, now);
     }

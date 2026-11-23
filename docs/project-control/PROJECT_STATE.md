@@ -1,29 +1,35 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-23 01:10 Cairo Time
+- **Last updated:** 2026-11-23 14:15 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 11: REV-001 (Review State Machine) + REV-002 (Teacher Review Inbox) + REV-003 (Audit Trail & Re-submit) + AUD-001 (Audit Log Append-Only) + REV-004 (In-App Notification Domain) 100% complete, 710+ tests green (15 Flyway migrations V001..V015, 103/103 CrossTenantMatrix, 5/5 ArchUnit, 10/10 Audit & Notification suite, 3/3 Review Workflow suite), ready for commit & push
-- **Current phase / Sprint:** Phase 11_REVIEW_NOTIFICATIONS_AUDIT (5 / 6 DONE: 83.3% COMPLETE) -> Next: AUD-002 (Sensitive Event Auditing) & REV-005 (Notification Center UI)
+- **Git status:** Phase 11: AUD-002 (Sensitive Event Auditing & Correlation ID Propagation) + REV-001 (Review State Machine) + REV-002 (Teacher Review Inbox) + REV-003 (Audit Trail & Re-submit) + AUD-001 (Audit Log Append-Only) + REV-004 (In-App Notification Domain) 100% complete, 717+ tests green (15 Flyway migrations V001..V015, 103/103 CrossTenantMatrix, 5/5 ArchUnit, 10/10 Audit & Notification suite, 7/7 Sensitive Audit suite, 3/3 Review Workflow suite), ready for commit & push
+- **Current phase / Sprint:** Phase 11_REVIEW_NOTIFICATIONS_AUDIT (6 / 6 Backend Tasks DONE: 100% Backend Complete; REV-005 UI scheduled with Frontend Sprint) -> Next: Phase 12_ADMIN_SUPPORT (ADM-001, ADM-004, ADM-002)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 98 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, REV-004, REV-001, REV-002, REV-003)
+- **DONE:** 99 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003)
 - **IN_PROGRESS:** 0
-- **READY:** 1 (AUD-002 in Phase 11)
+- **READY:** 2 (ADM-001, ADM-004 in Phase 12)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 60
-- **MVP gate:** IN PROGRESS (98 of 118 MVP tasks completed — 83.1% MVP completion)
+- **NOT_STARTED:** 59
+- **MVP gate:** IN PROGRESS (99 of 118 MVP tasks completed — 83.9% MVP completion)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `AUD-002` (ربط سجل التدقيق Append-Only بالأحداث الحساسة في المنصة — `D-045`، ص 67-68):
+    1. إنشاء بنية الربط `CorrelationIdHolder` و `CorrelationIdFilter` لاستخلاص أو توليد `Correlation ID` وإعادته في ترويسات الاستجابة `X-Correlation-Id`.
+    2. حقن `correlationId` تلقائياً عبر `AuditTrailPublisher` في 100% من سجلات `audit_log.meta` لتمكين التتبع العابر لكافة الطبقات.
+    3. توسيع `AdminAuditLogController` و `JdbcAuditLogQueryRepository` لدعم فلترة استعلامات المدير عبر `meta->>'correlationId'`.
+    4. تغطية وتدقيق العمليات الحساسة في دورة حياة الحسابات والهوية: `USER_LOGIN_SUCCESS`, `USER_LOGIN_FAILED` (مع PII masking لأرقام الهواتف و anti-enumeration), `USER_LOGOUT`, `REFRESH_TOKEN_REUSE_DETECTED` (بدرجة خطورة `HIGH_SECURITY_ALERT`), `STUDENT_REGISTERED`, `STUDENT_ACCOUNT_ACTIVATED`, `PASSWORD_RESET_COMPLETED`, `USER_SUSPENDED` و `USER_REACTIVATED` (مع تسجيل الحالة السابقة والجديدة), و `DEVICE_REGISTERED` و `DEVICES_RESET`.
+    5. تغطية الاختبارات المؤتمتة عبر `SensitiveWorkflowsAuditIntegrationTest` (7/7 PASS بنسبة 100%).
   - `REV-001` (دورة مراجعة واعتماد المحتوى والامتحانات — `D-044`، قاعدة `BR-02`): آلة حالة صارمة `DRAFT / REJECTED -> PENDING_REVIEW -> APPROVED -> PUBLISHED`. حظر المساعد (`MODERATOR`) نهائياً من الاعتماد أو النشر مع إرجاع `403 MODERATOR_CANNOT_PUBLISH`، وقصر النشر حصرياً على الأستاذ المالك (`TEACHER`).
   - `REV-002` (صندوق بريد مراجعة الأستاذ — `D-044`): استعلام مجمع `UNION ALL` في `JdbcReviewInboxRepository` يدمج الكورسات والدروس والامتحانات ومسارات التعلم المنتظرة للاعتماد (`PENDING_REVIEW`) المعزولة حصرياً بمساحة الأستاذ المالك، مع الفلترة والترقيم بـ `PageResponse` وحساب عداد الشارات الفوري `pending-count`.
   - `REV-003` (سجل أسباب الرفض التدقيقي وإعادة الإرسال — `D-044`): إلزامية تعليل سبب الرفض (`reviewNote` غير فارغ، وإلا `400 REVIEW_NOTE_REQUIRED`). تدوين كافة أحداث المراجعة في جدول `content_reviews` بأسلوب Append-Only غير قابل للحذف لحفظ المسار التدقيقي. تمكين المساعد من استعلام أسباب الرفض وسجل المراجعة، وتصحيح المحتوى، وإعادة إرساله للمراجعة (`SUBMIT`) لتنشئ سجلاً جديداً. حماية استعلامات السجل من ثغرات IDOR بـ 404 (`REVIEW_ENTITY_NOT_FOUND`).
   - `AUD-001` (سجل التدقيق غير القابل للتعديل Append-Only — `D-043`، ص 67-68): فرض قيد Append-Only على جدول `audit_log` على مستوى محرك PostgreSQL بـ Trigger `trg_audit_log_append_only` مانعاً أي `UPDATE` أو `DELETE` نهائياً (خطأ 42501). تعقيم وتشفير/حجب الميتاداتا في `JdbcAuditLogWriter` بحظر وحجب أي مفتاح سري (`password`, `token`, `secret`, `otp`, `credentials`, `authorization`, `cvv`) بـ `"[REDACTED]"` وتقنيع هواتف PII تلقائياً بـ `010****5678`. بناء خدمة `AuditLogQueryService` ووحدة تحكم إدارية `AdminAuditLogController` تحت `/api/v1/admin/audit-logs` محمية حصرياً بـ `@SuperAdminOnly` مع فلاتر كاملة وترقيم موحد `PageResponse`، ونقطة فحص فردية `GET /{id}` تعيد خطأ `AUD-001` (404) عند عدم الوجود.
   - `REV-004` (مركز الإشعارات داخل المنصة وعزل المستخدمين — `D-043`، ص 20، 67-68، 105): بناء موديول الإشعارات الكامل `notification` عبر كتالوج أنواع `NotificationType` ومستودع JDBC يستفيد من الفهارس الجزئية `ix_notif_user` و `ix_notif_unread`. توفير 4 نقاط نهاية للمستخدم المصادق: `GET /api/v1/notifications` مع فلترة `unreadOnly` وترقيم `PageResponse`، و`GET /api/v1/notifications/unread-count` لعداد الشارات، و`PATCH /api/v1/notifications/{id}/read` لتحديد إشعار كمقروء مع حماية Anti-IDOR (إرجاع 404 كود `REV-004` فوراً إن لم يكن الإشعار ملكاً للمستخدم) ومعالجة Idempotent، و`POST /api/v1/notifications/read-all` لتحديث ذري لكافة إشعارات المستخدم.
-- **Next Ready Tasks:** استكمال مهام Phase 11 (`11_REVIEW_NOTIFICATIONS_AUDIT`): `AUD-002` (ربط سجل التدقيق بجميع العمليات الحساسة في المنصة) و `REV-005` (واجهة مركز الإشعارات).
+- **Next Ready Tasks:** الانتقال إلى مهام Phase 12 (`12_ADMIN_SUPPORT`): `ADM-001` (إدارة حسابات الأساتذة من Super Admin) و `ADM-004` (أدوات دعم الطالب)، وتأجيل `REV-005` لسبرنت الواجهات الأمامية.
 
 ## Completed Tasks Summary (98 Tasks)
 | Epic | Task IDs | Scope | Status | Verification Evidence |

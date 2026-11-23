@@ -18,6 +18,7 @@ public interface AuditLogQueryRepository {
             String action,
             String entityType,
             String entityId,
+            String correlationId,
             Instant from,
             Instant to,
             Pageable pageable

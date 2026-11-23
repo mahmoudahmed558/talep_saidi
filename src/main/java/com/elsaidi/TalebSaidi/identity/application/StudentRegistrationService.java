@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.identity.application;
 
+import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
 import com.elsaidi.TalebSaidi.identity.api.OtpDeliveryView;
@@ -41,6 +42,7 @@ public class StudentRegistrationService {
     private final UserRepository userRepository;
     private final OtpDeliveryService otpDeliveryService;
     private final PasswordHashService passwordHashService;
+    private final AuditTrailPublisher auditTrailPublisher;
 
     /**
      * Registers a new student in {@link UserStatus#PENDING} state and dispatches the registration OTP.
@@ -91,6 +93,20 @@ public class StudentRegistrationService {
                 createdAccount.maskedPhone(),
                 request.gradeLevel(),
                 request.governorate().trim());
+
+        auditTrailPublisher.publishAs(
+                createdAccount.id(),
+                createdAccount.role().name(),
+                "STUDENT_REGISTERED",
+                "USER",
+                createdAccount.id().toString(),
+                java.util.Map.of(
+                        "phone", createdAccount.maskedPhone(),
+                        "gradeLevel", request.gradeLevel().name(),
+                        "governorate", request.governorate().trim(),
+                        "hasParentPhone", normalizedParentPhone != null
+                )
+        );
 
         return new StudentRegistrationResponse(
                 createdAccount.id(),
@@ -145,6 +161,18 @@ public class StudentRegistrationService {
 
         log.info("Verified OTP and activated student account userId={} phone={} verifiedAt={}",
                 activated.id(), activated.maskedPhone(), activated.phoneVerifiedAt());
+
+        auditTrailPublisher.publishAs(
+                activated.id(),
+                activated.role().name(),
+                "STUDENT_ACCOUNT_ACTIVATED",
+                "USER",
+                activated.id().toString(),
+                java.util.Map.of(
+                        "phone", activated.maskedPhone(),
+                        "verifiedAt", verified.consumedAt().toString()
+                )
+        );
 
         return activated;
     }

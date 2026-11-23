@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.identity.application;
 
+import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.config.AppProperties;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
@@ -44,6 +45,7 @@ public class RefreshTokenService {
     private final UserRepository userRepository;
     private final ActiveSessionStore activeSessionStore;
     private final AppProperties appProperties;
+    private final AuditTrailPublisher auditTrailPublisher;
 
     public record IssuedRefreshToken(String rawToken, Instant expiresAt, UUID familyId) {
         @Override
@@ -101,6 +103,19 @@ public class RefreshTokenService {
             }
             log.warn("AUTH_EVENT=REFRESH_REUSE_DETECTED userId={} familyId={} familyWasLive={}",
                     existing.getUserId(), existing.getFamilyId(), revoked > 0);
+            auditTrailPublisher.publishAs(
+                    existing.getUserId(),
+                    null,
+                    "REFRESH_TOKEN_REUSE_DETECTED",
+                    "REFRESH_TOKEN_FAMILY",
+                    existing.getFamilyId().toString(),
+                    java.util.Map.of(
+                            "familyId", existing.getFamilyId().toString(),
+                            "revokedTokensCount", revoked,
+                            "familyWasLive", revoked > 0,
+                            "severity", "HIGH_SECURITY_ALERT"
+                    )
+            );
             throw invalid();
         }
         if (existing.getRevokedAt() != null) {
