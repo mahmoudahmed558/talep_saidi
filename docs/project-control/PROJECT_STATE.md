@@ -1,23 +1,35 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-23 15:45 Cairo Time
+- **Last updated:** 2026-11-23 17:55 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 12: ADM-001 (Super Admin Teacher Space Lifecycle & Onboarding) + ADM-004 (Student Support Tools & Lockout Release) completed, 727+ tests green (15 Flyway migrations V001..V015, 102/102 CrossTenantMatrix, 5/5 ArchUnit, 26/26 SupportScope, 10/10 AdminAndSupportIntegrationTest), ready for commit & push
-- **Current phase / Sprint:** Phase 12_ADMIN_SUPPORT (2 / 5 MVP Tasks DONE: 40% Complete; Next: ADM-002, ADM-003, ADM-005)
+- **Git status:** Phase 12: ADM-001, ADM-004, ADM-002 (Platform Settings & Lookups), ADM-003 (Teacher Quota Management) completed, 16 Flyway migrations V001..V016, targeted integration & architecture tests 100% green (27/27 PASS). Ready for ADM-005.
+- **Current phase / Sprint:** Phase 12_ADMIN_SUPPORT (4 / 5 MVP Tasks DONE: 80% Complete; Next: ADM-005)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 101 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001, ADM-004)
+- **DONE:** 103 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001, ADM-004, ADM-002, ADM-003)
 - **IN_PROGRESS:** 0
-- **READY:** 2 (ADM-002, ADM-003 in Phase 12)
+- **READY:** 1 (ADM-005 in Phase 12)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 57
-- **MVP gate:** IN PROGRESS (101 of 118 MVP tasks completed — 85.6% MVP completion)
+- **NOT_STARTED:** 55
+- **MVP gate:** IN PROGRESS (103 of 118 MVP tasks completed — 87.3% MVP completion)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `ADM-002` (إدارة الإعدادات العامة والجداول المرجعية المركزية — `D-047`، ص 20 في المواصفة):
+    1. إنشاء جدول مرجعي عام `platform_lookups` وجدول إعدادات وسياسات المنصة `platform_settings` عبر هجرة Flyway رقم `V016`.
+    2. بذر الصفوف والمواد والمحافظات الـ 27 المصرية مع أولوية فرز محافظات الصعيد (`D-007`) وإعدادات وسياسات الاحتفاظ الافتراضية.
+    3. تطبيق التخزين المؤقت عبر Spring Cache / Redis (`platform_lookups` و `platform_settings`) مع إبطال الكاش فورياً (`@CacheEvict(allEntries = true)`)، وتوفير `CacheErrorHandler` مرن (Fail-Open) للتحول التلقائي لقاعدة البيانات في حال انقطاع Redis دون إطلاق 500.
+    4. قفل تفاؤلي (`@Version`) على الإعدادات لحماية التحديث المتزامن من التضارب وإرجاع `409 BIZ-001`.
+    5. نقاط نهاية عامة للواجهات (`/api/v1/public/settings/config`, `/api/v1/public/lookups`) بدون تسريب أسرار الإدارة، ونقاط تحكم كاملة لـ Super Admin مع توثيق كافة العمليات في `audit_log`.
+  - `ADM-003` (إدارة كوتة وحدود الأساتذة من قبل Super Admin — `D-047`، ص 20 في المواصفة):
+    1. نقطة نهاية Super Admin لتعديل الكوتة: `PUT /api/v1/admin/teachers/{teacherId}/quotas` بقفل تشاؤمي (`PESSIMISTIC_WRITE`).
+    2. منع القيم غير المنطقية أو السالبة (`maxStudents >= 1`, `maxStaff >= 0`, `maxVideoAssets >= 0`, `maxVideoMinutes >= 0`).
+    3. فحص الاستهلاك الحي الفعلي ومنع تخفيض الكوتة إلى ما دون عدد الطلاب المسجلين أو المساعدين النشطين أو أصول/دقائق الفيديو المستخدمة حالياً مع إرجاع `400 ADM-003 (QUOTA_INVALID_VALUE)`.
+    4. اشتراط سبب إداري إلزامي (5 إلى 500 حرف) وتوثيق سجل تدقيق `TEACHER_QUOTA_UPDATED` بالقيم القديمة والجديدة والسبب.
+    5. التحقق عبر الاختبارات المؤتمتة: نجاح 27/27 اختبار تكامل وتوافقية PostgreSQL 18 بنسبة 100%.
   - `ADM-001` (إدارة حسابات ومساحات الأساتذة من قبل Super Admin — `D-046`، ص 10، 20):
     1. تمكين Super Admin من استعراض وبحث مساحات الأساتذة بـ `GET /api/v1/admin/teachers` مع الترقيم والفلترة بحالة المساحة (`ACTIVE`, `SUSPENDED`) والبحث النصي (الاسم، المعرف المختصر slug، المادة) وتجنب مشكلات `lower(bytea)` في PostgreSQL.
     2. إضافة نقطة تأهيل الأساتذة الذرية الشاملة `POST /api/v1/admin/teachers/onboard` لإنشاء حساب الأستاذ (`UserRole.TEACHER`) وتوثيق هاتفه وإنشاء مساحته (`TeacherProfile`) مع إطلاق حدث التدقيق `TEACHER_ACCOUNT_ONBOARDED`.

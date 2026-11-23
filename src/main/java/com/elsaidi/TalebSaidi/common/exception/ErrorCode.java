@@ -123,6 +123,10 @@ public enum ErrorCode {
 
     // Admin & Support Operations (ADM-001..ADM-006)
     TEACHER_SPACE_DELETION_FORBIDDEN("ADM-001", "Permanent deletion of teacher spaces is forbidden; use suspension instead", HttpStatus.BAD_REQUEST),
+    SETTING_NOT_FOUND("ADM-002", "Platform setting not found", HttpStatus.NOT_FOUND),
+    LOOKUP_NOT_FOUND("ADM-002", "Lookup entity not found", HttpStatus.NOT_FOUND),
+    LOOKUP_CODE_ALREADY_EXISTS("ADM-002", "Lookup code already exists for this category", HttpStatus.CONFLICT),
+    QUOTA_INVALID_VALUE("ADM-003", "Quota values cannot be lower than current consumption or negative", HttpStatus.BAD_REQUEST),
     STUDENT_NOT_LOCKED("ADM-004", "Student account is not currently locked", HttpStatus.BAD_REQUEST);
 
     private final String code;

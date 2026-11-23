@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -86,6 +87,16 @@ public class AdminTeacherSpaceController {
             @PathVariable UUID teacherId) {
         TeacherQuotaUsageView usage = teacherQuotaService.getQuotaUsage(teacherId);
         return ResponseEntity.ok(ApiResponse.success("Teacher space quotas retrieved successfully", usage));
+    }
+
+    @PutMapping("/{teacherId}/quotas")
+    @Operation(summary = "Update teacher space quota limits with mandatory audit reason (ADM-003)")
+    public ResponseEntity<ApiResponse<TeacherQuotaUsageView>> updateTeacherQuotas(
+            @PathVariable UUID teacherId,
+            @Valid @RequestBody UpdateTeacherQuotasRequest request,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        TeacherQuotaUsageView updated = teacherQuotaService.updateTeacherQuotas(teacherId, request, actor);
+        return ResponseEntity.ok(ApiResponse.success("Teacher space quotas updated successfully", updated));
     }
 
     @PatchMapping("/{teacherId}/activate")

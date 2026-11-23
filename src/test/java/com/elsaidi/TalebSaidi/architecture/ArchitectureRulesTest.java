@@ -26,7 +26,8 @@ public class ArchitectureRulesTest {
                             "com.elsaidi.TalebSaidi.grading..",
                             "com.elsaidi.TalebSaidi.review..",
                             "com.elsaidi.TalebSaidi.notification..",
-                            "com.elsaidi.TalebSaidi.audit.."
+                            "com.elsaidi.TalebSaidi.audit..",
+                            "com.elsaidi.TalebSaidi.platform.."
                     )
                     .because("Common module must be completely independent of all business modules");
 

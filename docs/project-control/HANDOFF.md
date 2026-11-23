@@ -1,6 +1,6 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-23 15:45 Cairo Time
+- **Handoff timestamp:** 2026-11-23 17:55 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Canonical execution kit path:** `D:\elsaidi_ya_3am\TalebSaidi_SpringBoot_Mahmoud_Kit`
@@ -8,10 +8,22 @@
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Phase 12: ADM-001 (Teacher Account & Space Management by Super Admin) + ADM-004 (Student Support Operations & Bound Assistance) 100% complete, 727+ tests green (15 Flyway migrations V001..V015, 102/102 CrossTenantMatrix, 5/5 ArchUnit, 10/10 AdminAndSupportIntegrationTest, 26/26 SupportScopeIntegrationTest), ready for commit & push.
+- **Git status:** Phase 12: ADM-001, ADM-004, ADM-002, ADM-003 100% complete, 16 Flyway migrations V001..V016, 27/27 targeted integration & architecture tests green, ready for commit & push.
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
+  - `ADM-002` (إدارة الإعدادات العامة والجداول المرجعية المركزية — `D-047`، ص 20 في المواصفة):
+    1. إنشاء جدول `platform_lookups` وجدول `platform_settings` عبر هجرة Flyway رقم `V016`.
+    2. بذر الصفوف والمواد والمحافظات الـ 27 المصرية مع أولوية فرز محافظات الصعيد (`D-007`) وإعدادات وسياسات الاحتفاظ الافتراضية.
+    3. تطبيق التخزين المؤقت عبر Spring Cache / Redis (`platform_lookups` و `platform_settings`) مع إبطال الكاش فورياً (`@CacheEvict(allEntries = true)`)، وتوفير `CacheErrorHandler` مرن (Fail-Open) للتحول التلقائي لقاعدة البيانات في حال انقطاع Redis دون إطلاق 500.
+    4. قفل تفاؤلي (`@Version`) على الإعدادات لحماية التحديث المتزامن من التضارب وإرجاع `409 BIZ-001`.
+    5. نقاط نهاية عامة للواجهات (`/api/v1/public/settings/config`, `/api/v1/public/lookups`) بدون تسريب أسرار الإدارة، ونقاط تحكم كاملة لـ Super Admin مع توثيق كافة العمليات في `audit_log`.
+  - `ADM-003` (إدارة كوتة وحدود الأساتذة من قبل Super Admin — `D-047`، ص 20 في المواصفة):
+    1. نقطة نهاية Super Admin لتعديل الكوتة: `PUT /api/v1/admin/teachers/{teacherId}/quotas` بقفل تشاؤمي (`PESSIMISTIC_WRITE`).
+    2. منع القيم غير المنطقية أو السالبة (`maxStudents >= 1`, `maxStaff >= 0`, `maxVideoAssets >= 0`, `maxVideoMinutes >= 0`).
+    3. فحص الاستهلاك الحي الفعلي ومنع تخفيض الكوتة إلى ما دون عدد الطلاب المسجلين أو المساعدين النشطين أو أصول/دقائق الفيديو المستخدمة حالياً مع إرجاع `400 ADM-003 (QUOTA_INVALID_VALUE)`.
+    4. اشتراط سبب إداري إلزامي (5 إلى 500 حرف) وتوثيق سجل تدقيق `TEACHER_QUOTA_UPDATED` بالقيم القديمة والجديدة والسبب.
+    5. التحقق عبر الاختبارات المؤتمتة: نجاح 27/27 اختبار تكامل وتوافقية PostgreSQL 18 بنسبة 100%.
   - `ADM-001` (إدارة حسابات الأساتذة من قبل Super Admin — `D-046`، قاعدة `BR-13`، ص 10، 20):
     1. توفير وحدة تحكم إدارية عليا `AdminTeacherSpaceController` تحت `/api/v1/admin/teachers` محمية حصرياً بـ `@SuperAdminOnly`.
     2. دعم استعراض وفلترة وبحث حسابات ومساحات الأساتذة مع الترقيم الموحد `PageResponse` وفلترة الحالة والبحث النصي في الاسم واسم المستخدم والمساحة (`TeacherProfileRepository`: دوال منفصلة لتجنب خطأ `lower(bytea)` في PostgreSQL).
@@ -25,9 +37,9 @@
     4. فك القفل المؤقت الناتج عن محاولات تسجيل الدخول الفاشلة (`POST .../unlock`) وتصفير عداد المحاولات الفاشلة مع تدقيق إلزامي `SUPPORT_STUDENT_UNLOCKED`.
     5. فحص تفاصيل جلسة الطالب وأجهزته وحالة قفله (`GET .../session`) ونموذج عرض مقنع `SupportStudentSessionView` دون تسريب أي أسرار أو UUID الجلسة أو التوكنات، مع تدقيق الاستعراض.
     6. التحقق من حظر فريق الدعم من الوصول للأسرار أو تعديل الكورسات أو الامتحانات عبر اختبارات سلبية شاملة `SupportScopeIntegrationTest`.
-- **Phase 12_ADMIN_SUPPORT Status:** **2 / 5 MVP BACKEND TASKS COMPLETED (ADM-001, ADM-004)**.
-- **Next Task IDs:** استكمال Phase 12 (`12_ADMIN_SUPPORT`): `ADM-002` (إدارة الإعدادات العامة للمنصة — Global Platform Settings) و/أو `ADM-003` (إدارة حدود وكوتة الأساتذة — Teacher Quota Management) و `ADM-005` (Health Dashboard).
-- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/12_ADMIN_SUPPORT/ADM-002__EXECUTE.md`.
+- **Phase 12_ADMIN_SUPPORT Status:** **4 / 5 MVP BACKEND TASKS COMPLETED (ADM-001, ADM-004, ADM-002, ADM-003)**.
+- **Next Task IDs:** إنهاء Phase 12 (`12_ADMIN_SUPPORT`): `ADM-005` (Health Dashboard & Support Operations: Actuator metrics bridge, aggregated safe system health view).
+- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/12_ADMIN_SUPPORT/ADM-005__EXECUTE.md`.
 
 ## Work Performed Up to This Checkpoint
 | Epic | Completed Tasks | Key Deliverables | Test Evidence |
