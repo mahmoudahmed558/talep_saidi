@@ -1,6 +1,6 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-23 17:55 Cairo Time
+- **Handoff timestamp:** 2026-11-23 18:40 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Canonical execution kit path:** `D:\elsaidi_ya_3am\TalebSaidi_SpringBoot_Mahmoud_Kit`
@@ -8,10 +8,17 @@
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Phase 12: ADM-001, ADM-004, ADM-002, ADM-003 100% complete, 16 Flyway migrations V001..V016, 27/27 targeted integration & architecture tests green, ready for commit & push.
+- **Git status:** Phase 12 (12_ADMIN_SUPPORT) 100% COMPLETE! All 5 MVP tasks completed (ADM-001, ADM-002, ADM-003, ADM-004, ADM-005). 16 Flyway migrations V001..V016, 15/15 AdminHealthDashboard & architecture tests 100% green. Ready for commit & push, ready for Phase 13 (Front-End React RTL App).
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
+  - `ADM-005` (Health Dashboard وعمليات الدعم — `D-048`، ص 20، 115-120):
+    1. توفير وحدة تحكم إدارية عليا `AdminHealthDashboardController` تحت `/api/v1/admin/health` محمية حصرياً بـ `@SuperAdminOnly`.
+    2. خدمة تجميع مؤشرات الصحة التشغيلية `SystemHealthDashboardService` تراقب اتصال PostgreSQL ومجمع اتصالات HikariCP النشطة والخاملة، واتصال Redis في وضعية Fail-Open المرنة، ومساحة التخزين، واستهلاك ذاكرة JVM والخيوط، ومقاييس المعالج عبر Micrometer.
+    3. مراقبة تأخر المهام المجدولة الموزعة عبر استعلام جدول `shedlock` لحساب زمن التأخير وحالة المهام.
+    4. الامتثال التام لمعيار القبول (Zero Infrastructure Secrets Leakage) مع توفير نقاط فحص سريع للحيوية والجاهزية (`/live`, `/ready`).
+    5. تأمين نقطة `/actuator/health` للعامة بحيث تعيد فقط الحالة العامة دون تفاصيل، وحظر أي استعلام غير مصرح لنقاط `/actuator/**` الحساسة.
+    6. التحقق عبر الاختبارات المؤتمتة: نجاح 15/15 اختباراً في `AdminHealthDashboardIntegrationTest` و `ArchitectureRulesTest`.
   - `ADM-002` (إدارة الإعدادات العامة والجداول المرجعية المركزية — `D-047`، ص 20 في المواصفة):
     1. إنشاء جدول `platform_lookups` وجدول `platform_settings` عبر هجرة Flyway رقم `V016`.
     2. بذر الصفوف والمواد والمحافظات الـ 27 المصرية مع أولوية فرز محافظات الصعيد (`D-007`) وإعدادات وسياسات الاحتفاظ الافتراضية.
@@ -37,9 +44,9 @@
     4. فك القفل المؤقت الناتج عن محاولات تسجيل الدخول الفاشلة (`POST .../unlock`) وتصفير عداد المحاولات الفاشلة مع تدقيق إلزامي `SUPPORT_STUDENT_UNLOCKED`.
     5. فحص تفاصيل جلسة الطالب وأجهزته وحالة قفله (`GET .../session`) ونموذج عرض مقنع `SupportStudentSessionView` دون تسريب أي أسرار أو UUID الجلسة أو التوكنات، مع تدقيق الاستعراض.
     6. التحقق من حظر فريق الدعم من الوصول للأسرار أو تعديل الكورسات أو الامتحانات عبر اختبارات سلبية شاملة `SupportScopeIntegrationTest`.
-- **Phase 12_ADMIN_SUPPORT Status:** **4 / 5 MVP BACKEND TASKS COMPLETED (ADM-001, ADM-004, ADM-002, ADM-003)**.
-- **Next Task IDs:** إنهاء Phase 12 (`12_ADMIN_SUPPORT`): `ADM-005` (Health Dashboard & Support Operations: Actuator metrics bridge, aggregated safe system health view).
-- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/12_ADMIN_SUPPORT/ADM-005__EXECUTE.md`.
+- **Phase 12_ADMIN_SUPPORT Status:** **5 / 5 MVP BACKEND TASKS COMPLETED (ADM-001, ADM-002, ADM-003, ADM-004, ADM-005) — 100% PHASE 12 MVP COMPLETE**.
+- **Next Task IDs:** البدء في المرحلة 13 (`13_FRONTEND`): `FE-001` (إنشاء تطبيق React / Vite / TypeScript / Tailwind CSS مع دعم RTL والخطوط العربية وأدوات التوجيه وإدارة الحالة).
+- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/13_FRONTEND/FE-001__EXECUTE.md`.
 
 ## Work Performed Up to This Checkpoint
 | Epic | Completed Tasks | Key Deliverables | Test Evidence |

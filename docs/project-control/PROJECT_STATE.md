@@ -1,23 +1,30 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-23 17:55 Cairo Time
+- **Last updated:** 2026-11-23 18:40 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 12: ADM-001, ADM-004, ADM-002 (Platform Settings & Lookups), ADM-003 (Teacher Quota Management) completed, 16 Flyway migrations V001..V016, targeted integration & architecture tests 100% green (27/27 PASS). Ready for ADM-005.
-- **Current phase / Sprint:** Phase 12_ADMIN_SUPPORT (4 / 5 MVP Tasks DONE: 80% Complete; Next: ADM-005)
+- **Git status:** Phase 12 (12_ADMIN_SUPPORT) 100% COMPLETE! All 5 MVP tasks DONE (ADM-001, ADM-002, ADM-003, ADM-004, ADM-005). 16 Flyway migrations V001..V016, all integration, security, and architecture test suites 100% green. Ready for Phase 13 (Front-End React RTL App).
+- **Current phase / Sprint:** Phase 12_ADMIN_SUPPORT (5 / 5 MVP Tasks DONE: 100% Complete; Next: Phase 13_FRONTEND: FE-001)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 103 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001, ADM-004, ADM-002, ADM-003)
+- **DONE:** 104 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001, ADM-004, ADM-002, ADM-003, ADM-005)
 - **IN_PROGRESS:** 0
-- **READY:** 1 (ADM-005 in Phase 12)
+- **READY:** 1 (Phase 13_FRONTEND: FE-001)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 55
-- **MVP gate:** IN PROGRESS (103 of 118 MVP tasks completed — 87.3% MVP completion)
+- **NOT_STARTED:** 54
+- **MVP gate:** IN PROGRESS (104 of 118 MVP tasks completed — 88.1% MVP completion)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `ADM-005` (لوحة صحة النظام التشغيلية ومراقبة البنية التحتية — `D-048`، ص 20، 115-120):
+    1. توفير وحدة تحكم إدارية عليا `AdminHealthDashboardController` تحت `/api/v1/admin/health` محمية حصرياً بـ `@SuperAdminOnly`.
+    2. خدمة تجميع مؤشرات الصحة التشغيلية `SystemHealthDashboardService` تراقب اتصال PostgreSQL ومجمع اتصالات HikariCP النشطة والخاملة، واتصال Redis في وضعية Fail-Open المرنة، ومساحة التخزين، واستهلاك ذاكرة JVM والخيوط، ومقاييس المعالج عبر Micrometer.
+    3. مراقبة تأخر المهام المجدولة الموزعة عبر استعلام جدول `shedlock` لحساب زمن التأخير وحالة المهام.
+    4. الامتثال التام لمعيار القبول (Zero Infrastructure Secrets Leakage) مع توفير نقاط فحص سريع للحيوية والجاهزية (`/live`, `/ready`).
+    5. تأمين نقطة `/actuator/health` للعامة بحيث تعيد فقط الحالة العامة دون تفاصيل، وحظر أي استعلام غير مصرح لنقاط `/actuator/**` الحساسة.
+    6. التحقق عبر الاختبارات المؤتمتة: نجاح 15/15 اختباراً في `AdminHealthDashboardIntegrationTest` و `ArchitectureRulesTest`.
   - `ADM-002` (إدارة الإعدادات العامة والجداول المرجعية المركزية — `D-047`، ص 20 في المواصفة):
     1. إنشاء جدول مرجعي عام `platform_lookups` وجدول إعدادات وسياسات المنصة `platform_settings` عبر هجرة Flyway رقم `V016`.
     2. بذر الصفوف والمواد والمحافظات الـ 27 المصرية مع أولوية فرز محافظات الصعيد (`D-007`) وإعدادات وسياسات الاحتفاظ الافتراضية.
