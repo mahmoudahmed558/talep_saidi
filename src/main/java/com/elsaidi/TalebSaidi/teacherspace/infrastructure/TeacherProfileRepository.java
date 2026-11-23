@@ -2,6 +2,8 @@ package com.elsaidi.TalebSaidi.teacherspace.infrastructure;
 
 import com.elsaidi.TalebSaidi.teacherspace.domain.TeacherProfile;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -32,4 +34,20 @@ public interface TeacherProfileRepository extends JpaRepository<TeacherProfile, 
 
     @Query("SELECT t FROM TeacherProfile t WHERE t.userId IN :userIds AND t.status = com.elsaidi.TalebSaidi.teacherspace.domain.TeacherStatus.ACTIVE")
     java.util.List<TeacherProfile> findActiveTeachersByIds(@Param("userIds") java.util.Collection<UUID> userIds);
+
+    Page<TeacherProfile> findByStatus(com.elsaidi.TalebSaidi.teacherspace.domain.TeacherStatus status, Pageable pageable);
+
+    @Query("SELECT t FROM TeacherProfile t WHERE LOWER(t.displayName) LIKE :pattern " +
+           "OR LOWER(t.slug) LIKE :pattern " +
+           "OR LOWER(t.subject) LIKE :pattern")
+    Page<TeacherProfile> searchByPattern(@Param("pattern") String pattern, Pageable pageable);
+
+    @Query("SELECT t FROM TeacherProfile t WHERE t.status = :status AND (" +
+           "LOWER(t.displayName) LIKE :pattern " +
+           "OR LOWER(t.slug) LIKE :pattern " +
+           "OR LOWER(t.subject) LIKE :pattern)")
+    Page<TeacherProfile> searchByStatusAndPattern(
+            @Param("status") com.elsaidi.TalebSaidi.teacherspace.domain.TeacherStatus status,
+            @Param("pattern") String pattern,
+            Pageable pageable);
 }

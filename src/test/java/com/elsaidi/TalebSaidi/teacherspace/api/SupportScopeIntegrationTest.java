@@ -149,11 +149,14 @@ class SupportScopeIntegrationTest {
     static Stream<Arguments> forbiddenEndpointsForSupport() {
         return Stream.of(
                 // SUPER_ADMIN routes
+                Arguments.of("GET", "/api/v1/admin/teachers", null),
                 Arguments.of("POST", "/api/v1/admin/teachers", "{}"),
+                Arguments.of("POST", "/api/v1/admin/teachers/onboard", "{}"),
                 Arguments.of("GET", "/api/v1/admin/teachers/{teacherId}", null),
                 Arguments.of("PATCH", "/api/v1/admin/teachers/{teacherId}/activate", null),
                 Arguments.of("PATCH", "/api/v1/admin/teachers/{teacherId}/suspend", null),
                 Arguments.of("PATCH", "/api/v1/admin/teachers/{teacherId}/limits", "{\"maxStudents\":100,\"maxStaff\":5}"),
+                Arguments.of("DELETE", "/api/v1/admin/teachers/{teacherId}", null),
                 Arguments.of("GET", "/api/v1/admin/teachers/{teacherId}/quotas", null),
                 Arguments.of("POST", "/api/v1/admin/users/{studentId}/suspend", null),
                 Arguments.of("POST", "/api/v1/admin/users/{studentId}/reactivate", null),

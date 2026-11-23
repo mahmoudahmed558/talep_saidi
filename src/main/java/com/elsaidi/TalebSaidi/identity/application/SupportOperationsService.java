@@ -8,6 +8,7 @@ import com.elsaidi.TalebSaidi.common.security.SupportPermission;
 import com.elsaidi.TalebSaidi.identity.api.DeviceResetResponse;
 import com.elsaidi.TalebSaidi.identity.api.OtpDeliveryView;
 import com.elsaidi.TalebSaidi.identity.api.SupportScopeView;
+import com.elsaidi.TalebSaidi.identity.api.SupportStudentSessionView;
 import com.elsaidi.TalebSaidi.identity.api.SupportStudentSummaryView;
 import com.elsaidi.TalebSaidi.identity.domain.OtpPurpose;
 import com.elsaidi.TalebSaidi.identity.domain.PhoneNormalizer;
@@ -21,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -157,6 +160,62 @@ public class SupportOperationsService {
                 )
         );
         return view;
+    }
+
+    @Transactional(noRollbackFor = BusinessException.class)
+    public SupportStudentSummaryView unlockStudentAccount(UUID studentId, String rawReason, AuthenticatedUser actor) {
+        String reason = validateReason(rawReason);
+        User target = findAndAssertStudentTarget(studentId, actor, reason, "UNLOCK_STUDENT");
+
+        target.clearLockout();
+        userRepository.save(target);
+
+        auditTrailPublisher.publishAs(
+                actor.userId(),
+                actor.role(),
+                "SUPPORT_STUDENT_UNLOCKED",
+                "USER",
+                studentId.toString(),
+                Map.of(
+                        "reason", reason,
+                        "maskedPhone", PhoneNormalizer.maskSafe(target.getPhone())
+                )
+        );
+        return toSupportStudentView(target);
+    }
+
+    @Transactional(noRollbackFor = BusinessException.class)
+    public SupportStudentSessionView getStudentSessionDetails(UUID studentId, String rawReason, AuthenticatedUser actor) {
+        String reason = validateReason(rawReason);
+        User target = findAndAssertStudentTarget(studentId, actor, reason, "VIEW_SESSION_DETAILS");
+
+        long activeDevices = deviceManagementService.countActiveDevices(target.getId());
+        boolean isLocked = target.isLocked(Instant.now());
+
+        auditTrailPublisher.publishAs(
+                actor.userId(),
+                actor.role(),
+                "SUPPORT_STUDENT_SESSION_VIEW",
+                "USER",
+                studentId.toString(),
+                Map.of(
+                        "reason", reason,
+                        "maskedPhone", PhoneNormalizer.maskSafe(target.getPhone()),
+                        "hasActiveSession", target.getActiveSessionId() != null,
+                        "activeDevices", activeDevices,
+                        "isLocked", isLocked
+                )
+        );
+
+        return new SupportStudentSessionView(
+                target.getId(),
+                PhoneNormalizer.maskSafe(target.getPhone()),
+                target.getActiveSessionId() != null,
+                activeDevices,
+                target.getFailedLoginCount(),
+                isLocked,
+                target.getLockedUntil()
+        );
     }
 
     private User findAndAssertStudentTarget(UUID studentId, AuthenticatedUser actor, String reason, String attemptedOp) {

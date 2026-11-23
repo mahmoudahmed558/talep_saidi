@@ -1,8 +1,10 @@
 package com.elsaidi.TalebSaidi.teacherspace.application;
 
+import com.elsaidi.TalebSaidi.common.api.PageResponse;
 import com.elsaidi.TalebSaidi.common.audit.AuditTrailPublisher;
 import com.elsaidi.TalebSaidi.common.exception.BusinessException;
 import com.elsaidi.TalebSaidi.common.exception.ErrorCode;
+import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
 import com.elsaidi.TalebSaidi.common.security.StaffPermission;
 import com.elsaidi.TalebSaidi.common.security.TenantDatabaseSessionHelper;
 import com.elsaidi.TalebSaidi.identity.api.UserAccountView;
@@ -12,7 +14,9 @@ import com.elsaidi.TalebSaidi.identity.application.UserLifecycleService;
 import com.elsaidi.TalebSaidi.identity.domain.UserRole;
 import com.elsaidi.TalebSaidi.teacherspace.api.CreateTeacherSpaceRequest;
 import com.elsaidi.TalebSaidi.teacherspace.api.InviteStaffRequest;
+import com.elsaidi.TalebSaidi.teacherspace.api.OnboardTeacherRequest;
 import com.elsaidi.TalebSaidi.teacherspace.api.PublicTeacherProfileView;
+import com.elsaidi.TalebSaidi.teacherspace.api.TeacherAdminView;
 import com.elsaidi.TalebSaidi.teacherspace.api.TeacherProfileView;
 import com.elsaidi.TalebSaidi.teacherspace.api.TeacherStaffView;
 import com.elsaidi.TalebSaidi.teacherspace.api.TeamMemberView;
@@ -21,12 +25,17 @@ import com.elsaidi.TalebSaidi.teacherspace.api.UpdateTeacherProfileRequest;
 import com.elsaidi.TalebSaidi.teacherspace.domain.StaffPermissionGrant;
 import com.elsaidi.TalebSaidi.teacherspace.domain.TeacherProfile;
 import com.elsaidi.TalebSaidi.teacherspace.domain.TeacherStaff;
+import com.elsaidi.TalebSaidi.teacherspace.domain.TeacherStatus;
 import com.elsaidi.TalebSaidi.teacherspace.infrastructure.StaffPermissionRepository;
 import com.elsaidi.TalebSaidi.teacherspace.infrastructure.TeacherProfileRepository;
 import com.elsaidi.TalebSaidi.teacherspace.infrastructure.TeacherStaffRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -99,24 +108,175 @@ public class TeacherSpaceService {
         return toProfileView(saved);
     }
 
+    @Transactional(readOnly = true)
+    public PageResponse<TeacherAdminView> listTeacherSpaces(TeacherStatus status, String query, int page, int size) {
+        int boundedPage = Math.max(0, page);
+        int boundedSize = Math.max(1, Math.min(size, 100));
+        Pageable pageable = PageRequest.of(boundedPage, boundedSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
+        String pattern = (cleanQuery != null) ? "%" + cleanQuery.toLowerCase() + "%" : null;
+        Page<TeacherProfile> profilesPage;
+        if (status != null && pattern != null) {
+            profilesPage = teacherProfileRepository.searchByStatusAndPattern(status, pattern, pageable);
+        } else if (status != null) {
+            profilesPage = teacherProfileRepository.findByStatus(status, pageable);
+        } else if (pattern != null) {
+            profilesPage = teacherProfileRepository.searchByPattern(pattern, pageable);
+        } else {
+            profilesPage = teacherProfileRepository.findAll(pageable);
+        }
+
+        List<UUID> userIds = profilesPage.getContent().stream().map(TeacherProfile::getUserId).toList();
+        Map<UUID, UserSummaryView> summaries = userLifecycleService.getSummariesByIds(userIds);
+
+        List<TeacherAdminView> items = profilesPage.getContent().stream().map(profile -> {
+            UserSummaryView summary = summaries.get(profile.getUserId());
+            String fullName = summary != null ? summary.fullName() : profile.getDisplayName();
+            String maskedPhone = summary != null ? summary.maskedPhone() : null;
+            return new TeacherAdminView(
+                    profile.getUserId(),
+                    fullName,
+                    maskedPhone,
+                    null,
+                    profile.getDisplayName(),
+                    profile.getSlug(),
+                    profile.getSubject(),
+                    profile.getBio(),
+                    profile.getStatus(),
+                    profile.getMaxStudents(),
+                    profile.getMaxStaff(),
+                    profile.getMaxVideoAssets(),
+                    profile.getMaxVideoMinutes(),
+                    profile.getCreatedAt()
+            );
+        }).toList();
+
+        return PageResponse.<TeacherAdminView>builder()
+                .items(items)
+                .page(profilesPage.getNumber())
+                .size(profilesPage.getSize())
+                .totalElements(profilesPage.getTotalElements())
+                .totalPages(profilesPage.getTotalPages())
+                .first(profilesPage.isFirst())
+                .last(profilesPage.isLast())
+                .build();
+    }
+
     @Transactional
-    public TeacherProfileView activateTeacherSpace(UUID teacherId) {
+    public TeacherProfileView onboardTeacher(OnboardTeacherRequest request, AuthenticatedUser actor) {
+        String normalizedPhone = com.elsaidi.TalebSaidi.identity.domain.PhoneNormalizer.normalize(request.phone());
+        String normalizedSlug = TeacherProfile.normalizeAndValidateSlug(request.slug());
+
+        if (teacherProfileRepository.existsBySlug(normalizedSlug)) {
+            throw new BusinessException(ErrorCode.TEACHER_SLUG_ALREADY_EXISTS, "Slug '" + normalizedSlug + "' is already in use");
+        }
+
+        String passwordHash = passwordHashService.hash(request.password());
+        UserAccountView account = userLifecycleService.createAccount(
+                normalizedPhone,
+                request.email(),
+                passwordHash,
+                request.fullName(),
+                UserRole.TEACHER,
+                true
+        );
+
+        int maxStudents = request.maxStudents() != null ? request.maxStudents() : TeacherProfile.DEFAULT_MAX_STUDENTS;
+        int maxStaff = request.maxStaff() != null ? request.maxStaff() : TeacherProfile.DEFAULT_MAX_STAFF;
+        int maxVideoAssets = request.maxVideoAssets() != null ? request.maxVideoAssets() : TeacherProfile.DEFAULT_MAX_VIDEO_ASSETS;
+        int maxVideoMinutes = request.maxVideoMinutes() != null ? request.maxVideoMinutes() : TeacherProfile.DEFAULT_MAX_VIDEO_MINUTES;
+
+        TeacherProfile profile = TeacherProfile.create(
+                account.id(),
+                request.fullName(),
+                normalizedSlug,
+                request.subject(),
+                request.bio(),
+                maxStudents,
+                maxStaff,
+                maxVideoAssets,
+                maxVideoMinutes
+        );
+
+        TeacherProfile saved = teacherProfileRepository.saveAndFlush(profile);
+
+        auditTrailPublisher.publishAs(
+                actor != null ? actor.userId() : null,
+                actor != null ? actor.role() : "SUPER_ADMIN",
+                "TEACHER_ACCOUNT_ONBOARDED",
+                "TEACHER_PROFILE",
+                saved.getUserId().toString(),
+                Map.of(
+                        "slug", saved.getSlug(),
+                        "phone", com.elsaidi.TalebSaidi.identity.domain.PhoneNormalizer.maskSafe(normalizedPhone),
+                        "maxStudents", saved.getMaxStudents(),
+                        "maxStaff", saved.getMaxStaff()
+                )
+        );
+
+        log.info("Super Admin onboarded new teacher: teacherId={}, slug={}", saved.getUserId(), saved.getSlug());
+        return toProfileView(saved);
+    }
+
+    @Transactional
+    public TeacherProfileView activateTeacherSpace(UUID teacherId, AuthenticatedUser actor) {
         TeacherProfile profile = findTeacherProfileOrThrow(teacherId);
+        TeacherStatus previousStatus = profile.getStatus();
         profile.activate();
         TeacherProfile saved = teacherProfileRepository.saveAndFlush(profile);
-        auditTrailPublisher.publish("TEACHER_SPACE_ACTIVATED", "TEACHER_PROFILE", teacherId.toString(), Map.of());
+
+        userLifecycleService.reactivateAccount(teacherId);
+
+        auditTrailPublisher.publishAs(
+                actor != null ? actor.userId() : null,
+                actor != null ? actor.role() : "SUPER_ADMIN",
+                "TEACHER_SPACE_ACTIVATED",
+                "TEACHER_PROFILE",
+                teacherId.toString(),
+                Map.of(
+                        "previousStatus", previousStatus.name(),
+                        "newStatus", TeacherStatus.ACTIVE.name()
+                )
+        );
         log.info("Activated teacher space tenant: teacherId={}", teacherId);
         return toProfileView(saved);
     }
 
     @Transactional
-    public TeacherProfileView suspendTeacherSpace(UUID teacherId) {
+    public TeacherProfileView activateTeacherSpace(UUID teacherId) {
+        return activateTeacherSpace(teacherId, null);
+    }
+
+    @Transactional
+    public TeacherProfileView suspendTeacherSpace(UUID teacherId, String reason, AuthenticatedUser actor) {
         TeacherProfile profile = findTeacherProfileOrThrow(teacherId);
+        TeacherStatus previousStatus = profile.getStatus();
         profile.suspend();
         TeacherProfile saved = teacherProfileRepository.saveAndFlush(profile);
-        auditTrailPublisher.publish("TEACHER_SPACE_SUSPENDED", "TEACHER_PROFILE", teacherId.toString(), Map.of());
-        log.warn("Suspended teacher space tenant: teacherId={}", teacherId);
+
+        userLifecycleService.suspendAccount(teacherId);
+
+        String operationalReason = (reason != null && !reason.isBlank()) ? reason.trim() : "Super Admin administrative suspension";
+        auditTrailPublisher.publishAs(
+                actor != null ? actor.userId() : null,
+                actor != null ? actor.role() : "SUPER_ADMIN",
+                "TEACHER_SPACE_SUSPENDED",
+                "TEACHER_PROFILE",
+                teacherId.toString(),
+                Map.of(
+                        "previousStatus", previousStatus.name(),
+                        "newStatus", TeacherStatus.SUSPENDED.name(),
+                        "reason", operationalReason
+                )
+        );
+        log.warn("Suspended teacher space tenant: teacherId={}, reason={}", teacherId, operationalReason);
         return toProfileView(saved);
+    }
+
+    @Transactional
+    public TeacherProfileView suspendTeacherSpace(UUID teacherId) {
+        return suspendTeacherSpace(teacherId, "Super Admin administrative suspension", null);
     }
 
     @Transactional

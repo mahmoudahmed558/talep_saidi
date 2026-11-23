@@ -85,4 +85,26 @@ public class SupportOperationsController {
                 studentId, request.purpose(), request.reason(), actor);
         return ResponseEntity.ok(ApiResponse.success("OTP re-dispatched successfully", view));
     }
+
+    @PostMapping("/students/{studentId}/unlock")
+    @Operation(summary = "Unlock a temporarily locked STUDENT account caused by failed login attempts (audited)")
+    public ResponseEntity<ApiResponse<SupportStudentSummaryView>> unlockStudentAccount(
+            @PathVariable UUID studentId,
+            @Valid @RequestBody SupportActionReasonRequest request,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        SupportStudentSummaryView view = supportOperationsService.unlockStudentAccount(
+                studentId, request.reason(), actor);
+        return ResponseEntity.ok(ApiResponse.success("Student account unlocked successfully", view));
+    }
+
+    @GetMapping("/students/{studentId}/session")
+    @Operation(summary = "Inspect redacted active session and device status for a STUDENT account (audited)")
+    public ResponseEntity<ApiResponse<SupportStudentSessionView>> getStudentSessionDetails(
+            @PathVariable UUID studentId,
+            @RequestParam(name = "reason", required = false) String reason,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        SupportStudentSessionView view = supportOperationsService.getStudentSessionDetails(
+                studentId, reason, actor);
+        return ResponseEntity.ok(ApiResponse.success("Student session details retrieved successfully", view));
+    }
 }

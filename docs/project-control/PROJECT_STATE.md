@@ -1,23 +1,36 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-23 14:15 Cairo Time
+- **Last updated:** 2026-11-23 15:45 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 11: AUD-002 (Sensitive Event Auditing & Correlation ID Propagation) + REV-001 (Review State Machine) + REV-002 (Teacher Review Inbox) + REV-003 (Audit Trail & Re-submit) + AUD-001 (Audit Log Append-Only) + REV-004 (In-App Notification Domain) 100% complete, 717+ tests green (15 Flyway migrations V001..V015, 103/103 CrossTenantMatrix, 5/5 ArchUnit, 10/10 Audit & Notification suite, 7/7 Sensitive Audit suite, 3/3 Review Workflow suite), ready for commit & push
-- **Current phase / Sprint:** Phase 11_REVIEW_NOTIFICATIONS_AUDIT (6 / 6 Backend Tasks DONE: 100% Backend Complete; REV-005 UI scheduled with Frontend Sprint) -> Next: Phase 12_ADMIN_SUPPORT (ADM-001, ADM-004, ADM-002)
+- **Git status:** Phase 12: ADM-001 (Super Admin Teacher Space Lifecycle & Onboarding) + ADM-004 (Student Support Tools & Lockout Release) completed, 727+ tests green (15 Flyway migrations V001..V015, 102/102 CrossTenantMatrix, 5/5 ArchUnit, 26/26 SupportScope, 10/10 AdminAndSupportIntegrationTest), ready for commit & push
+- **Current phase / Sprint:** Phase 12_ADMIN_SUPPORT (2 / 5 MVP Tasks DONE: 40% Complete; Next: ADM-002, ADM-003, ADM-005)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 99 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003)
+- **DONE:** 101 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001, ADM-004)
 - **IN_PROGRESS:** 0
-- **READY:** 2 (ADM-001, ADM-004 in Phase 12)
+- **READY:** 2 (ADM-002, ADM-003 in Phase 12)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 59
-- **MVP gate:** IN PROGRESS (99 of 118 MVP tasks completed — 83.9% MVP completion)
+- **NOT_STARTED:** 57
+- **MVP gate:** IN PROGRESS (101 of 118 MVP tasks completed — 85.6% MVP completion)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `ADM-001` (إدارة حسابات ومساحات الأساتذة من قبل Super Admin — `D-046`، ص 10، 20):
+    1. تمكين Super Admin من استعراض وبحث مساحات الأساتذة بـ `GET /api/v1/admin/teachers` مع الترقيم والفلترة بحالة المساحة (`ACTIVE`, `SUSPENDED`) والبحث النصي (الاسم، المعرف المختصر slug، المادة) وتجنب مشكلات `lower(bytea)` في PostgreSQL.
+    2. إضافة نقطة تأهيل الأساتذة الذرية الشاملة `POST /api/v1/admin/teachers/onboard` لإنشاء حساب الأستاذ (`UserRole.TEACHER`) وتوثيق هاتفه وإنشاء مساحته (`TeacherProfile`) مع إطلاق حدث التدقيق `TEACHER_ACCOUNT_ONBOARDED`.
+    3. إلزامية وتوثيق سبب الإيقاف الإداري (`SuspendTeacherRequest`) عند إيقاف الأستاذ بـ `PATCH .../suspend`، مع إيقاف حساب المستخدم فورياً وإلغاء جلساته النشطة والتوكنات وتوثيق `TEACHER_SPACE_SUSPENDED` في `audit_log`.
+    4. إعادة التنشيط الذري للمساحة وحساب المستخدم بـ `PATCH .../activate` مع تسجيل `TEACHER_SPACE_ACTIVATED`.
+    5. حظر الحذف النهائي لمساحات الأساتذة `DELETE .../teachers/{teacherId}` وإرجاع خطأ `400 ADM-001` لحماية تاريخ الاشتراكات والمحتوى التعليمي (BR-13).
+  - `ADM-004` (أدوات دعم الطالب وعزل فريق الدعم — `D-046`، ص 10، 20):
+    1. بحث مقيد مخصص للطلاب فقط `GET /api/v1/support/students/search` يشترط سبباً إدارياً (5 حروف على الأقل) ويقنع أرقام الهواتف ويستبعد الأساتذة والمديرين تماماً.
+    2. فحص ملخص الطالب `GET .../students/{studentId}` وفحص تفاصيل الجلسة والأجهزة المقيدة `GET .../students/{studentId}/session` مع حظر أي استهداف لغير الطلاب بـ `403 SUP-001`.
+    3. إضافة أداة فك القفل المؤقت الناتج عن محاولات تسجيل الدخول الفاشلة `POST .../students/{studentId}/unlock` بسبب إلزامي وتدوين حدث `SUPPORT_STUDENT_UNLOCKED`.
+    4. إعادة ضبط الأجهزة والجلسات `POST .../devices/reset` وإعادة إرسال OTP المقيد `POST .../otp/resend`.
+    5. التحقق السلبي: حظر فريق الدعم من أي تعديل للمحتوى أو الامتحانات (403) وحظر الوصول للأسرار.
+    6. التحقق عبر الاختبارات المؤتمتة: نجاح 10/10 اختبارات في `AdminAndSupportIntegrationTest`.
   - `AUD-002` (ربط سجل التدقيق Append-Only بالأحداث الحساسة في المنصة — `D-045`، ص 67-68):
     1. إنشاء بنية الربط `CorrelationIdHolder` و `CorrelationIdFilter` لاستخلاص أو توليد `Correlation ID` وإعادته في ترويسات الاستجابة `X-Correlation-Id`.
     2. حقن `correlationId` تلقائياً عبر `AuditTrailPublisher` في 100% من سجلات `audit_log.meta` لتمكين التتبع العابر لكافة الطبقات.

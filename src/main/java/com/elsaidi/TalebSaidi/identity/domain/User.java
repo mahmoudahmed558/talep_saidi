@@ -247,6 +247,11 @@ public class User extends BaseEntity {
         this.activeSessionId = null;
     }
 
+    public void clearLockout() {
+        this.failedLoginCount = 0;
+        this.lockedUntil = null;
+    }
+
     public boolean isActive() {
         return this.status == UserStatus.ACTIVE;
     }
