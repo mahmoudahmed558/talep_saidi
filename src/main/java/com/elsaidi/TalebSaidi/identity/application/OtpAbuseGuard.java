@@ -11,14 +11,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.UUID;
 
 /**
  * Guards OTP issuance against SMS pumping and abuse BEFORE any SMS provider call is made (ID-012).
  * Enforces:
  * <ol>
- *     <li>Emergency circuit breaker ({@code app.rate-limit.otp-circuit-breaker-open}).</li>
+ *     <li>Emergency circuit breaker ({@code app.rate-limit.otp-circuit-breaker-open} or live admin toggle).</li>
  *     <li>Global daily SMS cap ({@code app.rate-limit.otp-global-daily-cap}).</li>
  *     <li>Per-phone hourly limit (default {@code 3/hour/number}).</li>
  *     <li>Per-IP hourly limit (default {@code 15/hour/IP}).</li>
@@ -32,6 +34,36 @@ public class OtpAbuseGuard {
     private final RateLimitStore rateLimitStore;
     private final AppProperties appProperties;
 
+    private volatile Boolean runtimeCircuitBreakerOverride;
+    private volatile Instant circuitBreakerUpdatedAt;
+    private volatile UUID circuitBreakerUpdatedBy;
+    private volatile String circuitBreakerReason;
+
+    public boolean isCircuitBreakerOpen() {
+        Boolean override = this.runtimeCircuitBreakerOverride;
+        return override != null ? override : appProperties.getRateLimit().isOtpCircuitBreakerOpen();
+    }
+
+    public Instant getCircuitBreakerUpdatedAt() {
+        return circuitBreakerUpdatedAt;
+    }
+
+    public UUID getCircuitBreakerUpdatedBy() {
+        return circuitBreakerUpdatedBy;
+    }
+
+    public String getCircuitBreakerReason() {
+        return circuitBreakerReason;
+    }
+
+    public synchronized void updateCircuitBreakerState(boolean open, UUID actorId, String reason, Instant updatedAt) {
+        this.runtimeCircuitBreakerOverride = open;
+        this.appProperties.getRateLimit().setOtpCircuitBreakerOpen(open);
+        this.circuitBreakerUpdatedBy = actorId;
+        this.circuitBreakerReason = reason;
+        this.circuitBreakerUpdatedAt = updatedAt;
+    }
+
     public void checkBeforeDispatch(String normalizedPhone) {
         AppProperties.RateLimitProperties props = appProperties.getRateLimit();
         if (!props.isEnabled()) {
@@ -41,7 +73,7 @@ public class OtpAbuseGuard {
         String clientIp = RequestIpHolder.get();
 
         // 1. Emergency circuit breaker
-        if (props.isOtpCircuitBreakerOpen()) {
+        if (isCircuitBreakerOpen()) {
             log.error("SECURITY_ALERT=OTP_CIRCUIT_BREAKER_OPEN phone={} clientIp={}", maskedPhone, clientIp);
             throw new BusinessException(
                     ErrorCode.OTP_RATE_LIMITED,

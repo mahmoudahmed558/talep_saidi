@@ -1,17 +1,25 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-23 18:40 Cairo Time
+- **Handoff timestamp:** 2026-11-24 21:10 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi`
+- **Read-only visual reference path:** `D:\elsaidi_ya_3am\Complete Taleb Saidi LMS Frontend` (DO NOT MODIFY)
 - **Canonical execution kit path:** `D:\elsaidi_ya_3am\TalebSaidi_SpringBoot_Mahmoud_Kit`
 - **Antigravity Prompt Kit paths:**
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Phase 12 (12_ADMIN_SUPPORT) 100% COMPLETE! All 5 MVP tasks completed (ADM-001, ADM-002, ADM-003, ADM-004, ADM-005). 16 Flyway migrations V001..V016, 15/15 AdminHealthDashboard & architecture tests 100% green. Ready for commit & push, ready for Phase 13 (Front-End React RTL App).
+- **Git status:** Backend MVP & Wave 0 Frontend-Bridge APIs 100% COMPLETE (`LRN-003`, `TEN-008`, Public Teachers Directory, `D-012` Student Self-Deletion, `AD-05` Admin OTP Circuit Breaker — `D-049`). 106/118 MVP tasks DONE (89.8%). Ready to scaffold `TalebSaidi/frontend` in Wave 1 (`FE-001` + `FE-002`).
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
+  - `LRN-003` + `TEN-008` + **Wave 0 Backend Gap Closure** (`D-049`):
+    1. `LRN-003`: Unified Student Progress Dashboard (`GET /api/v1/student/dashboard` — «ساحة الدار») with single-source-of-truth lesson progress, resume target, active courses, available/upcoming assessments, strict `ASM-014` score disclosure guard, and notifications summary.
+    2. `TEN-008`: Unified Teacher & Moderator Workspace Dashboard (`GET /api/v1/teacher/dashboard` — «ديوان الأستاذ») strictly scoped by `effectiveTeacherId`, exposing aggregated workspace counts, live `TeacherQuotaUsageView`, recent courses, and pending review queue preview.
+    3. Public Teachers Directory (`GET /api/v1/public/teachers` & `GET /api/v1/public/teachers/{slug}` — «أهل العلم») returning only `ACTIVE` spaces with grouped `publishedCoursesCount` and zero PII/quota leakage.
+    4. Student Self-Service Account Deletion (`D-012` — `GET/DELETE /api/v1/student/account` & `POST /api/v1/student/account/delete` — «ضبط حسابك») verifying current password, erasing devices/progress/notifications/profile, expiring active enrollments to free teacher quota seats while preserving historical FKs, anonymizing user PII, evicting active session + clearing refresh cookie, and auditing `STUDENT_SELF_DELETED_ACCOUNT`.
+    5. Super Admin OTP Emergency Circuit Breaker (`AD-05` — `GET /api/v1/admin/security/otp-controls` & `PUT .../circuit-breaker` — «مفاتيح الحماية والطوارئ») toggling `OtpAbuseGuard` live with mandatory audited reason (`OTP_CIRCUIT_BREAKER_TOGGLED`).
+    6. Automated Verification: `WaveZeroDashboardsAndGapsIntegrationTest` (PostgreSQL 18) + `ArchitectureRulesTest` -> **10/10 PASS (Exit Code 0)**.
   - `ADM-005` (Health Dashboard وعمليات الدعم — `D-048`، ص 20، 115-120):
     1. توفير وحدة تحكم إدارية عليا `AdminHealthDashboardController` تحت `/api/v1/admin/health` محمية حصرياً بـ `@SuperAdminOnly`.
     2. خدمة تجميع مؤشرات الصحة التشغيلية `SystemHealthDashboardService` تراقب اتصال PostgreSQL ومجمع اتصالات HikariCP النشطة والخاملة، واتصال Redis في وضعية Fail-Open المرنة، ومساحة التخزين، واستهلاك ذاكرة JVM والخيوط، ومقاييس المعالج عبر Micrometer.

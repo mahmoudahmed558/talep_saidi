@@ -1,23 +1,31 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-23 18:40 Cairo Time
+- **Last updated:** 2026-11-24 21:10 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi`
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 12 (12_ADMIN_SUPPORT) 100% COMPLETE! All 5 MVP tasks DONE (ADM-001, ADM-002, ADM-003, ADM-004, ADM-005). 16 Flyway migrations V001..V016, all integration, security, and architecture test suites 100% green. Ready for Phase 13 (Front-End React RTL App).
-- **Current phase / Sprint:** Phase 12_ADMIN_SUPPORT (5 / 5 MVP Tasks DONE: 100% Complete; Next: Phase 13_FRONTEND: FE-001)
+- **Git status:** Backend MVP & Wave 0 Frontend-Bridge APIs 100% COMPLETE! (`LRN-003`, `TEN-008`, Public Teachers Directory, `D-012` Student Self-Deletion, `AD-05` Admin OTP Emergency Circuit Breaker — `D-049`). 16 Flyway migrations V001..V016, all integration, security, and architecture test suites 100% green. Ready for Wave 1 of Phase 13 (`TalebSaidi/frontend`: `FE-001` + `FE-002`).
+- **Current phase / Sprint:** Wave 0 Backend Gap Closure DONE -> Starting Phase 13_FRONTEND (`FE-001` + `FE-002` inside `TalebSaidi/frontend`)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 104 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-007, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001, ADM-004, ADM-002, ADM-003, ADM-005)
+- **DONE:** 106 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-003, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001..ADM-005)
 - **IN_PROGRESS:** 0
-- **READY:** 1 (Phase 13_FRONTEND: FE-001)
+- **READY:** 2 (Phase 13_FRONTEND Wave 1: `FE-001`, `FE-002`)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 54
-- **MVP gate:** IN PROGRESS (104 of 118 MVP tasks completed — 88.1% MVP completion)
+- **NOT_STARTED:** 52
+- **MVP gate:** IN PROGRESS (106 of 118 MVP tasks completed — 89.8% MVP completion; 100% of Backend MVP APIs DONE)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `LRN-003` + `TEN-008` + **Wave 0 Frontend-Bridge APIs** (`D-049` — سد فجوات الباك إند التجميعية قبل بناء الواجهة الأمامية):
+    1. `LRN-003` («ساحة الدار» — `GET /api/v1/student/dashboard` محمية بـ `@StudentOnly`): تجميع تقدم الطالب من المصدر الوحيد للحقيقة `lesson_progress`، وتحديد درس الاستئناف المباشر (`resumeLesson`)، والكورسات النشطة، والامتحانات المتاحة والقادمة، وآخر المحاولات مع فرض صارم لقواعد حجب الدرجات قبل إعلانها (`ASM-014`)، وملخص الإشعارات باستعلامات JDBC مفهرسة ومحدودة بدون أي N+1.
+    2. `TEN-008` («ديوان الأستاذ» — `GET /api/v1/teacher/dashboard` محمية بـ `@TeacherOrModerator` و`TeacherScope`): تجميع عدادات الكورسات والدروس والتقييمات وطلبات المراجعة المعلقة والطلاب النشطين الفعليين ومحاولات التصحيح المقالي المعلقة وكوتة المساحة الحية مع عزل تام للمستأجر ودعم كل من الأستاذ المالك والمشرف المساعد.
+    3. دليل الأساتذة العام («أهل العلم» — `GET /api/v1/public/teachers` و`GET /api/v1/public/teachers/{slug}`): إتاحة تصفح وبحث الأساتذة النشطين فقط مع عداد الكورسات المنشورة (`publishedCoursesCount`) دون أي تسريب لبيانات PII أو حدود الكوتة الداخلية.
+    4. الحذف الذاتي الفوري لحساب الطالب امتثالاً لـ `D-012` وقانون حماية البيانات المصري 151/2020 («ضبط حسابك» — `GET/DELETE /api/v1/student/account` و`POST /api/v1/student/account/delete`): اشتراط التحقق من كلمة المرور الحالية، المسح الفوري للأجهزة وتقدم الدروس والإشعارات وملف الطالب، إنهاء صلاحية الاشتراكات النشطة لتحرير مقعد كوتة الأستاذ مع حفظ السجل التاريخي، إخفاء هوية المستخدم (`Deleted User`, `del_*`)، إبطال الجلسات وكوكي التحديث فوراً، وتدوين `STUDENT_SELF_DELETED_ACCOUNT` في `audit_log`.
+    5. مفاتيح الحماية وطوارئ الـ OTP للإدارة العليا (`AD-05` — `GET /api/v1/admin/security/otp-controls` و`PUT .../circuit-breaker` محمية بـ `@SuperAdminOnly`): قراءة عداد الرسائل اليومي الحي وتفعيل/إغلاق قاطع الطوارئ الفوري (`OtpAbuseGuard`) بسبب إداري إلزامي وتدوين `OTP_CIRCUIT_BREAKER_TOGGLED` في `audit_log`.
+    6. اعتماد قرار `D-049`: إنشاء الواجهة الإنتاجية في `TalebSaidi/frontend` (مع إبقاء `Complete Taleb Saidi LMS Frontend` مرجعاً بصرياً للقراءة فقط)، واعتماد «قاموس الهوية الصعيدية التعليمية»، وتصميم شاشات أخطاء صعيدية أصيلة، وفرض الاستجابة الكاملة للهواتف المحمولة (Mobile-First Responsiveness) كأولوية قصوى.
+    7. التحقق المؤتمت: نجاح 10/10 اختبارات في `WaveZeroDashboardsAndGapsIntegrationTest` (PostgreSQL 18) و`ArchitectureRulesTest` (5/5).
   - `ADM-005` (لوحة صحة النظام التشغيلية ومراقبة البنية التحتية — `D-048`، ص 20، 115-120):
     1. توفير وحدة تحكم إدارية عليا `AdminHealthDashboardController` تحت `/api/v1/admin/health` محمية حصرياً بـ `@SuperAdminOnly`.
     2. خدمة تجميع مؤشرات الصحة التشغيلية `SystemHealthDashboardService` تراقب اتصال PostgreSQL ومجمع اتصالات HikariCP النشطة والخاملة، واتصال Redis في وضعية Fail-Open المرنة، ومساحة التخزين، واستهلاك ذاكرة JVM والخيوط، ومقاييس المعالج عبر Micrometer.

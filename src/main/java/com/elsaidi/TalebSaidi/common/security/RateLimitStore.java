@@ -64,6 +64,35 @@ public class RateLimitStore {
     }
 
     /**
+     * Non-destructively inspects the current count in {@code bucketKey} without consuming quota.
+     */
+    public long peekCount(String bucketKey) {
+        Objects.requireNonNull(bucketKey, "bucketKey must not be null");
+        String redisKey = RedisConfig.KEY_PREFIX_RATE_LIMIT + bucketKey;
+        RedisTemplate<String, Object> redis = this.redisTemplate;
+        if (redis != null) {
+            try {
+                Object val = redis.opsForValue().get(redisKey);
+                if (val instanceof Number number) {
+                    return Math.max(0L, number.longValue());
+                }
+                if (val != null) {
+                    return Math.max(0L, Long.parseLong(val.toString()));
+                }
+                return 0L;
+            } catch (Exception ex) {
+                log.debug("Redis unavailable while peeking rate-limit key={}; inspecting local fallback", bucketKey);
+            }
+        }
+        Instant now = Instant.now(clock);
+        InMemoryWindow existing = fallbackBuckets.get(bucketKey);
+        if (existing == null || !now.isBefore(existing.expiresAt)) {
+            return 0L;
+        }
+        return Math.max(0L, existing.count);
+    }
+
+    /**
      * Consumes 1 unit from {@code bucketKey}. Returns {@code allowed=false} once {@code currentCount > limit}.
      */
     public RateLimitDecision tryConsume(String bucketKey, long limit, Duration window) {
