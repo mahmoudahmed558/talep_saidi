@@ -1,18 +1,23 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-24 21:10 Cairo Time
+- **Handoff timestamp:** 2026-11-24 22:20 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
-- **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi`
+- **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi` (Frontend at `D:\elsaidi_ya_3am\TalebSaidi\frontend`)
 - **Read-only visual reference path:** `D:\elsaidi_ya_3am\Complete Taleb Saidi LMS Frontend` (DO NOT MODIFY)
 - **Canonical execution kit path:** `D:\elsaidi_ya_3am\TalebSaidi_SpringBoot_Mahmoud_Kit`
 - **Antigravity Prompt Kit paths:**
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Backend MVP & Wave 0 Frontend-Bridge APIs 100% COMPLETE (`LRN-003`, `TEN-008`, Public Teachers Directory, `D-012` Student Self-Deletion, `AD-05` Admin OTP Circuit Breaker — `D-049`). 106/118 MVP tasks DONE (89.8%). Ready to scaffold `TalebSaidi/frontend` in Wave 1 (`FE-001` + `FE-002`).
+- **Git status:** Phase 13 Wave 1 (`FE-001` + `FE-002`) 100% COMPLETE (`108/118` MVP tasks DONE = 91.5%). Ready for Wave 2 (`FE-003` Auth & OTP «باب الدار» + `FE-004` Public Storefront «واجهة الدار» & «دوار العُمد» & «أهل العلم»).
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
+  - `FE-001` + `FE-002` (**Wave 1 — Frontend Foundation, Mobile-First Design System, Official Saidi Identity Dictionary & Custom Saidi Error Screens**):
+    1. Scaffolded `TalebSaidi/frontend` (React 19 + Vite 6 + TypeScript 5.7 + Tailwind v4 RTL + self-hosted Cairo/Changa/Ubuntu fonts + 61 Figma heritage assets + safe static-shell PWA `sw.js` + GitHub Actions CI job).
+    2. Built `src/api/http.ts` & `src/api/types.ts` unwrapping `ApiResponse<T>.data`, extracting `accessToken.accessToken`, single-flight silent refresh on `401`, `X-Correlation-Id` capture, `SEC-008` device-blocked routing, and `1-based <-> 0-based` pagination normalization.
+    3. Codified the official Upper Egypt Cultural Identity Dictionary in `src/constants/saidi-dictionary.ts` and built `src/components/ui/index.tsx`, `src/layouts/Layouts.tsx` (with mobile Bottom Navigation Bar + Drawer), and `src/components/feedback/SaidiErrorScreens.tsx` (`403`, `404`, `401`, `SEC-008`, `Offline`, `500`).
+    4. Verified: `npm run typecheck` (0 errors), `npm test` (12/12 PASS), `npm run build` (Exit Code 0).
   - `LRN-003` + `TEN-008` + **Wave 0 Backend Gap Closure** (`D-049`):
     1. `LRN-003`: Unified Student Progress Dashboard (`GET /api/v1/student/dashboard` — «ساحة الدار») with single-source-of-truth lesson progress, resume target, active courses, available/upcoming assessments, strict `ASM-014` score disclosure guard, and notifications summary.
     2. `TEN-008`: Unified Teacher & Moderator Workspace Dashboard (`GET /api/v1/teacher/dashboard` — «ديوان الأستاذ») strictly scoped by `effectiveTeacherId`, exposing aggregated workspace counts, live `TeacherQuotaUsageView`, recent courses, and pending review queue preview.

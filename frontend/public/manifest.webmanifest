@@ -1,0 +1,23 @@
+{
+  "name": "منصة طالب صعيدي التعليمية",
+  "short_name": "طالب صعيدي",
+  "description": "منصة طالب صعيدي لطلاب الثانوية العامة في صعيد مصر",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fffaec",
+  "theme_color": "#112a46",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/8459e.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

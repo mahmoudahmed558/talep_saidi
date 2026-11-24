@@ -1,23 +1,29 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-24 21:10 Cairo Time
+- **Last updated:** 2026-11-24 22:20 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
-- **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi`
+- **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi` (Backend + `frontend/` Monorepo)
 - **Branch / HEAD:** `main`
-- **Git status:** Backend MVP & Wave 0 Frontend-Bridge APIs 100% COMPLETE! (`LRN-003`, `TEN-008`, Public Teachers Directory, `D-012` Student Self-Deletion, `AD-05` Admin OTP Emergency Circuit Breaker — `D-049`). 16 Flyway migrations V001..V016, all integration, security, and architecture test suites 100% green. Ready for Wave 1 of Phase 13 (`TalebSaidi/frontend`: `FE-001` + `FE-002`).
-- **Current phase / Sprint:** Wave 0 Backend Gap Closure DONE -> Starting Phase 13_FRONTEND (`FE-001` + `FE-002` inside `TalebSaidi/frontend`)
+- **Git status:** Phase 13 Wave 1 (`FE-001` + `FE-002`) 100% COMPLETE inside `TalebSaidi/frontend`! (`tsc --noEmit` 0 errors, Vitest 12/12 PASS, `vite build` green, CI workflow updated). Ready for Wave 2 (`FE-003` Auth & OTP «باب الدار» + `FE-004` Public Storefront «واجهة الدار» & «دوار العُمد» & «أهل العلم»).
+- **Current phase / Sprint:** Phase 13_FRONTEND — Wave 1 (`FE-001` + `FE-002`) DONE -> Next: Wave 2 (`FE-003` + `FE-004`)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 106 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-003, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001..ADM-005)
+- **DONE:** 108 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-003, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001..ADM-005, FE-001, FE-002)
 - **IN_PROGRESS:** 0
-- **READY:** 2 (Phase 13_FRONTEND Wave 1: `FE-001`, `FE-002`)
+- **READY:** 2 (Phase 13_FRONTEND Wave 2: `FE-003`, `FE-004`)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 52
-- **MVP gate:** IN PROGRESS (106 of 118 MVP tasks completed — 89.8% MVP completion; 100% of Backend MVP APIs DONE)
+- **NOT_STARTED:** 50
+- **MVP gate:** IN PROGRESS (108 of 118 MVP tasks completed — 91.5% MVP completion; 100% of Backend MVP APIs DONE + Frontend Wave 1 DONE)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `FE-001` + `FE-002` (**Wave 1 — تأسيس تطبيق الواجهة الأمامية RTL ونظام التصميم الصعيدي المتجاوب للموبايل** داخل `TalebSaidi/frontend`):
+    1. `FE-001`: تأسيس مشروع React 19 + Vite 6 + TypeScript 5.7 + Tailwind CSS v4 RTL على المنفذ `5173` مع البروكسي نحو `:8080`، والخطوط المحلية المستضافة (`Cairo Variable`, `Changa Variable`, `Ubuntu`)، ونقل الـ 61 أصلاً بصرياً تراثياً، وملف `sw.js` و`offline.html` الآمن للغلاف الثابت (دون تخزين `/api/**` أو البث الموقّع)، وتحديث `.github/workflows/ci.yml` بوظيفة `frontend-build-and-test` (`npm ci`, `typecheck`, `test`, `build`).
+    2. طبقة الاتصال والجلسة (`http.ts`, `types.ts`, `auth-api.ts`, `AuthContext.tsx`): فك تغليف `ApiResponse<T>.data` تلقائياً، استخراج التوكن من `accessToken.accessToken`، تجديد الجلسة الصامت الموحد (Single-Flight Refresh) مع ترويسة `X-Requested-With`، تمرير بصمة الجهاز (`D-021`)، مكيّف الترقيم (`1-based UI <-> 0-based Spring Boot`), وجلب صلاحيات المعاون الحية السبعة من `/api/v1/teacher/scope`.
+    3. `FE-002`: بناء نظام التصميم الموحد المتجاوب للهواتف الذكية (`360px–412px` بدون أي انزياح أفقي، أهداف لمس `>= 44px`، نوافذ `Modal` بتصميم `Bottom-Sheet` للموبايل مع حبس التركيز `Focus Trap`، حقل `OtpInput` سداسي الخانات يدعم اللصق والأرقام العربية، مكون `ResponsiveDataView` يعرض بطاقات على الموبايل وجداول على الحاسوب، وشريط تنقل سفلي للهاتف `BottomTabBar` في جميع بوابات الأدوار الخمسة).
+    4. توحيد «قاموس الهوية الصعيدية التعليمية» في `src/constants/saidi-dictionary.ts` وتصميم صفحات الأخطاء الصعيدية الـ 6 المخصصة (`403 رايح فين يا ولد؟!`, `404 يا ولد العم`, `401 انتهت الجلسة`, `SEC-008 قفل الجهاز`, `انقطاع الشبكة`, `500 كبوة عابرة` مع نسخ `X-Correlation-Id`).
+    5. التحقق المؤتمت: `npm run typecheck` (0 errors)، `npm test` (12/12 PASS)، و`npm run build` (`Exit Code 0`).
   - `LRN-003` + `TEN-008` + **Wave 0 Frontend-Bridge APIs** (`D-049` — سد فجوات الباك إند التجميعية قبل بناء الواجهة الأمامية):
     1. `LRN-003` («ساحة الدار» — `GET /api/v1/student/dashboard` محمية بـ `@StudentOnly`): تجميع تقدم الطالب من المصدر الوحيد للحقيقة `lesson_progress`، وتحديد درس الاستئناف المباشر (`resumeLesson`)، والكورسات النشطة، والامتحانات المتاحة والقادمة، وآخر المحاولات مع فرض صارم لقواعد حجب الدرجات قبل إعلانها (`ASM-014`)، وملخص الإشعارات باستعلامات JDBC مفهرسة ومحدودة بدون أي N+1.
     2. `TEN-008` («ديوان الأستاذ» — `GET /api/v1/teacher/dashboard` محمية بـ `@TeacherOrModerator` و`TeacherScope`): تجميع عدادات الكورسات والدروس والتقييمات وطلبات المراجعة المعلقة والطلاب النشطين الفعليين ومحاولات التصحيح المقالي المعلقة وكوتة المساحة الحية مع عزل تام للمستأجر ودعم كل من الأستاذ المالك والمشرف المساعد.
