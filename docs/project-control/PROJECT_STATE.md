@@ -1,23 +1,29 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-25 14:54 Cairo Time
+- **Last updated:** 2026-11-25 15:42 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi` (Backend + `frontend/` Monorepo)
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 13 Wave 5 (`CAT-008` + `FE-008` + `FE-009`) 100% COMPLETE! (`tsc --noEmit` 0 errors, Vitest 31/31 PASS, `vite build` green with `React.lazy` code-splitting keeping main bundle at `465 kB`). Ready for Final Frontend Wave 6 (`FE-010` + `FE-012`: «ديوان الإدارة»، «باب العون»، وتجربة PWA للاتصال الضعيف).
-- **Current phase / Sprint:** Phase 13_FRONTEND — Wave 5 (`CAT-008`, `FE-008`, `FE-009`) DONE -> Next: Wave 6 (`FE-010`, `FE-012`)
+- **Git status:** **Phase 13_FRONTEND 100% COMPLETE!** Wave 6 (`FE-010` + `FE-012`) finished and verified (`tsc --noEmit` 0 errors, Vitest 37/37 PASS across 7 suites, `vite build` green with lazy portal chunks). All 6 user portals + public storefront + auth/OTP + PWA & weak-connection polish are production-ready.
+- **Current phase / Sprint:** Phase 13_FRONTEND — 100% DONE (Waves 0–6) -> Next: `TEN-009` + Phase 14 (`14_TESTING_QUALITY`: `QA-001..QA-015`) & Phase 15 (`15_DEVOPS_OPERATIONS`: `OPS-001..OPS-014`)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 120 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-008, MED-001..MED-008, ENR-001..ENR-005, LRN-001..LRN-004, ASM-001..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-001..REV-005, ADM-001..ADM-005, FE-001..FE-009, FE-011)
+- **DONE:** 122 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-008, MED-001..MED-008, ENR-001..ENR-005, LRN-001..LRN-004, ASM-001..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-001..REV-005, ADM-001..ADM-005, FE-001..FE-012)
 - **IN_PROGRESS:** 0
-- **READY:** 2 (Phase 13_FRONTEND Final Wave 6: `FE-010`, `FE-012`)
+- **READY:** 3 (`TEN-009`, `QA-001`, `OPS-001`)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 40
-- **MVP gate:** IN PROGRESS (120 of 122 functional MVP tasks completed — Phase 06 `CAT-001..CAT-008` 100% DONE! Only Wave 6 `FE-010` & `FE-012` remain in Frontend!)
+- **NOT_STARTED:** 37
+- **MVP gate:** FUNCTIONAL MVP 100% COMPLETE (122/122 functional Backend + Frontend tasks DONE! Remaining: Quality/Load Verification `Phase 14`, DevOps/Hardening `Phase 15`, Go-Live `Phase 16`).
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `FE-010` + `FE-012` (**Wave 6 — «ديوان الإدارة»، «باب العون»، وتجربة PWA والاتصال الضعيف — إغلاق المرحلة 13 للفرونت إند 100%!**):
+    1. `admin-support-api.ts`: طبقة اتصال مطابقة 1:1 مع `AdminHealthDashboardController`, `AdminTeacherSpaceController`, `AdminPlatformSettingsController`, `AdminPlatformLookupsController`, `AdminAuditLogController`, `AdminSecurityControlsController`, و`SupportOperationsController`.
+    2. `FE-010` — **«ديوان الإدارة» (`AdminPages.tsx` — 5 شاشات)**: `AdminHealthPage` (صحة PostgreSQL/Hikari وRedis وJVM وShedLock)، `AdminTeachersPage` (تأهيل الأساتذة وضبط الكوتة بسبب إلزامي `ADM-003` وإيقاف/تفعيل المساحة مع منع الحذف النهائي `BR-13`)، `AdminSettingsPage` (ضبط الإعدادات بـ `expectedVersion` وإدارة الجداول المرجعية `ADM-002`)، `AdminAuditLogPage` (دفتر الحركة Append-Only بفلتر `X-Correlation-Id` ودرج تفاصيل للقراءة فقط)، و`AdminSecurityControlsPage` (التحكم الحي بقاطع طوارئ الـ OTP بسبب تدقيقي إلزامي `AD-05`).
+    3. `FE-010` — **«باب العون» (`SupportPages.tsx` — 3 شاشات)**: `SupportStudentsPage` (بحث مقنّع للطلبة فقط بسبب تشغيلي إلزامي)، `SupportStudentDetailPage` (فك ارتباط الأجهزة وإنهاء الجلسات، فك قفل الحساب، وإعادة إرسال الـ OTP بتوثيق تدقيقي كامل)، و`SupportDiagnosticsPage` (تشخيص الجلسات والأقفال للقراءة فقط دون تسريب أي أسرار).
+    4. `FE-012` — **PWA وتجربة الاتصال الضعيف**: مكون `PwaInstallPrompt.tsx` المدمج في `PublicLayout` مع غلاف `sw.js` الثابت الذي يستثني `/api/**` و`/actuator/**` وتيارات `.m3u8`/`.ts` الموقعة، بجانب وضع توفير الباقة `240p` وطابور حفظ الامتحان `sessionStorage` عند الانقطاع.
+    5. التحقق المؤتمت: `npm run typecheck` (0 errors)، `npm test` (37/37 PASS عبر 7 ملفات اختبار)، و`npm run build` (`Exit Code 0`).
   - `CAT-008` + `FE-008` + `FE-009` (**Wave 5 — «ديوان الأستاذ» الكامل و«ديوان المعاون» وتقسيم الحزم الكسول `React.lazy`**):
     1. طبقتا الاتصال الحيتان (`teacher-content-api.ts` + `teacher-ops-api.ts` + `http.postBlob`): تغطية كاملة ومطابقة 1:1 لـ 14 Controller و41 DTO عبر الكتالوج والوسائط والمراجعة وخزانة الأسئلة واللجان والأكواد والطلبة والمعاونين والتقارير والإعدادات.
     2. `CAT-008` + `FE-008` — **«ديوان الأستاذ» (12 شاشة جديدة)**: `TeacherDashboardPage` (مؤشرات وكوتة المساحة الحية `TEN-008`)، `TeacherCoursesPage` (إنشاء/تعديل/اعتماد/نشر/أرشفة)، `CourseBuilderPage` (إدارة الأبواب وترتيبها، الحصص، طلب تذكرة رفع الفيديو المباشر `MED-003`، وربط الملازم)، `TeacherPathsPage`، `TeacherReviewsPage` (`REV-002`/`REV-003` مع سجل المراجعة وسبب الرفض الإلزامي)، `TeacherQuestionsPage` (خزانة الأسئلة بأنواعها الأربعة)، `TeacherExamsPage` (تجهيز اللجان والتكليفات وتجميع الـ Snapshot والتجميد عند النشر `BR-07` وإعلان النتائج)، `TeacherCodesPage` (توليد الدفعات بالعرض الفردي لمرة واحدة + تصدير `PDF/CSV` المحروق بعد التحميل `ENR-004`)، `TeacherStudentsPage` (إدارة الاشتراكات بسبب إلزامي وهواتف مقنّعة `D-018`)، `TeacherStaffPage` (دعوة المعاونين وضبط مفاتيح الصلاحيات السبعة والحزم فورياً)، `TeacherReportsPage` (`GRD-006` ميزان الفصل والأسئلة الأكثر خطأً)، و`TeacherSettingsPage`.

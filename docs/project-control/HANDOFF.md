@@ -1,6 +1,6 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-25 14:54 Cairo Time
+- **Handoff timestamp:** 2026-11-25 15:42 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi` (Frontend at `D:\elsaidi_ya_3am\TalebSaidi\frontend`)
 - **Read-only visual reference path:** `D:\elsaidi_ya_3am\Complete Taleb Saidi LMS Frontend` (DO NOT MODIFY)
@@ -9,10 +9,14 @@
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Phase 13 Wave 5 (`CAT-008` + `FE-008` + `FE-009`) 100% COMPLETE (`120` canonical tasks DONE; Phase 06 `CAT-001..008` 100% COMPLETE!). Ready for Final Frontend Wave 6 (`FE-010` + `FE-012`).
+- **Git status:** **Phase 13_FRONTEND 100% COMPLETE!** Wave 6 (`FE-010` + `FE-012`) finished & verified (**122 canonical tasks DONE** — 100% of Functional Backend + Frontend MVP complete!). Ready for `TEN-009` + Phase 14 (`14_TESTING_QUALITY`) & Phase 15 (`15_DEVOPS_OPERATIONS`).
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
+  - `FE-010` + `FE-012` (**Wave 6 — «ديوان الإدارة»، «باب العون»، وتجربة PWA — إغلاق المرحلة 13 بالكامل 100%**):
+    1. Built `admin-support-api.ts`, `AdminPages.tsx` (5 screens: Health, Teachers & Quotas with BR-13 no-delete, Settings & Lookups, Append-Only Audit Log, Live OTP Circuit Breaker), `SupportPages.tsx` (3 screens: Masked PII Student Search, Student Support Detail with audited Device/Lockout/OTP actions, Read-Only Diagnostics), and `PwaInstallPrompt.tsx` (mounted in `PublicLayout`).
+    2. Wired all 8 lazy routes in `src/App.tsx` and removed `WaveScreenPlaceholder`.
+    3. Verified: `tsc --noEmit` (0 errors), Vitest **37/37 PASS** across 7 suites, `vite build` (Exit Code 0, initial bundle `467.84 kB`).
   - `CAT-008` + `FE-008` + `FE-009` (**Wave 5 — Full Teacher & Moderator Workspaces + Lazy Code-Splitting**):
     1. Built `teacher-content-api.ts`, `teacher-ops-api.ts`, `http.postBlob`, `TeacherContentPages.tsx`, `TeacherReviewAndExamsPages.tsx`, `TeacherOpsPages.tsx`, and `ModeratorPages.tsx` (15 screens total) + `React.lazy` portal splitting in `App.tsx`.
     2. Verified: `tsc --noEmit` (0 errors), Vitest **31/31 PASS**, `vite build` (Exit Code 0, initial bundle `465.67 kB`).
@@ -90,17 +94,10 @@
 | **11_REVIEW_NOTIFICATIONS_AUDIT** | REV-001 .. REV-004, AUD-001, AUD-002 (6 tasks completed) | Content Review State Machine & Moderator Publishing Ban (BR-02), Teacher Review Inbox & Pending Counter (REV-002), Append-Only Review Audit Trail & Mandatory Rejection Reason (REV-003), Append-Only DB Trigger (AUD-001), Secret & PII Auto-Redaction, Scoped Admin Audit Queries, In-App Notification Domain (REV-004), Sensitive Event Auditing & Correlation ID Propagation (AUD-002) | `ContentReviewWorkflowIntegrationTest` (3/3), `AuditAndNotificationIntegrationTest` (10/10), `SensitiveWorkflowsAuditIntegrationTest` (7/7), `CrossTenantMatrixIntegrationTest` (103/103), `ArchitectureRulesTest` (5/5) |
 | **12_ADMIN_SUPPORT** | ADM-001, ADM-004 (2 tasks completed) | Teacher Account & Space Management by Super Admin (ADM-001, onboarding, suspend with session/token purge, no hard delete BR-13), Student Support Operations (ADM-004, unlock lockout, inspect session/devices without secret leakage, mandatory audited reason, PII phone masking) | `AdminAndSupportIntegrationTest` (10/10), `SupportScopeIntegrationTest` (26/26), `CrossTenantMatrixIntegrationTest` (102/102), `ArchitectureRulesTest` (5/5) |
 
-## Exact Resume Instruction (Final Frontend Wave 6 Launchpad — Admin, Support & PWA Polish)
-Read `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status, then execute **Wave 6 (`FE-010` + `FE-012`)** (closes 100% of Phase 13 Frontend!):
-1. Surgically copy-and-adapt from `D:\elsaidi_ya_3am\Complete Taleb Saidi LMS Frontend` (READ-ONLY):
-   - `src/pages/admin/AdminPages.tsx` -> «ديوان الإدارة» (5 screens):
-     - `/admin/dashboard` -> `AdminHealthPage` (`GET /api/v1/admin/health/dashboard`)
-     - `/admin/teachers` -> `AdminTeachersPage` (`GET /api/v1/admin/teachers`, `POST .../onboard`, `PUT .../{id}/quotas`, `PATCH .../suspend` & `activate`, strictly NO delete per `BR-13`)
-     - `/admin/settings` -> `AdminSettingsPage` (`GET/PUT /api/v1/admin/settings` & `/lookups`)
-     - `/admin/audit-log` -> `AdminAuditLogPage` (`GET /api/v1/admin/audit-logs` with `correlationId` / `action` / `entityType` filters & read-only detail drawer)
-     - `/admin/security-controls` -> `AdminSecurityControlsPage` (wired to our **live Wave 0** `GET /api/v1/admin/security/otp-controls` & `PUT .../circuit-breaker` toggle with mandatory audit reason!)
-   - `src/pages/support/SupportPages.tsx` -> «باب العون» (2–3 screens):
-     - `/support/students` & `/support/students/:studentId` -> `SupportStudentsPage` & `SupportStudentDetailPage` (`GET /api/v1/support/students/search?q=&reason=`, `GET .../students/{id}`, `GET .../session`, `POST .../unlock`, `POST .../devices/reset`, `POST .../otp/resend` — all with mandatory operational reason `>= 5` chars & masked PII!)
-     - `/support/diagnostics` -> `SupportDiagnosticsPage` (read-only session/diagnostics lookup without leaking secret codes)
-2. Finalize `FE-012` (PWA & Weak-Connection Experience): verify `public/manifest.webmanifest` + `public/sw.js` registration in `src/main.tsx` (strictly static shell only — NEVER caching `/api/**` or signed video/PDF URLs!) + mobile installability prompt / offline status polish.
-3. Verify `npm run typecheck`, `npm test`, and `npm run build` (`0` errors, 100% green). Do not repeat any Task marked DONE.
+## Exact Resume Instruction (Next Phase: Quality Assurance, Security Verification & DevOps Hardening)
+Read `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status. All **122 functional Backend + Frontend MVP tasks (Phases 01–13)** are **100% DONE**.
+Next ready execution tracks:
+1. **Security & Isolation Gate (`TEN-009` + `QA-004`):** Complete final Cross-Tenant Isolation Matrix verification across all newly added Wave 0 + Phase 12 endpoints.
+2. **Phase 14 (`14_TESTING_QUALITY`: `QA-001..QA-015`):** Concurrency stress tests for activation codes (`QA-005`) & exam attempts/submit (`QA-006`), autosave outage recovery (`QA-007`), API contract/security suite (`QA-008`), ArchUnit (`QA-009`), and 2000-student load testing (`QA-010..QA-012`).
+3. **Phase 15 (`15_DEVOPS_OPERATIONS`: `OPS-001..OPS-014`):** Multi-stage non-root `Dockerfile`, `docker-compose.yml`, Nginx HTTPS reverse proxy, Actuator probes, Prometheus/Grafana/Sentry, automated PostgreSQL WAL/PITR backup, and Linux hardening.
+Do not repeat any Task marked DONE.

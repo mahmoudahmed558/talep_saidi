@@ -33,6 +33,7 @@ import {
 import { SUPPORT_CONTACT } from '@/api/config'
 import { notificationsApi } from '@/api/notifications-api'
 import { roleHomePath, useAuth } from '@/auth/AuthContext'
+import { PwaInstallPrompt } from '@/components/pwa/PwaInstallPrompt'
 import { Badge, Button, Drawer } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
 import { cn, formatNumber } from '@/lib/format'
@@ -123,6 +124,7 @@ export function PublicLayout() {
   return (
     <div className="min-h-dvh flex flex-col bg-[var(--color-bg)] text-[var(--color-ink)]">
       <SystemNetworkBanner />
+      <PwaInstallPrompt />
 
       <header className="sticky top-0 z-30 bg-[var(--color-navy)] text-[#fffaec] shadow-md">
         <div className="mx-auto max-w-7xl px-3.5 sm:px-6">

@@ -11,8 +11,7 @@ import {
   ServerErrorPage,
   SessionExpiredPage,
 } from '@/components/feedback/SaidiErrorScreens'
-import { Badge, Card, PageHeader, SkeletonBlocks, ToastProvider } from '@/components/ui'
-import { SAIDI_DICTIONARY, type SaidiScreenIdentity } from '@/constants/saidi-dictionary'
+import { SkeletonBlocks, ToastProvider } from '@/components/ui'
 import {
   AdminLayout,
   AuthLayout,
@@ -123,6 +122,32 @@ const ModeratorAssessmentsPage = lazy(() =>
   import('@/pages/moderator/ModeratorPages').then((m) => ({ default: m.ModeratorAssessmentsPage })),
 )
 
+const AdminHealthPage = lazy(() =>
+  import('@/pages/admin/AdminPages').then((m) => ({ default: m.AdminHealthPage })),
+)
+const AdminTeachersPage = lazy(() =>
+  import('@/pages/admin/AdminPages').then((m) => ({ default: m.AdminTeachersPage })),
+)
+const AdminSettingsPage = lazy(() =>
+  import('@/pages/admin/AdminPages').then((m) => ({ default: m.AdminSettingsPage })),
+)
+const AdminAuditLogPage = lazy(() =>
+  import('@/pages/admin/AdminPages').then((m) => ({ default: m.AdminAuditLogPage })),
+)
+const AdminSecurityControlsPage = lazy(() =>
+  import('@/pages/admin/AdminPages').then((m) => ({ default: m.AdminSecurityControlsPage })),
+)
+
+const SupportStudentsPage = lazy(() =>
+  import('@/pages/support/SupportPages').then((m) => ({ default: m.SupportStudentsPage })),
+)
+const SupportStudentDetailPage = lazy(() =>
+  import('@/pages/support/SupportPages').then((m) => ({ default: m.SupportStudentDetailPage })),
+)
+const SupportDiagnosticsPage = lazy(() =>
+  import('@/pages/support/SupportPages').then((m) => ({ default: m.SupportDiagnosticsPage })),
+)
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -132,24 +157,6 @@ const queryClient = new QueryClient({
     },
   },
 })
-
-function WaveScreenPlaceholder({ identity, waveLabel }: { identity: SaidiScreenIdentity; waveLabel: string }) {
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        title={identity.title}
-        subtitle={identity.subtitle}
-        breadcrumbs={[{ label: SAIDI_DICTIONARY.public.home.title, to: '/' }, { label: identity.breadcrumbLabel }]}
-        actions={<Badge tone="sage">{waveLabel}</Badge>}
-      />
-      <Card tone="parchment" className="space-y-3">
-        <p className="text-sm font-bold text-[var(--color-navy)]">
-          تم تأسيس المسار والهوية الصعيدية المتجاوبة لصفحة «{identity.title}» وجاهزة للربط التفصيلي في {waveLabel}.
-        </p>
-      </Card>
-    </div>
-  )
-}
 
 export function AppRoutes() {
   return (
@@ -240,24 +247,25 @@ export function AppRoutes() {
           </Route>
         </Route>
 
-        {/* 7. Super Admin Portal («ديوان الإدارة») — Wave 6 */}
+        {/* 7. Super Admin Portal («ديوان الإدارة») — Wave 6 (100% Complete) */}
         <Route path="admin" element={<RequireRole allow={['SUPER_ADMIN']} />}>
           <Route element={<AdminLayout />}>
             <Route index element={<Navigate to="dashboard" replace />} />
-            <Route path="dashboard" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.admin.dashboard} waveLabel="الموجة ٦" />} />
-            <Route path="teachers" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.admin.teachers} waveLabel="الموجة ٦" />} />
-            <Route path="settings" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.admin.settings} waveLabel="الموجة ٦" />} />
-            <Route path="audit-log" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.admin.auditLog} waveLabel="الموجة ٦" />} />
-            <Route path="security-controls" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.admin.securityControls} waveLabel="الموجة ٦" />} />
+            <Route path="dashboard" element={<AdminHealthPage />} />
+            <Route path="teachers" element={<AdminTeachersPage />} />
+            <Route path="settings" element={<AdminSettingsPage />} />
+            <Route path="audit-log" element={<AdminAuditLogPage />} />
+            <Route path="security-controls" element={<AdminSecurityControlsPage />} />
           </Route>
         </Route>
 
-        {/* 8. Support Portal («باب العون») — Wave 6 */}
+        {/* 8. Support Portal («باب العون») — Wave 6 (100% Complete) */}
         <Route path="support" element={<RequireRole allow={['SUPPORT', 'SUPER_ADMIN']} />}>
           <Route element={<SupportLayout />}>
             <Route index element={<Navigate to="students" replace />} />
-            <Route path="students" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.support.students} waveLabel="الموجة ٦" />} />
-            <Route path="diagnostics" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.support.diagnostics} waveLabel="الموجة ٦" />} />
+            <Route path="students" element={<SupportStudentsPage />} />
+            <Route path="students/:studentId" element={<SupportStudentDetailPage />} />
+            <Route path="diagnostics" element={<SupportDiagnosticsPage />} />
           </Route>
         </Route>
 
