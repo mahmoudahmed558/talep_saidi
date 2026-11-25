@@ -1,23 +1,29 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-25 14:12 Cairo Time
+- **Last updated:** 2026-11-25 14:54 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi` (Backend + `frontend/` Monorepo)
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 13 Wave 4 (`ASM-011` + `FE-006` + `FE-011`) 100% COMPLETE! (`tsc --noEmit` 0 errors, Vitest 26/26 PASS, `vite build` green). Ready for Wave 5 (`CAT-008` + `FE-008` + `FE-009`: «ديوان الأستاذ» و«ديوان المعاون» كاملين).
-- **Current phase / Sprint:** Phase 13_FRONTEND — Wave 4 (`ASM-011`, `FE-006`, `FE-011`) DONE -> Next: Wave 5 (`CAT-008`, `FE-008`, `FE-009`)
+- **Git status:** Phase 13 Wave 5 (`CAT-008` + `FE-008` + `FE-009`) 100% COMPLETE! (`tsc --noEmit` 0 errors, Vitest 31/31 PASS, `vite build` green with `React.lazy` code-splitting keeping main bundle at `465 kB`). Ready for Final Frontend Wave 6 (`FE-010` + `FE-012`: «ديوان الإدارة»، «باب العون»، وتجربة PWA للاتصال الضعيف).
+- **Current phase / Sprint:** Phase 13_FRONTEND — Wave 5 (`CAT-008`, `FE-008`, `FE-009`) DONE -> Next: Wave 6 (`FE-010`, `FE-012`)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 117 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001..LRN-004, ASM-001..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-001..REV-005, ADM-001..ADM-005, FE-001..FE-007, FE-011)
+- **DONE:** 120 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-008, MED-001..MED-008, ENR-001..ENR-005, LRN-001..LRN-004, ASM-001..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-001..REV-005, ADM-001..ADM-005, FE-001..FE-009, FE-011)
 - **IN_PROGRESS:** 0
-- **READY:** 3 (Phase 13_FRONTEND Wave 5: `CAT-008`, `FE-008`, `FE-009`)
+- **READY:** 2 (Phase 13_FRONTEND Final Wave 6: `FE-010`, `FE-012`)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 42
-- **MVP gate:** IN PROGRESS (117 of 122 functional MVP tasks completed — Phase 09 `ASM-001..ASM-014` 100% DONE!)
+- **NOT_STARTED:** 40
+- **MVP gate:** IN PROGRESS (120 of 122 functional MVP tasks completed — Phase 06 `CAT-001..CAT-008` 100% DONE! Only Wave 6 `FE-010` & `FE-012` remain in Frontend!)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `CAT-008` + `FE-008` + `FE-009` (**Wave 5 — «ديوان الأستاذ» الكامل و«ديوان المعاون» وتقسيم الحزم الكسول `React.lazy`**):
+    1. طبقتا الاتصال الحيتان (`teacher-content-api.ts` + `teacher-ops-api.ts` + `http.postBlob`): تغطية كاملة ومطابقة 1:1 لـ 14 Controller و41 DTO عبر الكتالوج والوسائط والمراجعة وخزانة الأسئلة واللجان والأكواد والطلبة والمعاونين والتقارير والإعدادات.
+    2. `CAT-008` + `FE-008` — **«ديوان الأستاذ» (12 شاشة جديدة)**: `TeacherDashboardPage` (مؤشرات وكوتة المساحة الحية `TEN-008`)، `TeacherCoursesPage` (إنشاء/تعديل/اعتماد/نشر/أرشفة)، `CourseBuilderPage` (إدارة الأبواب وترتيبها، الحصص، طلب تذكرة رفع الفيديو المباشر `MED-003`، وربط الملازم)، `TeacherPathsPage`، `TeacherReviewsPage` (`REV-002`/`REV-003` مع سجل المراجعة وسبب الرفض الإلزامي)، `TeacherQuestionsPage` (خزانة الأسئلة بأنواعها الأربعة)، `TeacherExamsPage` (تجهيز اللجان والتكليفات وتجميع الـ Snapshot والتجميد عند النشر `BR-07` وإعلان النتائج)، `TeacherCodesPage` (توليد الدفعات بالعرض الفردي لمرة واحدة + تصدير `PDF/CSV` المحروق بعد التحميل `ENR-004`)، `TeacherStudentsPage` (إدارة الاشتراكات بسبب إلزامي وهواتف مقنّعة `D-018`)، `TeacherStaffPage` (دعوة المعاونين وضبط مفاتيح الصلاحيات السبعة والحزم فورياً)، `TeacherReportsPage` (`GRD-006` ميزان الفصل والأسئلة الأكثر خطأً)، و`TeacherSettingsPage`.
+    3. `FE-009` — **«ديوان المعاون» (3 شاشات + مسار الباني والجرد)**: `ModeratorDashboardPage` (مصفوفة الصلاحيات السبعة الحية وتنبيه `BR-02`)، `ModeratorContentPage` + `CourseBuilderPage(isModeratorMode)`، و`ModeratorAssessmentsPage` مع إخفاء كامل لأزرار الاعتماد والنشر والحذف النهائي التزاماً بـ `BR-02`.
+    4. تقسيم الحزم الكسول `React.lazy` + `Suspense` في `App.tsx` مما خفّض الحزمة الأولية `index` إلى `465 kB` رغم إضافة 15 شاشة جديدة.
+    5. التحقق المؤتمت: `npm run typecheck` (0 errors)، `npm test` (31/31 PASS عبر 6 ملفات اختبار)، و`npm run build` (`Exit Code 0`).
   - `ASM-011` + `FE-006` + `FE-011` (**Wave 4 — «بندر الامتحانات» و«ورقة الامتحان» المؤقتة و«دفتر التكليفات» و«كشف الدرجات» و«الجرد والتصحيح»**):
     1. `ASM-011` (`ExamRunnerPage.tsx` + `student-assessments-api.ts` — «ورقة الامتحان»): بدء/استئناف ذري غير متكرر عبر `Idempotency-Key` واستعادة تلقائية عند `409 ASM-008`، ومزامنة مسودة `AttemptDraftCodec` (`o`, `t`, `img`, `seq`)، وعدّاد تنازلي مرتبط بوقت الخادم `UTC` مع تسليم تلقائي عند الصفر، وحفظ تلقائي بـ `clientSeq` تزايدي ونبض حياة دوري كل 25 ثانية، وطابور `sessionStorage` عند انقطاع الشبكة مع تنبيه مهلة `D-014` (60 ثانية)، وفهرس أسئلة متجاوب للموبايل (`Bottom-Sheet Modal`)، وتسليم ذري مع `finalAnswers`.
     2. `FE-006` (`StudentAssessmentsPages.tsx` — «بندر الامتحانات» + «دفتر التكليفات»): شاشة مركزية مجمعة للجان المفتوحة والقادمة والمحاولات الأخيرة، وواجهة «دفتر التكليفات» مع الإظهار الفوري للدرجة والإجابات النموذجية والشرح التربوي (`D-008`) وإمكانية المحاولة التدريبية الجديدة ضمن `maxAttempts`.

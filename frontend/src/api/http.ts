@@ -279,6 +279,8 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
 export async function requestBlob(
   path: string,
   query?: RequestOptions['query'],
+  method: 'GET' | 'POST' = 'GET',
+  body?: unknown,
 ): Promise<{ blob: Blob; filename?: string }> {
   const url = buildApiUrl(path, query)
   const doFetch = async () => {
@@ -286,7 +288,15 @@ export async function requestBlob(
     if (inMemoryAccessToken) {
       headers.Authorization = `Bearer ${inMemoryAccessToken}`
     }
-    return fetch(API_BASE_URL + url, { method: 'GET', headers, credentials: 'include' })
+    if (method === 'POST' && body !== undefined) {
+      headers['Content-Type'] = 'application/json'
+    }
+    return fetch(API_BASE_URL + url, {
+      method,
+      headers,
+      credentials: 'include',
+      ...(method === 'POST' && body !== undefined ? { body: JSON.stringify(body) } : {}),
+    })
   }
 
   let res = await doFetch()
@@ -328,7 +338,9 @@ export const http = {
     request<T>('PATCH', path, { ...opts, body: body ?? {} }),
   del: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'body'>) =>
     request<T>('DELETE', path, { ...opts, ...(body !== undefined ? { body } : {}) }),
-  blob: requestBlob,
+  blob: (path: string, query?: RequestOptions['query']) => requestBlob(path, query, 'GET'),
+  postBlob: (path: string, body?: unknown, query?: RequestOptions['query']) =>
+    requestBlob(path, query, 'POST', body),
 }
 
 const ARABIC_ERROR_MESSAGES: Record<string, string> = {

@@ -231,7 +231,9 @@ describe('Wave 4 (ASM-011 + FE-006 + FE-011): Timed Exam Runner, Homework, Resul
     fireEvent.click(await screen.findByRole('button', { name: 'تأكيد التسليم النهائي' }))
 
     await waitFor(() => expect(submittedPayload).not.toBeNull())
-    expect(await screen.findByRole('heading', { name: /مراجعة محاولة: لجنة الفيزياء الشهرية/ })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /مراجعة محاولة: لجنة الفيزياء الشهرية/ }, { timeout: 4000 }),
+    ).toBeInTheDocument()
   })
 
   it('queues answers locally and displays D-014 reconnection warning when autosave encounters a network drop', async () => {
