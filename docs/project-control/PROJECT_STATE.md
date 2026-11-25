@@ -1,23 +1,27 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-24 22:20 Cairo Time
+- **Last updated:** 2026-11-24 23:00 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi` (Backend + `frontend/` Monorepo)
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 13 Wave 1 (`FE-001` + `FE-002`) 100% COMPLETE inside `TalebSaidi/frontend`! (`tsc --noEmit` 0 errors, Vitest 12/12 PASS, `vite build` green, CI workflow updated). Ready for Wave 2 (`FE-003` Auth & OTP «باب الدار» + `FE-004` Public Storefront «واجهة الدار» & «دوار العُمد» & «أهل العلم»).
-- **Current phase / Sprint:** Phase 13_FRONTEND — Wave 1 (`FE-001` + `FE-002`) DONE -> Next: Wave 2 (`FE-003` + `FE-004`)
+- **Git status:** Phase 13 Wave 2 (`FE-003` + `FE-004`) 100% COMPLETE! (`tsc --noEmit` 0 errors, Vitest 16/16 PASS, `vite build` green). Ready for Wave 3 (`LRN-002` + `FE-005` + `FE-007` + `REV-005`: «ساحة الدار»، «حصصي»، «مجلس المادة»، «مجلس الشرح» بـ `hls.js` والعلامة المائية، و«التنبيهات»).
+- **Current phase / Sprint:** Phase 13_FRONTEND — Wave 2 (`FE-003` + `FE-004`) DONE -> Next: Wave 3 (`LRN-002`, `FE-005`, `FE-007`, `REV-005`)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 108 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-003, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001..ADM-005, FE-001, FE-002)
+- **DONE:** 110 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-003, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001..ADM-005, FE-001..FE-004)
 - **IN_PROGRESS:** 0
-- **READY:** 2 (Phase 13_FRONTEND Wave 2: `FE-003`, `FE-004`)
+- **READY:** 4 (Phase 13_FRONTEND Wave 3: `LRN-002`, `FE-005`, `FE-007`, `REV-005`)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 50
-- **MVP gate:** IN PROGRESS (108 of 118 MVP tasks completed — 91.5% MVP completion; 100% of Backend MVP APIs DONE + Frontend Wave 1 DONE)
+- **NOT_STARTED:** 48
+- **MVP gate:** IN PROGRESS (110 of 118 MVP tasks completed — 93.2% MVP completion)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `FE-003` + `FE-004` (**Wave 2 — بوابة الهوية والأمان والواجهة العامة للمنصة بنسخة 1:1 من فيجما وربط حي بالباك إند**):
+    1. `FE-003` (`AuthPages.tsx`, `ProfilePage.tsx`, `account-api.ts`, `schemas.ts`): «باب الدار» (تسجيل الدخول مع كشف `SEC-008` والتهدئة `429`)، «الالتحاق بالدار» (إنشاء حساب طالب مع محافظات الصعيد أولًا وفق `D-007` وفحص 72-byte BCrypt)، «توثيق القيد» (حقل `OtpInput` سداسي الخانات وعدّاد إعادة الإرسال)، «استرداد كلمة السر»، «بطاقتك»، و«ضبط حسابك» (تغيير كلمة المرور، قائمة الأجهزة المسجلة `GET /api/v1/auth/devices`، والحذف الذاتي الحي وفق `D-012` عبر `POST /api/v1/student/account/delete`).
+    2. `FE-004` (`PublicPages.tsx`, `public-api.ts`): «واجهة الدار» الكاملة بكافة أقسامها التراثية السبعة 1:1 من فيجما، «دوار العُمد» (بحث وفلاتر الصف والمادة والأستاذ مع ترقيم 0-based حي)، «أهل العلم» (دليل الأساتذة العام الجديد المربوط بـ `GET /api/v1/public/teachers`)، «سيرة الأستاذ»، «بطاقة المقرر» (شجرة المنهج وتشغيل المعاينة المجانية الحي عبر `hls.js` و`POST .../playback`)، و«مشوارك العلمي».
+    3. التحقق المؤتمت: `npm run typecheck` (0 errors)، `npm test` (16/16 PASS)، و`npm run build` (`Exit Code 0`).
   - `FE-001` + `FE-002` (**Wave 1 — تأسيس تطبيق الواجهة الأمامية RTL ونظام التصميم الصعيدي المتجاوب للموبايل** داخل `TalebSaidi/frontend`):
     1. `FE-001`: تأسيس مشروع React 19 + Vite 6 + TypeScript 5.7 + Tailwind CSS v4 RTL على المنفذ `5173` مع البروكسي نحو `:8080`، والخطوط المحلية المستضافة (`Cairo Variable`, `Changa Variable`, `Ubuntu`)، ونقل الـ 61 أصلاً بصرياً تراثياً، وملف `sw.js` و`offline.html` الآمن للغلاف الثابت (دون تخزين `/api/**` أو البث الموقّع)، وتحديث `.github/workflows/ci.yml` بوظيفة `frontend-build-and-test` (`npm ci`, `typecheck`, `test`, `build`).
     2. طبقة الاتصال والجلسة (`http.ts`, `types.ts`, `auth-api.ts`, `AuthContext.tsx`): فك تغليف `ApiResponse<T>.data` تلقائياً، استخراج التوكن من `accessToken.accessToken`، تجديد الجلسة الصامت الموحد (Single-Flight Refresh) مع ترويسة `X-Requested-With`، تمرير بصمة الجهاز (`D-021`)، مكيّف الترقيم (`1-based UI <-> 0-based Spring Boot`), وجلب صلاحيات المعاون الحية السبعة من `/api/v1/teacher/scope`.

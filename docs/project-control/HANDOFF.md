@@ -1,6 +1,6 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-24 22:20 Cairo Time
+- **Handoff timestamp:** 2026-11-24 23:00 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi` (Frontend at `D:\elsaidi_ya_3am\TalebSaidi\frontend`)
 - **Read-only visual reference path:** `D:\elsaidi_ya_3am\Complete Taleb Saidi LMS Frontend` (DO NOT MODIFY)
@@ -9,10 +9,13 @@
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Phase 13 Wave 1 (`FE-001` + `FE-002`) 100% COMPLETE (`108/118` MVP tasks DONE = 91.5%). Ready for Wave 2 (`FE-003` Auth & OTP «باب الدار» + `FE-004` Public Storefront «واجهة الدار» & «دوار العُمد» & «أهل العلم»).
+- **Git status:** Phase 13 Wave 2 (`FE-003` + `FE-004`) 100% COMPLETE (`110/118` MVP tasks DONE = 93.2%). Ready for Wave 3 (`LRN-002` + `FE-005` + `FE-007` + `REV-005`).
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
+  - `FE-003` + `FE-004` (**Wave 2 — Auth/OTP Portal & 1:1 Public Storefront**):
+    1. Live `account-api.ts`, `public-api.ts`, `schemas.ts`, `AuthPages.tsx`, `ProfilePage.tsx`, and `PublicPages.tsx` (1:1 Figma visual art direction + Official Saidi Dictionary + Mobile-First responsiveness + real `D-012` account deletion + real `/api/v1/public/teachers` + live HLS free-preview playback).
+    2. Verified: `tsc --noEmit` (0 errors), Vitest **16/16 PASS**, `vite build` (Exit Code 0).
   - `FE-001` + `FE-002` (**Wave 1 — Frontend Foundation, Mobile-First Design System, Official Saidi Identity Dictionary & Custom Saidi Error Screens**):
     1. Scaffolded `TalebSaidi/frontend` (React 19 + Vite 6 + TypeScript 5.7 + Tailwind v4 RTL + self-hosted Cairo/Changa/Ubuntu fonts + 61 Figma heritage assets + safe static-shell PWA `sw.js` + GitHub Actions CI job).
     2. Built `src/api/http.ts` & `src/api/types.ts` unwrapping `ApiResponse<T>.data`, extracting `accessToken.accessToken`, single-flight silent refresh on `401`, `X-Correlation-Id` capture, `SEC-008` device-blocked routing, and `1-based <-> 0-based` pagination normalization.

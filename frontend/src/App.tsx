@@ -1,7 +1,6 @@
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Sparkles, Ticket } from 'lucide-react'
-import { AuthProvider, RequireAuth, RequireRole, useAuth } from '@/auth/AuthContext'
+import { AuthProvider, RequireAuth, RequireRole } from '@/auth/AuthContext'
 import { AppErrorBoundary } from '@/components/feedback/AppErrorBoundary'
 import {
   DeviceBlockedPage,
@@ -11,7 +10,7 @@ import {
   ServerErrorPage,
   SessionExpiredPage,
 } from '@/components/feedback/SaidiErrorScreens'
-import { Badge, Button, Card, PageHeader, ToastProvider } from '@/components/ui'
+import { Badge, Card, PageHeader, ToastProvider } from '@/components/ui'
 import { SAIDI_DICTIONARY, type SaidiScreenIdentity } from '@/constants/saidi-dictionary'
 import {
   AdminLayout,
@@ -22,6 +21,23 @@ import {
   SupportLayout,
   TeacherLayout,
 } from '@/layouts/Layouts'
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  RegisterPage,
+  ResetPasswordPage,
+  SecuritySettingsPage,
+  VerifyOtpPage,
+} from '@/pages/auth/AuthPages'
+import {
+  CatalogPage,
+  CourseDetailPage,
+  HomePage,
+  PathDetailPage,
+  TeacherStorefrontPage,
+  TeachersDirectoryPage,
+} from '@/pages/public/PublicPages'
+import { ProfilePage } from '@/pages/shared/ProfilePage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,10 +49,6 @@ const queryClient = new QueryClient({
   },
 })
 
-/**
- * Reusable wave-ready screen shell used for routes scheduled in Waves 2–6 while Wave 1 establishes
- * the complete router, RBAC guards, layouts, and design system.
- */
 function WaveScreenPlaceholder({ identity, waveLabel }: { identity: SaidiScreenIdentity; waveLabel: string }) {
   return (
     <div className="space-y-5">
@@ -48,92 +60,9 @@ function WaveScreenPlaceholder({ identity, waveLabel }: { identity: SaidiScreenI
       />
       <Card tone="parchment" className="space-y-3">
         <p className="text-sm font-bold text-[var(--color-navy)]">
-          تم تأسيس المسار والهوية الصعيدية المتجاوبة لصفحة «{identity.title}» بنجاح وجاهزة للربط التفصيلي في {waveLabel}.
+          تم تأسيس المسار والهوية الصعيدية المتجاوبة لصفحة «{identity.title}» وجاهزة للربط التفصيلي في {waveLabel}.
         </p>
       </Card>
-    </div>
-  )
-}
-
-/**
- * Authentic 1:1 Figma Hero preview on `واجهة الدار` (`/`) verifying typography, colors, heritage assets,
- * and mobile-first responsiveness right from Wave 1 (expanded with live queries in Wave 2).
- */
-function LandingFoundationShell() {
-  const { user } = useAuth()
-
-  return (
-    <div className="mx-auto max-w-7xl px-3.5 sm:px-6 pt-5 sm:pt-10 space-y-12">
-      <section className="relative overflow-hidden rounded-[26px] sm:rounded-[30px] bg-[#3d3d3d] text-[#fffaec] px-5 pt-7 pb-0 sm:px-12 lg:px-16 shadow-[var(--shadow-pop)]">
-        <img
-          src="/assets/23fef.png"
-          alt=""
-          width={118}
-          height={95}
-          className="pointer-events-none hidden md:block absolute left-8 top-28 w-24 opacity-90"
-        />
-        <img
-          src="/assets/55d55.png"
-          alt=""
-          width={118}
-          height={95}
-          className="pointer-events-none hidden md:block absolute left-[38%] top-8 w-24 -scale-x-100 opacity-90"
-        />
-
-        <div className="grid items-end gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7 py-2 sm:py-10 space-y-5">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-xs sm:text-sm font-bold text-[#f5ecd5]">
-              <Sparkles className="size-4 text-[var(--color-sage)] shrink-0" />
-              <span>{SAIDI_DICTIONARY.brand.tagline}</span>
-            </div>
-
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-normal text-[#fffaec] leading-tight">
-              منصة <span className="font-display font-extrabold text-[#f5ecd5]">{SAIDI_DICTIONARY.brand.name}</span>
-            </h1>
-
-            <p className="text-base sm:text-2xl font-semibold text-white/95 leading-relaxed max-w-xl">
-              دليلك الشامل للتفوق في الثانوية العامة... مع نخبة أهل العلم في الصعيد، شرح مبسط وبندر امتحانات مؤقت ومتابعة أول بأول.
-            </p>
-
-            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-1 pb-4 sm:pb-0">
-              <Link to={user ? '/student/dashboard' : '/register'} className="w-full sm:w-auto">
-                <Button variant="secondary" size="lg" className="w-full sm:w-auto font-extrabold">
-                  {user ? `ادخل ${SAIDI_DICTIONARY.student.dashboard.title}` : SAIDI_DICTIONARY.auth.register.title}
-                </Button>
-              </Link>
-              {!user && (
-                <Link to="/login" className="w-full sm:w-auto">
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    className="w-full sm:w-auto bg-transparent text-[#fffaec] border-[#f5ecd5]/50 hover:bg-white/10"
-                  >
-                    {SAIDI_DICTIONARY.auth.login.title}
-                  </Button>
-                </Link>
-              )}
-              <Link
-                to={user?.role === 'STUDENT' ? '/student/courses#redeem' : '/login?intent=redeem'}
-                className="w-full sm:w-auto"
-              >
-                <Button variant="sage" size="lg" className="w-full sm:w-auto">
-                  <Ticket className="size-5" /> فعّل كود المقرر
-                </Button>
-              </Link>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 flex justify-center lg:justify-end">
-            <img
-              src="/assets/b26de.png"
-              alt="طالب صعيدي متفوق"
-              width={420}
-              height={460}
-              className="w-56 sm:w-80 lg:w-96 h-auto object-contain select-none"
-            />
-          </div>
-        </div>
-      </section>
     </div>
   )
 }
@@ -141,16 +70,16 @@ function LandingFoundationShell() {
 export function AppRoutes() {
   return (
     <Routes>
-      {/* 1. Public Storefront («واجهة الدار», «دوار العُمد», «أهل العلم») */}
+      {/* 1. Public Storefront — FE-004 («واجهة الدار», «دوار العُمد», «أهل العلم», «سيرة الأستاذ», «بطاقة المقرر», «مشوارك العلمي») */}
       <Route element={<PublicLayout />}>
-        <Route index element={<LandingFoundationShell />} />
-        <Route path="courses" element={<div className="mx-auto max-w-7xl p-4 sm:p-6"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.public.catalog} waveLabel="الموجة ٢" /></div>} />
-        <Route path="courses/:courseId" element={<div className="mx-auto max-w-7xl p-4 sm:p-6"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.public.courseDetail} waveLabel="الموجة ٢" /></div>} />
-        <Route path="teachers" element={<div className="mx-auto max-w-7xl p-4 sm:p-6"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.public.teachersDirectory} waveLabel="الموجة ٢" /></div>} />
-        <Route path="teachers/:slug" element={<div className="mx-auto max-w-7xl p-4 sm:p-6"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.public.teacherProfile} waveLabel="الموجة ٢" /></div>} />
-        <Route path="paths/:pathId" element={<div className="mx-auto max-w-7xl p-4 sm:p-6"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.public.learningPath} waveLabel="الموجة ٢" /></div>} />
+        <Route index element={<HomePage />} />
+        <Route path="courses" element={<CatalogPage />} />
+        <Route path="courses/:courseId" element={<CourseDetailPage />} />
+        <Route path="teachers" element={<TeachersDirectoryPage />} />
+        <Route path="teachers/:slug" element={<TeacherStorefrontPage />} />
+        <Route path="paths/:pathId" element={<PathDetailPage />} />
 
-        {/* Custom Saidi Error Routes inside Public Shell */}
+        {/* Custom Saidi Error Routes */}
         <Route path="forbidden" element={<ForbiddenPage />} />
         <Route path="session-expired" element={<SessionExpiredPage />} />
         <Route path="device-blocked" element={<DeviceBlockedPage />} />
@@ -158,21 +87,21 @@ export function AppRoutes() {
         <Route path="server-error" element={<ServerErrorPage />} />
       </Route>
 
-      {/* 2. Auth Frame 4 Heritage Shell («باب الدار», «الالتحاق بالدار», «توثيق القيد») */}
+      {/* 2. Auth Frame 4 Heritage Shell — FE-003 («باب الدار», «الالتحاق بالدار», «توثيق القيد», «استرداد كلمة السر») */}
       <Route element={<AuthLayout />}>
-        <Route path="login" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.auth.login} waveLabel="الموجة ٢" />} />
-        <Route path="register" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.auth.register} waveLabel="الموجة ٢" />} />
-        <Route path="register/verify" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.auth.verifyOtp} waveLabel="الموجة ٢" />} />
-        <Route path="forgot-password" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.auth.forgotPassword} waveLabel="الموجة ٢" />} />
-        <Route path="reset-password" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.auth.forgotPassword} waveLabel="الموجة ٢" />} />
+        <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="register/verify" element={<VerifyOtpPage />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
       </Route>
 
       {/* 3. Shared Authenticated Account & Notifications («بطاقتك», «ضبط حسابك», «التنبيهات») */}
       <Route element={<RequireAuth />}>
         <Route element={<PublicLayout />}>
-          <Route path="profile" element={<div className="mx-auto max-w-5xl p-4 sm:p-6"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.auth.profile} waveLabel="الموجة ٢" /></div>} />
-          <Route path="settings/security" element={<div className="mx-auto max-w-5xl p-4 sm:p-6"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.auth.securitySettings} waveLabel="الموجة ٢" /></div>} />
-          <Route path="notifications" element={<div className="mx-auto max-w-5xl p-4 sm:p-6"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.notifications} waveLabel="الموجة ٣" /></div>} />
+          <Route path="profile" element={<div className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4"><ProfilePage /></div>} />
+          <Route path="settings/security" element={<div className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4"><SecuritySettingsPage /></div>} />
+          <Route path="notifications" element={<div className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.notifications} waveLabel="الموجة ٣" /></div>} />
         </Route>
       </Route>
 
@@ -244,7 +173,7 @@ export function AppRoutes() {
         </Route>
       </Route>
 
-      {/* 9. 404 Catch-All inside Public Layout */}
+      {/* 9. 404 Catch-All */}
       <Route element={<PublicLayout />}>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
