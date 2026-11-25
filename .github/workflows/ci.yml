@@ -6,10 +6,14 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
-  build-and-test:
-    name: Build, Architecture Verification & Security
+  backend-quality-pyramid:
+    name: Backend Test Pyramid (ArchUnit, Domain, PG18/Redis Integration, Cross-Tenant & Concurrency)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Code
@@ -30,20 +34,24 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: Verify Maven Dependencies & Run Architecture Tests
+      - name: Layer 1 & 2 — ArchUnit Modular Boundaries & Fast Pure-Java Domain Unit Tests
         run: |
-          mvn -B clean verify "-Dtest=ArchitectureRulesTest,ApiConventionsTest,OpenApiConfigTest,RedisConfigTest"
+          ./mvnw -B test "-Dtest=ArchitectureRulesTest,*DomainTest,*UnitTest,ScoreCalculationPolicyTest,EnrollmentAccessPolicyTest,AttachmentMagicValidatorTest,SignedAttachmentServiceTest,ApiConventionsTest,OpenApiConfigTest,RedisConfigTest"
 
-      - name: Upload Test Results on Failure
-        if: failure()
+      - name: Layer 3, 4 & 5 — Full Integration, Cross-Tenant Matrix, BR-01..15, Concurrency & Security Suite (Testcontainers PG18 + Redis 7)
+        run: |
+          ./mvnw -B verify
+
+      - name: Publish Backend Surefire Layer Reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: surefire-test-reports
+          name: backend-surefire-test-reports
           path: target/surefire-reports/
-          retention-days: 7
+          retention-days: 14
 
   frontend-build-and-test:
-    name: Frontend RTL Typecheck, Tests & Production Build
+    name: Frontend RTL Typecheck, Vitest (E2E/Component) & Production Build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -66,7 +74,7 @@ jobs:
       - name: TypeScript Strict Check
         run: npm run typecheck
 
-      - name: Run Vitest Suite
+      - name: Run Vitest Suite (Waves 1–6 Portals & Flows)
         run: npm test
 
       - name: Production Vite Build

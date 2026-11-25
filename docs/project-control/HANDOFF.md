@@ -1,6 +1,6 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-25 15:42 Cairo Time
+- **Handoff timestamp:** 2026-11-26 01:30 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi` (Frontend at `D:\elsaidi_ya_3am\TalebSaidi\frontend`)
 - **Read-only visual reference path:** `D:\elsaidi_ya_3am\Complete Taleb Saidi LMS Frontend` (DO NOT MODIFY)
@@ -9,10 +9,16 @@
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** **Phase 13_FRONTEND 100% COMPLETE!** Wave 6 (`FE-010` + `FE-012`) finished & verified (**122 canonical tasks DONE** — 100% of Functional Backend + Frontend MVP complete!). Ready for `TEN-009` + Phase 14 (`14_TESTING_QUALITY`) & Phase 15 (`15_DEVOPS_OPERATIONS`).
+- **Git status:** **Wave 7 (`TEN-009` + `QA-001..QA-009`) 100% COMPLETE & VERIFIED on PostgreSQL 18.6!** (**132 canonical tasks DONE** out of 162 — 100% of Functional Backend + Frontend + Automated Quality, Cross-Tenant Isolation, Business Rules `BR-01..BR-15`, Concurrency, Offline Replay, Security & ArchUnit Gate complete!). Ready for **Wave 8 — Phase 15 DevOps & Operations (`OPS-001..OPS-014`) + Load/Chaos/DR (`QA-010..QA-014`)**.
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
+  - `TEN-009` + `QA-001..QA-009` (**Wave 7 — Automated Quality, Cross-Tenant Matrix, `BR-01..BR-15`, High-Contention Concurrency, Offline Replay, Security & 12-Module ArchUnit Gate**):
+    1. `TEN-009` + `QA-004` (`CrossTenantMatrixIntegrationTest` — **103/103 PASS**): Registered `GET /api/v1/teacher/dashboard` (104/104 `/api/v1/teacher/**` endpoints guarded dynamically via `RequestMappingHandlerMapping`), verified spoofed header immunity, student cross-tenant playback/heartbeat/PDF/progress/exam isolation, zero cache-key collision in `ActiveMediaSessionRegistry`, and concurrent thread `TenantContext` + PostgreSQL `TenantDatabaseSessionHelper` isolation.
+    2. `QA-001` + `QA-002`: Authored `docs/TEST_PYRAMID_AND_TRACEABILITY.md`, upgraded `.github/workflows/ci.yml` (layered fast + integration verification + Surefire report artifacts), added `RedisTestServer` (`redis:7-alpine` Testcontainers) + `CleanEnvironmentAndRedisTestcontainersIntegrationTest` (3/3 PASS) + updated `Postgres18CompatibilityTest` (32 tables, `V001..V016`).
+    3. `QA-003`: Built `BusinessRulesVerificationSuiteIntegrationTest` (**13/13 PASS** on PG 18.6) proving positive + negative enforcement of every rule `BR-01` through `BR-15`.
+    4. `QA-005` + `QA-006` + `QA-007`: Built `HighContentionConcurrencyStressIntegrationTest` (**3/3 PASS**) — 25-thread HTTP activation code race (1 winner / 24 `409 BIZ-002` / 0 `5xx` + latency telemetry), 30-thread `startAttempt` + two-grader `FOR UPDATE` essay race (`12.50` exact score), and 40s 4G blackout + offline queue multi-question batch replay (`10.00` exact score).
+    5. `QA-008` + `QA-009`: Built `ApiContractAndSecurityHardeningIntegrationTest` (**4/4 PASS** — unified `ApiError` + `X-Correlation-Id`, recursive JSON secret/answer-key scanner, SQLi/XSS/MIME magic-byte spoofing defense, >120-endpoint dynamic 401 guard) and upgraded `ArchitectureRulesTest` (**8/8 PASS** across all 12 business modules + `common`).
   - `FE-010` + `FE-012` (**Wave 6 — «ديوان الإدارة»، «باب العون»، وتجربة PWA — إغلاق المرحلة 13 بالكامل 100%**):
     1. Built `admin-support-api.ts`, `AdminPages.tsx` (5 screens: Health, Teachers & Quotas with BR-13 no-delete, Settings & Lookups, Append-Only Audit Log, Live OTP Circuit Breaker), `SupportPages.tsx` (3 screens: Masked PII Student Search, Student Support Detail with audited Device/Lockout/OTP actions, Read-Only Diagnostics), and `PwaInstallPrompt.tsx` (mounted in `PublicLayout`).
     2. Wired all 8 lazy routes in `src/App.tsx` and removed `WaveScreenPlaceholder`.
@@ -74,9 +80,11 @@
     4. فك القفل المؤقت الناتج عن محاولات تسجيل الدخول الفاشلة (`POST .../unlock`) وتصفير عداد المحاولات الفاشلة مع تدقيق إلزامي `SUPPORT_STUDENT_UNLOCKED`.
     5. فحص تفاصيل جلسة الطالب وأجهزته وحالة قفله (`GET .../session`) ونموذج عرض مقنع `SupportStudentSessionView` دون تسريب أي أسرار أو UUID الجلسة أو التوكنات، مع تدقيق الاستعراض.
     6. التحقق من حظر فريق الدعم من الوصول للأسرار أو تعديل الكورسات أو الامتحانات عبر اختبارات سلبية شاملة `SupportScopeIntegrationTest`.
-- **Phase 12_ADMIN_SUPPORT Status:** **5 / 5 MVP BACKEND TASKS COMPLETED (ADM-001, ADM-002, ADM-003, ADM-004, ADM-005) — 100% PHASE 12 MVP COMPLETE**.
-- **Next Task IDs:** البدء في المرحلة 13 (`13_FRONTEND`): `FE-001` (إنشاء تطبيق React / Vite / TypeScript / Tailwind CSS مع دعم RTL والخطوط العربية وأدوات التوجيه وإدارة الحالة).
-- **Next exact action:** Read `TalebSaidi_Antigravity_Prompt_v2_Kit/13_FRONTEND/FE-001__EXECUTE.md`.
+- **Phase 05_TEACHER_SPACE Status:** **9 / 9 TASKS COMPLETED — 100% COMPLETE**.
+- **Phase 13_FRONTEND Status:** **12 / 12 TASKS COMPLETED — 100% COMPLETE**.
+- **Phase 14_TESTING_QUALITY Automated Gate Status:** **9 / 15 TASKS COMPLETED (`QA-001..QA-009` DONE)**.
+- **Next Task IDs:** البدء في **Wave 8 — Phase 15 (`15_DEVOPS_OPERATIONS`: `OPS-001..OPS-014`) + Load/Chaos/DR (`QA-010..QA-014`)**.
+- **Next exact action:** Read `SOURCE_REFERENCE/final.pdf` pp. 96–120 and `TalebSaidi_Antigravity_Prompt_v2_Kit/15_DEVOPS_OPERATIONS/OPS-001__EXECUTE.md`.
 
 ## Work Performed Up to This Checkpoint
 | Epic | Completed Tasks | Key Deliverables | Test Evidence |
@@ -92,12 +100,14 @@
 | **09_ASSESSMENT_EXAMS** | ASM-001 .. ASM-010, ASM-012 .. ASM-014 (Backend Complete) | Question Bank (`ASM-001..002`, `V014`), Homework & Exam Config (`ASM-003..004`), Assembly, Snapshot Freeze & PR-Review (`ASM-005..007`), Idempotent Start & UTC Deadline (`ASM-008..009`, `V015`), Conditional JSONB Autosave & Out-of-Order Protection (`ASM-010`), Atomic Idempotent Submit & ShedLock/SKIP LOCKED Auto-Submit (`ASM-012`), Pure Auto-Grading Engine (`ASM-013`), Result & Explanation Policies + Release Endpoint (`ASM-014`, `D-040`) | `AutoGradingAndResultDisclosureDomainTest` (30/30), `AutoGradingAndResultDisclosureIntegrationTest` (5/5), `ExamAutosaveAndSubmitIntegrationTest` (4/4), `ExamAttemptStartAndDeadlineIntegrationTest` (5/5) |
 | **10_GRADING_RESULTS** | GRD-001 .. GRD-006 (100% Complete) | Decoupled `grading` module (`JdbcManualGradingRepository`, `ScoreCalculationPolicy`, `ManualGradingService`, `TeacherManualGradingController`, `TeacherGradingReportsController`), Manual Grading Queue (`GRD-001`), Essay Grading + Feedback + Idempotency (`GRD-002`), Final Score Aggregation (`GRD-003`, `D-041`), Audited Score Adjustment with mandatory reason (`GRD-004`, `BR-12`), Student Result & Notification Delivery (`GRD-005`), Basic Teacher Reports (`GRD-006`, `REPORTS_VIEW`, `D-042`) | `ScoreCalculationPolicyTest` (13/13), `ManualGradingAndFinalScoreIntegrationTest` (4/4), `GradingAdjustmentAndReportsIntegrationTest` (7/7), `CrossTenantMatrixIntegrationTest` (99/99), `ArchitectureRulesTest` (5/5) — 129/129 PASS |
 | **11_REVIEW_NOTIFICATIONS_AUDIT** | REV-001 .. REV-004, AUD-001, AUD-002 (6 tasks completed) | Content Review State Machine & Moderator Publishing Ban (BR-02), Teacher Review Inbox & Pending Counter (REV-002), Append-Only Review Audit Trail & Mandatory Rejection Reason (REV-003), Append-Only DB Trigger (AUD-001), Secret & PII Auto-Redaction, Scoped Admin Audit Queries, In-App Notification Domain (REV-004), Sensitive Event Auditing & Correlation ID Propagation (AUD-002) | `ContentReviewWorkflowIntegrationTest` (3/3), `AuditAndNotificationIntegrationTest` (10/10), `SensitiveWorkflowsAuditIntegrationTest` (7/7), `CrossTenantMatrixIntegrationTest` (103/103), `ArchitectureRulesTest` (5/5) |
-| **12_ADMIN_SUPPORT** | ADM-001, ADM-004 (2 tasks completed) | Teacher Account & Space Management by Super Admin (ADM-001, onboarding, suspend with session/token purge, no hard delete BR-13), Student Support Operations (ADM-004, unlock lockout, inspect session/devices without secret leakage, mandatory audited reason, PII phone masking) | `AdminAndSupportIntegrationTest` (10/10), `SupportScopeIntegrationTest` (26/26), `CrossTenantMatrixIntegrationTest` (102/102), `ArchitectureRulesTest` (5/5) |
+| **12_ADMIN_SUPPORT** | ADM-001 .. ADM-005 (5/5 MVP Complete) | Super Admin Teacher Management (`ADM-001`, `BR-13`), Platform Settings & Lookups (`ADM-002`, `V016`), Teacher Quotas (`ADM-003`), Student Support Operations (`ADM-004`), Operational Health Dashboard (`ADM-005`) | `AdminAndSupportIntegrationTest` (10/10), `PlatformSettingsAndLookupsIntegrationTest` (10/10), `TeacherQuotaManagementIntegrationTest` (6/6), `AdminHealthDashboardIntegrationTest` (10/10) |
+| **13_FRONTEND** | FE-001 .. FE-012 (12/12 Complete) | React 19 / Vite 6 / TS 5.7 / Tailwind v4 RTL App, Saidi Design System, Auth/OTP, Public Storefront, Student Portal + HLS Player, Exam Runner + Grading UI, Teacher & Moderator Workspaces, Admin/Support Screens, PWA & Weak-Network Polish | `tsc --noEmit` (0 errors), Vitest (37/37 PASS across 7 suites), `vite build` (Exit Code 0) |
+| **14_TESTING_QUALITY** | QA-001 .. QA-009 (9/15 — Automated Gate Complete) | 9-Layer Test Pyramid & CI (`QA-001`), Clean PG18 + Redis Testcontainers (`QA-002`), `BR-01..BR-15` Suite (`QA-003`), Cross-Tenant & Cache Matrix (`QA-004`, `TEN-009`), High-Contention Code/Attempt/Grading Stress (`QA-005..006`), Offline Autosave Replay (`QA-007`), API Contract & Security Hardening (`QA-008`), 12-Module ArchUnit Rules (`QA-009`) | `CrossTenantMatrixIntegrationTest` (103/103), `BusinessRulesVerificationSuiteIntegrationTest` (13/13), `HighContentionConcurrencyStressIntegrationTest` (3/3), `ApiContractAndSecurityHardeningIntegrationTest` (4/4), `CleanEnvironmentAndRedisTestcontainersIntegrationTest` (3/3), `ArchitectureRulesTest` (8/8) |
 
-## Exact Resume Instruction (Next Phase: Quality Assurance, Security Verification & DevOps Hardening)
-Read `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status. All **122 functional Backend + Frontend MVP tasks (Phases 01–13)** are **100% DONE**.
+## Exact Resume Instruction (Next Phase: Wave 8 — DevOps, Containers, Nginx, Observability, Backup/DR & k6 Load Scripts)
+Read `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status. **132 out of 162 canonical tasks** (**132 / 155 MVP tasks**) are **DONE**.
 Next ready execution tracks:
-1. **Security & Isolation Gate (`TEN-009` + `QA-004`):** Complete final Cross-Tenant Isolation Matrix verification across all newly added Wave 0 + Phase 12 endpoints.
-2. **Phase 14 (`14_TESTING_QUALITY`: `QA-001..QA-015`):** Concurrency stress tests for activation codes (`QA-005`) & exam attempts/submit (`QA-006`), autosave outage recovery (`QA-007`), API contract/security suite (`QA-008`), ArchUnit (`QA-009`), and 2000-student load testing (`QA-010..QA-012`).
-3. **Phase 15 (`15_DEVOPS_OPERATIONS`: `OPS-001..OPS-014`):** Multi-stage non-root `Dockerfile`, `docker-compose.yml`, Nginx HTTPS reverse proxy, Actuator probes, Prometheus/Grafana/Sentry, automated PostgreSQL WAL/PITR backup, and Linux hardening.
+1. **Phase 15 (`15_DEVOPS_OPERATIONS`: `OPS-001..OPS-014`):** Multi-stage non-root `Dockerfile`, `docker-compose.dev.yml` & `docker-compose.prod.yml` (Staging/Prod parity), Nginx HTTPS reverse proxy + security headers, CI/CD rolling `deploy.sh`, Actuator readiness/liveness/Prometheus probes, structured JSON logs with `correlationId`, Prometheus/Grafana/Sentry configs, automated PostgreSQL `backup.sh` + `restore-test.sh` (WAL/PITR), Incident Runbooks, Linux hardening, Exam Day Playbook, SLO/error budget, and `.env.example` secrets governance.
+2. **Phase 14 Load / Chaos / DR (`QA-010..QA-014`):** `k6` load scripts (`loadtest-catalog.mjs`, `loadtest-exam.mjs` 2000 students, `loadtest-video.mjs` 2000 viewers), Chaos/Resilience verification (`QA-013`), and Backup/Restore RPO/RTO verification (`QA-014`).
+3. **Phase 16 (`16_RELEASE_GOLIVE`: `QA-015`, `REL-001..REL-003`):** Go-Live checklist, UAT pack, Pilot launch & wave expansion plan.
 Do not repeat any Task marked DONE.

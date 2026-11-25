@@ -11,6 +11,7 @@ import com.elsaidi.TalebSaidi.identity.application.PasswordHashService;
 import com.elsaidi.TalebSaidi.identity.application.UserLifecycleService;
 import com.elsaidi.TalebSaidi.identity.domain.GradeLevel;
 import com.elsaidi.TalebSaidi.identity.domain.UserRole;
+import com.elsaidi.TalebSaidi.media.application.ActiveMediaSessionRegistry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,9 +37,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import java.time.Instant;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,6 +81,7 @@ class CrossTenantMatrixIntegrationTest {
     @Autowired private RateLimitStore rateLimitStore;
     @Autowired private TenantDatabaseSessionHelper tenantDbSessionHelper;
     @Autowired private TransactionTemplate transactionTemplate;
+    @Autowired private ActiveMediaSessionRegistry activeMediaSessionRegistry;
 
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -302,7 +309,8 @@ class CrossTenantMatrixIntegrationTest {
             // Self-scoped identity endpoints (ID-011)
             "GET /api/v1/teacher/me",
             "GET /api/v1/teacher/owner-profile",
-            // Self-scoped teacher space & staff management endpoints (TEN-001, TEN-002, TEN-005, TEN-006)
+            // Self-scoped teacher space & staff management endpoints (TEN-001, TEN-002, TEN-005, TEN-006, TEN-008)
+            "GET /api/v1/teacher/dashboard",
             "GET /api/v1/teacher/profile",
             "GET /api/v1/teacher/quotas",
             "PUT /api/v1/teacher/profile",
@@ -696,6 +704,19 @@ class CrossTenantMatrixIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pendingCount").isNumber());
 
+        // Teacher B resolving /api/v1/teacher/dashboard (TEN-008) with spoofed X-Teacher-Id=teacherA gets strictly Teacher B's workspace
+        MvcResult dashRes = mockMvc.perform(get("/api/v1/teacher/dashboard")
+                        .header("Authorization", "Bearer " + teacherBToken)
+                        .header("X-Teacher-Id", teacherAId.toString())
+                        .queryParam("teacherId", teacherAId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.space.teacherId").value(teacherBId.toString()))
+                .andReturn();
+        assertThat(dashRes.getResponse().getContentAsString())
+                .doesNotContain(TENANT_A_SECRET_NAME)
+                .doesNotContain(TENANT_A_SLUG)
+                .doesNotContain("Tenant A Physics Course");
+
         // TenantContext ThreadLocal is ALWAYS cleared after HTTP filter completes
         assertThat(TenantContext.getTenantId()).isNull();
 
@@ -708,6 +729,89 @@ class CrossTenantMatrixIntegrationTest {
 
         String outsideTx = transactionTemplate.execute(status -> tenantDbSessionHelper.currentTransactionTenant());
         assertThat(outsideTx).isNullOrEmpty();
+    }
+
+    @Test
+    @DisplayName("TEN-009 & QA-004: Student cross-tenant media/download/progress isolation and zero cache-key or thread-context collisions")
+    void studentMediaDownloadAndCacheKeys_isolatedAcrossTenantsWithoutCollision() throws Exception {
+        // 1. Unenrolled/other-tenant student cannot access Tenant A's draft/protected lessons, attachments, progress, or assessments
+        String[] studentCrossTenantProbes = {
+                "POST /api/v1/student/courses/" + teacherACourseId + "/lessons/" + teacherALessonId + "/playback",
+                "POST /api/v1/student/courses/" + teacherACourseId + "/lessons/" + teacherALessonId + "/heartbeat",
+                "POST /api/v1/student/courses/" + teacherACourseId + "/lessons/" + teacherALessonId + "/attachments/" + teacherALessonAttachmentId + "/ticket",
+                "GET /api/v1/student/courses/" + teacherACourseId + "/progress",
+                "GET /api/v1/student/courses/" + teacherACourseId + "/assessments",
+                "GET /api/v1/student/courses/" + teacherACourseId + "/assessments/" + teacherAAssessmentId
+        };
+
+        for (String probe : studentCrossTenantProbes) {
+            String[] parts = probe.split(" ", 2);
+            var req = request(HttpMethod.valueOf(parts[0]), parts[1])
+                    .header("Authorization", "Bearer " + studentToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"positionSec\":10,\"deltaSec\":10,\"startSession\":true}");
+            MvcResult res = mockMvc.perform(req).andReturn();
+            assertThat(res.getResponse().getStatus())
+                    .as("Student cross-tenant probe %s must be rejected with 403 or 404", probe)
+                    .isIn(403, 404);
+            assertThat(res.getResponse().getContentAsString())
+                    .doesNotContain(TENANT_A_SECRET_NAME)
+                    .doesNotContain("Tenant A Physics Course");
+        }
+
+        // 2. Cache / Session Registry Key Collision Guard (QA-004 Step 2):
+        // Composite keys (studentId:courseId) must strictly isolate Tenant A courses from Tenant B courses and Student 1 from Student 2
+        UUID student1 = UUID.randomUUID();
+        UUID student2 = UUID.randomUUID();
+        UUID tenantACourse = UUID.randomUUID();
+        UUID tenantBCourse = UUID.randomUUID();
+        Instant issuedAt = Instant.now().minusSeconds(30);
+        Instant expiresAt = Instant.now().plusSeconds(1800);
+
+        activeMediaSessionRegistry.registerActivePlaybackSession(student1, tenantACourse, "vid-A", expiresAt);
+        activeMediaSessionRegistry.registerActivePlaybackSession(student1, tenantBCourse, "vid-B", expiresAt);
+        activeMediaSessionRegistry.registerActivePlaybackSession(student2, tenantACourse, "vid-A", expiresAt);
+
+        Set<String> revokedVideos = activeMediaSessionRegistry.revokeCourseAccess(student1, tenantACourse, Instant.now());
+        assertThat(revokedVideos).containsExactly("vid-A");
+
+        assertThat(activeMediaSessionRegistry.isIssuedBeforeRevocation(student1, tenantACourse, issuedAt))
+                .as("Revoked (student1, tenantACourse) must block pre-revocation tokens")
+                .isTrue();
+        assertThat(activeMediaSessionRegistry.isIssuedBeforeRevocation(student1, tenantBCourse, issuedAt))
+                .as("Tenant B course for same student must NEVER suffer cache-key collision")
+                .isFalse();
+        assertThat(activeMediaSessionRegistry.isIssuedBeforeRevocation(student2, tenantACourse, issuedAt))
+                .as("Student 2 in same Tenant A course must NEVER suffer cache-key collision")
+                .isFalse();
+
+        // 3. Concurrent Thread & PostgreSQL Transaction Tenant Context Isolation
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<String> txA = pool.submit(() -> transactionTemplate.execute(s -> {
+                TenantContext.setTenantId(teacherAId);
+                try {
+                    tenantDbSessionHelper.bindTransactionTenant(teacherAId);
+                    return TenantContext.getTenantId() + "|" + tenantDbSessionHelper.currentTransactionTenant();
+                } finally {
+                    TenantContext.clear();
+                }
+            }));
+            Future<String> txB = pool.submit(() -> transactionTemplate.execute(s -> {
+                TenantContext.setTenantId(teacherBId);
+                try {
+                    tenantDbSessionHelper.bindTransactionTenant(teacherBId);
+                    return TenantContext.getTenantId() + "|" + tenantDbSessionHelper.currentTransactionTenant();
+                } finally {
+                    TenantContext.clear();
+                }
+            }));
+
+            assertThat(txA.get(10, TimeUnit.SECONDS)).isEqualTo(teacherAId + "|" + teacherAId);
+            assertThat(txB.get(10, TimeUnit.SECONDS)).isEqualTo(teacherBId + "|" + teacherBId);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private String loginAndGetToken(String phone, String password) throws Exception {

@@ -102,7 +102,7 @@ class Postgres18CompatibilityTest {
     }
 
     @Test
-    @DisplayName("DB-011: All 30 business tables must exist in the public schema")
+    @DisplayName("DB-011: All 32 business tables (V001..V016) must exist in the public schema")
     void testAllThirtyTablesExistInPublicSchema() throws Exception {
         Set<String> expectedTables = Set.of(
                 // 1. Identity & Teacherspace (8)
@@ -116,8 +116,9 @@ class Postgres18CompatibilityTest {
                 // 4. Assessment & Grading (7)
                 "questions", "question_options", "exams", "exam_questions",
                 "exam_question_options", "exam_attempts", "attempt_answers",
-                // 5. Platform & Governance (4)
-                "content_reviews", "notifications", "audit_log", "shedlock"
+                // 5. Platform, Settings & Governance (6)
+                "content_reviews", "notifications", "audit_log", "shedlock",
+                "platform_settings", "platform_lookups"
         );
 
         List<String> actualTables = new ArrayList<>();
@@ -135,7 +136,7 @@ class Postgres18CompatibilityTest {
     }
 
     @Test
-    @DisplayName("DB-011: All 6 Flyway migrations must be applied successfully in order")
+    @DisplayName("DB-011: All 16 Flyway migrations (V001..V016) must be applied successfully in order")
     void testFlywayMigrationsAppliedCleanly() throws Exception {
         List<String> versions = new ArrayList<>();
         try (Connection conn = newConnection();
