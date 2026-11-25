@@ -1,6 +1,6 @@
 # HANDOFF — Taleb Saidi (منصة طالب صعيدي)
 
-- **Handoff timestamp:** 2026-11-25 13:35 Cairo Time
+- **Handoff timestamp:** 2026-11-25 14:12 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **App repository path:** `D:\elsaidi_ya_3am\TalebSaidi` (Frontend at `D:\elsaidi_ya_3am\TalebSaidi\frontend`)
 - **Read-only visual reference path:** `D:\elsaidi_ya_3am\Complete Taleb Saidi LMS Frontend` (DO NOT MODIFY)
@@ -9,10 +9,14 @@
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_v2_Kit`
   - `D:\elsaidi_ya_3am\TalebSaidi_Antigravity_Prompt_Kit`
 - **Branch:** `main`
-- **Git status:** Phase 13 Wave 3 (`LRN-002` + `FE-005` + `FE-007` + `REV-005`) 100% COMPLETE (`114/118` MVP feature tasks DONE = 96.6%). Ready for Wave 4 (`ASM-011` + `FE-006` + `FE-011`).
+- **Git status:** Phase 13 Wave 4 (`ASM-011` + `FE-006` + `FE-011`) 100% COMPLETE (`117` canonical tasks DONE; Phase 09 `ASM-001..014` 100% COMPLETE!). Ready for Wave 5 (`CAT-008` + `FE-008` + `FE-009`).
 
 ## Exact Stopping Point
 - **Last fully DONE Task IDs:**
+  - `ASM-011` + `FE-006` + `FE-011` (**Wave 4 — Exam Center, Timed Exam Runner, Homework, Results & Manual Grading Workbench**):
+    1. Built `student-assessments-api.ts` (including `AttemptDraftCodec` hydrator + payload builder) and `grading-api.ts`.
+    2. Built `ExamRunnerPage.tsx` («ورقة الامتحان» with `Idempotency-Key`, 409 `ASM-008` resume, UTC countdown, monotonic `clientSeq` autosave + 25s heartbeat, `sessionStorage` offline queue + `D-014` grace alert, mobile Bottom-Sheet question palette, atomic submit), `StudentAssessmentsPages.tsx` («بندر الامتحانات», «دفتر التكليفات», «كشف الدرجات» enforcing `ASM-014`), and `ManualGradingPages.tsx` («الجرد والتصحيح» shared across `/teacher/grading` and `/moderator/grading` with FIFO queue, rubric, batch essay grading with `expectedVersion`, `BR-12` mandatory-reason score adjustment, and teacher `release-results`).
+    3. Verified: `tsc --noEmit` (0 errors), Vitest **26/26 PASS**, `vite build` (Exit Code 0).
   - `LRN-002` + `FE-005` + `FE-007` + `REV-005` (**Wave 3 — Student Learning Portal, Protected HLS Player & Notification Center**):
     1. Live `student-learning-api.ts`, `notifications-api.ts`, `ProtectedHlsPlayer.tsx` (lazy `import('hls.js')` + native Safari HLS + moving forensic watermark + 30s heartbeat + 240p weak-net toggle + signed stream recovery), `StudentLearningPages.tsx` («ساحة الدار»، «حصصي»، «مجلس المادة»، «مجلس الشرح» مع تذاكر PDF الموقعة `MED-008` وفرض `ASM-014`), `NotificationsPage.tsx` («التنبيهات»), and live unread Bell badge in `Layouts.tsx`.
     2. Verified: `tsc --noEmit` (0 errors), Vitest **21/21 PASS**, `vite build` (Exit Code 0, main bundle `492 kB` + separate `hls.js` chunk).
@@ -83,10 +87,10 @@
 | **11_REVIEW_NOTIFICATIONS_AUDIT** | REV-001 .. REV-004, AUD-001, AUD-002 (6 tasks completed) | Content Review State Machine & Moderator Publishing Ban (BR-02), Teacher Review Inbox & Pending Counter (REV-002), Append-Only Review Audit Trail & Mandatory Rejection Reason (REV-003), Append-Only DB Trigger (AUD-001), Secret & PII Auto-Redaction, Scoped Admin Audit Queries, In-App Notification Domain (REV-004), Sensitive Event Auditing & Correlation ID Propagation (AUD-002) | `ContentReviewWorkflowIntegrationTest` (3/3), `AuditAndNotificationIntegrationTest` (10/10), `SensitiveWorkflowsAuditIntegrationTest` (7/7), `CrossTenantMatrixIntegrationTest` (103/103), `ArchitectureRulesTest` (5/5) |
 | **12_ADMIN_SUPPORT** | ADM-001, ADM-004 (2 tasks completed) | Teacher Account & Space Management by Super Admin (ADM-001, onboarding, suspend with session/token purge, no hard delete BR-13), Student Support Operations (ADM-004, unlock lockout, inspect session/devices without secret leakage, mandatory audited reason, PII phone masking) | `AdminAndSupportIntegrationTest` (10/10), `SupportScopeIntegrationTest` (26/26), `CrossTenantMatrixIntegrationTest` (102/102), `ArchitectureRulesTest` (5/5) |
 
-## Exact Resume Instruction (Wave 4 Launchpad — Ready for Surgical Copy-and-Adapt)
-Read `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status, then execute **Wave 4 (`ASM-011` + `FE-006` + `FE-011`)**:
+## Exact Resume Instruction (Wave 5 Launchpad — Teacher & Moderator Workspaces)
+Read `docs/project-control/PROJECT_STATE.md`, `docs/project-control/TASK_LEDGER.csv`, and this `HANDOFF.md`. Verify Git HEAD/status, then execute **Wave 5 (`CAT-008` + `FE-008` + `FE-009`)**:
 1. Surgically copy-and-adapt from `D:\elsaidi_ya_3am\Complete Taleb Saidi LMS Frontend` (READ-ONLY):
-   - `src/pages/student/ExamRunnerPage.tsx` -> «ورقة الامتحان» (`/student/courses/:courseId/exams/:examId/attempt`) backed by `StudentAssessmentController` (`GET .../enter`, `POST .../attempts/start` with `Idempotency-Key`, `GET .../attempts/{attemptId}`, `PUT .../answers` with monotonic `clientSeq` + `sessionStorage` offline queue & `D-014` 60s grace countdown, `POST .../submit`).
-   - `src/pages/student/StudentPages.tsx` (lines 581–883) -> `StudentExamCenterPage` («بندر الامتحانات» `/student/exams`), `HomeworkPage` («دفتر التكليفات» `/student/courses/:courseId/homeworks/:homeworkId`), `ResultsListPage` & `ResultDetailPage` («كشف الدرجات» `/student/results` & `/student/results/:attemptId` enforcing `ASM-014`).
-   - `src/pages/teacher/TeacherOpsPages.tsx` (lines 17–190) & `src/pages/moderator/ModeratorPages.tsx` -> «الجرد والتصحيح» (`/teacher/grading`, `/teacher/grading/:attemptId`, `/moderator/grading`) backed by `TeacherManualGradingController` (`GET /api/v1/teacher/grading/queue`, `GET .../attempts/{attemptId}`, `POST .../grade-essays`, `PUT .../adjust` with mandatory `reason` >= 5 chars & `expectedVersion`, and `POST /api/v1/teacher/assessments/{assessmentId}/release-results`).
-2. Keep 100% Mobile-First responsiveness (`360px–412px`), Official Saidi Dictionary titles, and verify with `npm run typecheck`, `npm test`, and `npm run build`. Do not repeat any Task marked DONE.
+   - `src/pages/teacher/TeacherCorePages.tsx` -> «ديوان الأستاذ» (`/teacher/dashboard`), «إدارة الحصص» (`/teacher/courses`), «تحضير المنهج» (`/teacher/courses/:courseId/builder` with direct video upload ticket `POST /api/v1/teacher/videos/uploads` + attachment upload), «المسارات التعليمية» (`/teacher/paths`), «مراجعة الدروس والاعتماد» (`/teacher/reviews` backed by `REV-002`/`REV-003`), «خزانة الأسئلة» (`/teacher/questions`), and «بندر الامتحانات وتجهيز اللجان» (`/teacher/exams`).
+   - `src/pages/teacher/TeacherOpsPages.tsx` (lines 194–669) -> «دفتر الأكواد» (`/teacher/codes` with one-time plaintext modal + burn-after-export CSV/PDF via `http.blob`), «كشف الطلبة» (`/teacher/students` with masked phones & mandatory operational reason on suspend/revoke), «معاونو الديوان» (`/teacher/staff` with 7 live `StaffPermission` keys & bundles), «ميزان الفصل» (`/teacher/reports` backed by `TeacherGradingReportsController`), and «إعدادات الديوان» (`/teacher/settings`).
+   - `src/pages/moderator/ModeratorPages.tsx` -> «ديوان المعاون» (`/moderator/dashboard`, `/moderator/content`, `/moderator/assessments`) strictly enforcing live 7-key permissions and `BR-02` (never showing Publish/Approve buttons to moderators).
+2. Keep 100% Mobile-First responsiveness (`ResponsiveDataView` + `Bottom-Sheet Modal` + `>= 44px` touch targets), Official Saidi Dictionary titles, and verify with `npm run typecheck`, `npm test`, and `npm run build` (optionally add `React.lazy` route splitting in `App.tsx` to keep initial chunk `< 500 kB`). Do not repeat any Task marked DONE.

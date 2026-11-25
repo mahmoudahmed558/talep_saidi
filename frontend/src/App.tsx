@@ -45,6 +45,14 @@ import {
   StudentCourseCurriculumPage,
   StudentDashboardPage,
 } from '@/pages/student/StudentLearningPages'
+import { ExamRunnerPage } from '@/pages/student/ExamRunnerPage'
+import {
+  HomeworkPage,
+  ResultDetailPage,
+  ResultsListPage,
+  StudentExamCenterPage,
+} from '@/pages/student/StudentAssessmentsPages'
+import { ManualGradingDetailPage, ManualGradingQueuePage } from '@/pages/teacher/ManualGradingPages'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -120,11 +128,11 @@ export function AppRoutes() {
           <Route path="courses" element={<MyCoursesPage />} />
           <Route path="courses/:courseId" element={<StudentCourseCurriculumPage />} />
           <Route path="courses/:courseId/lessons/:lessonId" element={<LessonViewerPage />} />
-          <Route path="courses/:courseId/homeworks/:homeworkId" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.homeworkView} waveLabel="الموجة ٤" />} />
-          <Route path="exams" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.examCenter} waveLabel="الموجة ٤" />} />
-          <Route path="courses/:courseId/exams/:examId/attempt" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.examRunner} waveLabel="الموجة ٤" />} />
-          <Route path="results" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.results} waveLabel="الموجة ٤" />} />
-          <Route path="results/:attemptId" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.results} waveLabel="الموجة ٤" />} />
+          <Route path="courses/:courseId/homeworks/:homeworkId" element={<HomeworkPage />} />
+          <Route path="exams" element={<StudentExamCenterPage />} />
+          <Route path="courses/:courseId/exams/:examId/attempt" element={<ExamRunnerPage />} />
+          <Route path="results" element={<ResultsListPage />} />
+          <Route path="results/:attemptId" element={<ResultDetailPage />} />
         </Route>
       </Route>
 
@@ -139,7 +147,8 @@ export function AppRoutes() {
           <Route path="reviews" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.teacher.reviewInbox} waveLabel="الموجة ٥" />} />
           <Route path="questions" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.teacher.questionBank} waveLabel="الموجة ٥" />} />
           <Route path="exams" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.teacher.exams} waveLabel="الموجة ٥" />} />
-          <Route path="grading" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.teacher.grading} waveLabel="الموجة ٤" />} />
+          <Route path="grading" element={<ManualGradingQueuePage />} />
+          <Route path="grading/:attemptId" element={<ManualGradingDetailPage />} />
           <Route path="codes" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.teacher.activationCodes} waveLabel="الموجة ٥" />} />
           <Route path="students" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.teacher.students} waveLabel="الموجة ٥" />} />
           <Route path="staff" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.teacher.staff} waveLabel="الموجة ٥" />} />
@@ -155,7 +164,8 @@ export function AppRoutes() {
           <Route path="dashboard" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.moderator.dashboard} waveLabel="الموجة ٥" />} />
           <Route path="content" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.moderator.contentDrafts} waveLabel="الموجة ٥" />} />
           <Route path="assessments" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.moderator.assessmentDrafts} waveLabel="الموجة ٥" />} />
-          <Route path="grading" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.moderator.essayGrading} waveLabel="الموجة ٤" />} />
+          <Route path="grading" element={<ManualGradingQueuePage />} />
+          <Route path="grading/:attemptId" element={<ManualGradingDetailPage />} />
         </Route>
       </Route>
 
