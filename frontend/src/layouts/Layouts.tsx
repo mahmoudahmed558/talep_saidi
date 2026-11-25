@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   Award,
@@ -30,10 +31,50 @@ import {
   X,
 } from 'lucide-react'
 import { SUPPORT_CONTACT } from '@/api/config'
+import { notificationsApi } from '@/api/notifications-api'
 import { roleHomePath, useAuth } from '@/auth/AuthContext'
 import { Badge, Button, Drawer } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
-import { cn } from '@/lib/format'
+import { cn, formatNumber } from '@/lib/format'
+
+function NotificationBellLink({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
+  const { user } = useAuth()
+  const unreadQ = useQuery({
+    queryKey: ['notifications-unread-count'],
+    queryFn: notificationsApi.getUnreadCount,
+    enabled: Boolean(user),
+    staleTime: 30_000,
+  })
+
+  const count = unreadQ.data?.unreadCount ?? 0
+  const label =
+    count > 0
+      ? `${SAIDI_DICTIONARY.student.notifications.title} (${formatNumber(count)} غير مقروء)`
+      : SAIDI_DICTIONARY.student.notifications.title
+
+  return (
+    <Link
+      to="/notifications"
+      aria-label={label}
+      className={cn(
+        'relative min-h-10 min-w-10 grid place-items-center rounded-xl transition-colors',
+        tone === 'dark'
+          ? 'text-[#fffaec]/90 hover:bg-white/10 hover:text-white'
+          : 'text-[var(--color-navy)] hover:bg-[var(--color-parchment)]',
+      )}
+    >
+      <Bell className="size-5" />
+      {count > 0 && (
+        <span
+          data-testid="unread-bell-badge"
+          className="absolute -top-0.5 -end-0.5 min-w-5 h-5 rounded-full bg-[var(--color-danger)] px-1 text-[10px] font-extrabold text-white grid place-items-center shadow-xs"
+        >
+          {count > 99 ? '+٩٩' : formatNumber(count)}
+        </span>
+      )}
+    </Link>
+  )
+}
 
 export function SystemNetworkBanner() {
   const [online, setOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true))
@@ -154,6 +195,7 @@ export function PublicLayout() {
               </Link>
               {user ? (
                 <>
+                  <NotificationBellLink tone="dark" />
                   <Link to={roleHomePath(user.role)}>
                     <Button variant="secondary" size="sm">
                       ساحتي ({user.fullName.split(' ')[0]})
@@ -566,13 +608,7 @@ function WorkspaceShell({
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <Link
-                to="/notifications"
-                className="min-h-10 min-w-10 grid place-items-center rounded-xl hover:bg-[var(--color-parchment)] text-[var(--color-navy)]"
-                aria-label={SAIDI_DICTIONARY.student.notifications.title}
-              >
-                <Bell className="size-5" />
-              </Link>
+              <NotificationBellLink tone="light" />
               <Link
                 to="/profile"
                 className="min-h-10 inline-flex items-center rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold bg-[var(--color-parchment)] text-[var(--color-navy)] hover:bg-[var(--color-parchment-deep)] max-w-36 sm:max-w-none truncate"

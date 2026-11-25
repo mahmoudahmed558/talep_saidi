@@ -1,23 +1,29 @@
 # PROJECT STATE — Taleb Saidi (منصة طالب صعيدي)
 
-- **Last updated:** 2026-11-24 23:00 Cairo Time
+- **Last updated:** 2026-11-25 13:35 Cairo Time
 - **Workspace path:** `D:\elsaidi_ya_3am`
 - **Application repository:** `D:\elsaidi_ya_3am\TalebSaidi` (Backend + `frontend/` Monorepo)
 - **Branch / HEAD:** `main`
-- **Git status:** Phase 13 Wave 2 (`FE-003` + `FE-004`) 100% COMPLETE! (`tsc --noEmit` 0 errors, Vitest 16/16 PASS, `vite build` green). Ready for Wave 3 (`LRN-002` + `FE-005` + `FE-007` + `REV-005`: «ساحة الدار»، «حصصي»، «مجلس المادة»، «مجلس الشرح» بـ `hls.js` والعلامة المائية، و«التنبيهات»).
-- **Current phase / Sprint:** Phase 13_FRONTEND — Wave 2 (`FE-003` + `FE-004`) DONE -> Next: Wave 3 (`LRN-002`, `FE-005`, `FE-007`, `REV-005`)
+- **Git status:** Phase 13 Wave 3 (`LRN-002` + `FE-005` + `FE-007` + `REV-005`) 100% COMPLETE! (`tsc --noEmit` 0 errors, Vitest 21/21 PASS, `vite build` green with lazy `hls.js` chunk & `< 500 kB` main bundle). Ready for Wave 4 (`ASM-011` + `FE-006` + `FE-011`: «بندر الامتحانات»، «ورقة الامتحان» بمؤقت الخادم وحفظ تلقائي وطابور عدم اتصال `D-014`، «دفتر التكليفات»، «كشف الدرجات»، و«الجرد والتصحيح»).
+- **Current phase / Sprint:** Phase 13_FRONTEND — Wave 3 (`LRN-002`, `FE-005`, `FE-007`, `REV-005`) DONE -> Next: Wave 4 (`ASM-011`, `FE-006`, `FE-011`)
 - **Overall canonical task count:** 162 tasks (from `MASTER_BACKLOG.csv`)
-- **DONE:** 110 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001, LRN-003, LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-004, REV-001, REV-002, REV-003, ADM-001..ADM-005, FE-001..FE-004)
+- **DONE:** 114 (PRD-001..PRD-008, ARC-001..ARC-011, DB-001..DB-012, ID-001..ID-014, TEN-001..TEN-008, CAT-001..CAT-007, MED-001..MED-008, ENR-001..ENR-005, LRN-001..LRN-004, ASM-001..ASM-010, ASM-012..ASM-014, GRD-001..GRD-006, AUD-001, AUD-002, REV-001..REV-005, ADM-001..ADM-005, FE-001..FE-005, FE-007)
 - **IN_PROGRESS:** 0
-- **READY:** 4 (Phase 13_FRONTEND Wave 3: `LRN-002`, `FE-005`, `FE-007`, `REV-005`)
+- **READY:** 3 (Phase 13_FRONTEND Wave 4: `ASM-011`, `FE-006`, `FE-011`)
 - **BLOCKED:** 0
-- **NOT_STARTED:** 48
-- **MVP gate:** IN PROGRESS (110 of 118 MVP tasks completed — 93.2% MVP completion)
+- **NOT_STARTED:** 45
+- **MVP gate:** IN PROGRESS (114 of 118 MVP core feature tasks completed — 96.6% MVP feature completion)
 - **M2 gate:** NOT STARTED
 - **M3 gate:** NOT STARTED
 
 ## Current Task Status
 - **Last Completed Tasks:**
+  - `LRN-002` + `FE-005` + `FE-007` + `REV-005` (**Wave 3 — بيئة الطالب التعليمية ومشغل البث المحمي ومركز التنبيهات الحي**):
+    1. `FE-007` (`StudentDashboardPage` — «ساحة الدار»): مربوط بـ `GET /api/v1/student/dashboard` مع بطاقة استئناف آخر حصة («أكمل من حيث توقفت»)، 4 مؤشرات KPI متجاوبة (`2x2` للموبايل)، تقدم الكورسات النشطة، اللجان والتكليفات المفتوحة والقادمة، وفرض صارم لقاعدة `ASM-014` في عرض الدرجات المعلنة مقابل المحجوبة أو المنتظرة للتصحيح المقالي.
+    2. `FE-005` (`MyCoursesPage` «حصصي» + `StudentCourseCurriculumPage` «مجلس المادة»): تفعيل أكواد الاشتراك الذري الحي عبر `POST /api/v1/student/activation-codes/redeem` بعد تأكيد الخادم حصرياً، ودمج تقدم الكورسات بدون N+1، وعرض شجرة المنهج والأبواب وحالات الفتح المتتابع (شرط الـ 60%) والتكليفات ولجان الامتحانات المرتبطة بالمقرر.
+    3. `LRN-002` (`ProtectedHlsPlayer.tsx` + `LessonViewerPage` «مجلس الشرح»): مشغل بث HLS تكيفي حقيقي يحمّل `hls.js` كسولاً (`import('hls.js')` مما خفّض الحزمة الرئيسية إلى `492 kB`) مع دعم iOS Safari الأصلي، وسرعات التشغيل (`0.75x..2x`)، واختيار الجودة ووضع توفير باقة الإنترنت الضعيف (`240p`)، ونبض المشاهدة الدوري كل 30 ثانية (`POST .../heartbeat` مع `startSession: true` في بداية الجلسة)، والعلامة المائية الجنائية المتحركة باسم الطالب ورقمه المقنّع (`MED-007`)، وتجديد البث الموقّع بضغطة واحدة، وتذاكر التحميل الموقّعة قصيرة الصلاحية لملازم «الزاد العلمي» (`MED-008`).
+    4. `REV-005` (`NotificationsPage.tsx` «التنبيهات» + عداد الجرس الحي في `Layouts.tsx`): مركز إشعارات موحد لكافة الأدوار الخمسة مع فلتر الكل / غير المقروءة، تحديد فردي أو جماعي كمقروء (`PATCH .../read`, `POST /read-all`)، روابط انتقال ذكية للدرس أو النتيجة أو صندوق الاعتماد، وشارة عداد حية على أيقونة الجرس في الشريط العلوي (`GET /api/v1/notifications/unread-count`).
+    5. التحقق المؤتمت: `npm run typecheck` (0 errors)، `npm test` (21/21 PASS عبر 4 ملفات اختبار)، و`npm run build` (`Exit Code 0`).
   - `FE-003` + `FE-004` (**Wave 2 — بوابة الهوية والأمان والواجهة العامة للمنصة بنسخة 1:1 من فيجما وربط حي بالباك إند**):
     1. `FE-003` (`AuthPages.tsx`, `ProfilePage.tsx`, `account-api.ts`, `schemas.ts`): «باب الدار» (تسجيل الدخول مع كشف `SEC-008` والتهدئة `429`)، «الالتحاق بالدار» (إنشاء حساب طالب مع محافظات الصعيد أولًا وفق `D-007` وفحص 72-byte BCrypt)، «توثيق القيد» (حقل `OtpInput` سداسي الخانات وعدّاد إعادة الإرسال)، «استرداد كلمة السر»، «بطاقتك»، و«ضبط حسابك» (تغيير كلمة المرور، قائمة الأجهزة المسجلة `GET /api/v1/auth/devices`، والحذف الذاتي الحي وفق `D-012` عبر `POST /api/v1/student/account/delete`).
     2. `FE-004` (`PublicPages.tsx`, `public-api.ts`): «واجهة الدار» الكاملة بكافة أقسامها التراثية السبعة 1:1 من فيجما، «دوار العُمد» (بحث وفلاتر الصف والمادة والأستاذ مع ترقيم 0-based حي)، «أهل العلم» (دليل الأساتذة العام الجديد المربوط بـ `GET /api/v1/public/teachers`)، «سيرة الأستاذ»، «بطاقة المقرر» (شجرة المنهج وتشغيل المعاينة المجانية الحي عبر `hls.js` و`POST .../playback`)، و«مشوارك العلمي».

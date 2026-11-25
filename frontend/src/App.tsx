@@ -38,6 +38,13 @@ import {
   TeachersDirectoryPage,
 } from '@/pages/public/PublicPages'
 import { ProfilePage } from '@/pages/shared/ProfilePage'
+import { NotificationsPage } from '@/pages/shared/NotificationsPage'
+import {
+  LessonViewerPage,
+  MyCoursesPage,
+  StudentCourseCurriculumPage,
+  StudentDashboardPage,
+} from '@/pages/student/StudentLearningPages'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -101,7 +108,7 @@ export function AppRoutes() {
         <Route element={<PublicLayout />}>
           <Route path="profile" element={<div className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4"><ProfilePage /></div>} />
           <Route path="settings/security" element={<div className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4"><SecuritySettingsPage /></div>} />
-          <Route path="notifications" element={<div className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4"><WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.notifications} waveLabel="الموجة ٣" /></div>} />
+          <Route path="notifications" element={<div className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4"><NotificationsPage /></div>} />
         </Route>
       </Route>
 
@@ -109,10 +116,10 @@ export function AppRoutes() {
       <Route path="student" element={<RequireRole allow={['STUDENT']} />}>
         <Route element={<StudentLayout />}>
           <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.dashboard} waveLabel="الموجة ٣" />} />
-          <Route path="courses" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.myCourses} waveLabel="الموجة ٣" />} />
-          <Route path="courses/:courseId" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.courseSyllabus} waveLabel="الموجة ٣" />} />
-          <Route path="courses/:courseId/lessons/:lessonId" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.lessonPlayer} waveLabel="الموجة ٣" />} />
+          <Route path="dashboard" element={<StudentDashboardPage />} />
+          <Route path="courses" element={<MyCoursesPage />} />
+          <Route path="courses/:courseId" element={<StudentCourseCurriculumPage />} />
+          <Route path="courses/:courseId/lessons/:lessonId" element={<LessonViewerPage />} />
           <Route path="courses/:courseId/homeworks/:homeworkId" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.homeworkView} waveLabel="الموجة ٤" />} />
           <Route path="exams" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.examCenter} waveLabel="الموجة ٤" />} />
           <Route path="courses/:courseId/exams/:examId/attempt" element={<WaveScreenPlaceholder identity={SAIDI_DICTIONARY.student.examRunner} waveLabel="الموجة ٤" />} />

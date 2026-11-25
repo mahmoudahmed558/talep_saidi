@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import Hls from 'hls.js'
 import { BookOpen, Eye, Filter, Lock, PlayCircle, Search, Sparkles, Ticket } from 'lucide-react'
+import { FreePreviewHlsVideo } from '@/components/media/ProtectedHlsPlayer'
 import { getArabicErrorMessage } from '@/api/http'
 import {
   publicApi,
@@ -110,31 +110,10 @@ function TeacherShowcaseCard({ t }: { t: PublicTeacherDirectoryItemDto }) {
 }
 
 function PreviewHlsPlayer({ playback }: { playback: LessonPlaybackDto }) {
-  const videoRef = useRef<HTMLVideoElement | null>(null)
-
-  useEffect(() => {
-    const el = videoRef.current
-    if (!el || !playback.hlsUrl) return
-
-    if (playback.hlsUrl.includes('.m3u8') && Hls.isSupported()) {
-      const hls = new Hls({ enableWorker: true })
-      hls.loadSource(playback.hlsUrl)
-      hls.attachMedia(el)
-      return () => hls.destroy()
-    }
-    el.src = playback.hlsUrl
-  }, [playback.hlsUrl])
-
   return (
     <div className="space-y-3">
       <div className="overflow-hidden rounded-2xl bg-black aspect-video">
-        <video
-          ref={videoRef}
-          controls
-          playsInline
-          controlsList="nodownload"
-          className="h-full w-full"
-        />
+        <FreePreviewHlsVideo hlsUrl={playback.hlsUrl} />
       </div>
       <p className="text-xs text-[var(--color-muted)] text-center">
         معاينة مجانية مؤقتة بإذن الأستاذ — باقي دروس المقرر تتطلب اشتراكًا مفعلًا وروابط بث موقّعة.
