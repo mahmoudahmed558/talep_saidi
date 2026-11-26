@@ -1,0 +1,29 @@
+# ==============================================================================
+# Taleb Saidi LMS — Alertmanager Routing Configuration (OPS-008)
+# P1 wakes on-call immediately; P2 routes to standard engineering channel.
+# ==============================================================================
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ["alertname", "severity"]
+  group_wait: 15s
+  group_interval: 2m
+  repeat_interval: 2h
+  receiver: "ops-channel-webhook"
+  routes:
+    - match:
+        severity: P1
+      receiver: "oncall-urgent-webhook"
+      group_wait: 5s
+      repeat_interval: 30m
+
+receivers:
+  - name: "oncall-urgent-webhook"
+    webhook_configs:
+      - url: "${ALERT_WEBHOOK_URL:-http://localhost:9999/alerts/urgent}"
+        send_resolved: true
+  - name: "ops-channel-webhook"
+    webhook_configs:
+      - url: "${ALERT_WEBHOOK_URL:-http://localhost:9999/alerts/ops}"
+        send_resolved: true

@@ -3,6 +3,20 @@ spring:
     name: TalebSaidi
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:local}
+  lifecycle:
+    timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:30s}
+  threads:
+    virtual:
+      enabled: ${VIRTUAL_THREADS_ENABLED:true}
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL:15}
+      minimum-idle: ${DB_MIN_IDLE:5}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:3000}
+      max-lifetime: 1500000
+  data:
+    redis:
+      timeout: ${REDIS_TIMEOUT:500ms}
   jpa:
     open-in-view: false
     hibernate:
@@ -19,12 +33,18 @@ spring:
 server:
   port: ${PORT:8080}
   shutdown: graceful
+  forward-headers-strategy: framework
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:400}
+    accept-count: 200
+    connection-timeout: 10s
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: when-authorized
@@ -33,6 +53,19 @@ management:
         - SUPER_ADMIN
       probes:
         enabled: true
+      group:
+        liveness:
+          include: livenessState,ping
+        readiness:
+          include: readinessState,db
+  health:
+    redis:
+      # Redis is an acceleration cache with PostgreSQL Fail-Open fallback (D-009, OPS-006, final.pdf p. 22).
+      # Redis status is reported as DEGRADED in /api/v1/admin/health/dashboard without taking instances out of service.
+      enabled: false
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
 # Custom Application Config with Boot-time Validation
 springdoc:

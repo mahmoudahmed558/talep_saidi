@@ -1,0 +1,180 @@
+# ==============================================================================
+# Taleb Saidi LMS — Production Docker Compose Stack (OPS-003, OPS-008)
+# Reference: final.pdf pp. 109-111, 115-118
+# Rules:
+#   - Two stateless Spring Boot replicas (app-1, app-2) for rolling zero-downtime deploy
+#   - PostgreSQL 18 (/var/lib/postgresql parent mount) & Redis 7 isolated on internal_net
+#   - Zero external host port bindings for PostgreSQL (5432), Redis (6379), or App (8080)
+#   - Prometheus, Alertmanager, and Grafana bound strictly to 127.0.0.1 (SSH tunnel only)
+# ==============================================================================
+services:
+  nginx:
+    image: nginx:1.27.3-alpine
+    container_name: taleb_prod_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/proxy_common.conf:/etc/nginx/proxy_common.conf:ro
+      - ${TLS_CERTS_DIR:-/etc/ssl/taleb-saidi}:/etc/nginx/certs:ro
+      - ${FRONTEND_DIST_DIR:-/var/www/taleb-saidi/dist}:/usr/share/nginx/html:ro
+    depends_on:
+      app-1:
+        condition: service_healthy
+      app-2:
+        condition: service_healthy
+    networks:
+      - edge_net
+      - internal_net
+    restart: always
+
+  app-1: &prod_app
+    image: ${APP_IMAGE:-ghcr.io/mahmoudahmed558/talep_saidi/backend}:${APP_VERSION:?APP_VERSION is required}
+    env_file:
+      - ${ENV_FILE:-../.env}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-taleb_saidi_prod}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    volumes:
+      - prod_attachments:/app/data/attachments
+      - prod_exports:/app/data/temp-code-exports
+      - prod_applogs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - internal_net
+      - egress_net
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+
+  app-2:
+    <<: *prod_app
+
+  postgres:
+    image: postgres:18.0-bookworm
+    container_name: taleb_prod_postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-taleb_saidi_prod}
+      POSTGRES_USER: ${POSTGRES_OWNER_USER:-lms_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      # PostgreSQL 18+ mounts the parent directory /var/lib/postgresql (final.pdf p. 109, 111)
+      - pgdata:/var/lib/postgresql
+      - wal_archive:/var/lib/postgresql/wal_archive
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_OWNER_USER:-lms_owner} -d ${DB_NAME:-taleb_saidi_prod}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 6144m
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: taleb_prod_redis
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "512mb"
+      - "--maxmemory-policy"
+      - "allkeys-lru"
+      - "--requirepass"
+      - "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
+    volumes:
+      - redisdata:/data
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 640m
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: taleb_prod_prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - promdata:/prometheus
+    networks:
+      - internal_net
+    restart: always
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: taleb_prod_alertmanager
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    networks:
+      - internal_net
+      - egress_net
+    restart: always
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: taleb_prod_grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: "http://127.0.0.1:3001"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    networks:
+      - internal_net
+    restart: always
+
+volumes:
+  pgdata:
+  wal_archive:
+  redisdata:
+  prod_attachments:
+  prod_exports:
+  prod_applogs:
+  promdata:
+  grafanadata:
+
+networks:
+  edge_net:
+    driver: bridge
+  egress_net:
+    driver: bridge
+  internal_net:
+    driver: bridge
+    internal: true

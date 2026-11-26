@@ -1,0 +1,80 @@
+{
+  "uid": "taleb-saidi-ops-v1",
+  "title": "منصة طالب صعيدي — غرفة العمليات والمراقبة الحية (RED, DB, Exam War-Room)",
+  "timezone": "Africa/Cairo",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "معدل الطلبات في الثانية (RPS)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "targets": [
+        { "expr": "sum(rate(http_server_requests_seconds_count[1m]))", "legendFormat": "Total RPS" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "نسبة أخطاء الخادم 5xx (هدف SLO < 0.5%)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
+      "targets": [
+        {
+          "expr": "100 * sum(rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 0.001)",
+          "legendFormat": "5xx %"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "زمن الاستجابة p50 / p95 / p99 (ثانية)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(http_server_requests_seconds_bucket[5m])) by (le))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket[5m])) by (le))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket[5m])) by (le))", "legendFormat": "p99" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "محاولات الامتحان الجارية حالياً (IN_PROGRESS)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "max(taleb_exam_attempts_active)", "legendFormat": "Active Attempts" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "طابور التصحيح المقالي المعلق (PENDING_MANUAL)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 8 },
+      "targets": [
+        { "expr": "max(taleb_exam_attempts_pending_manual)", "legendFormat": "Pending Manual" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "محاولات متأخرة عن التسليم الآلي (Overdue > 2m)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 8 },
+      "targets": [
+        { "expr": "max(taleb_exam_autosubmit_overdue)", "legendFormat": "Overdue Auto-Submit" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "اتصالات قاعدة البيانات HikariCP (Active / Pending / Max)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 8 },
+      "targets": [
+        { "expr": "sum(hikaricp_connections_active)", "legendFormat": "Active" },
+        { "expr": "sum(hikaricp_connections_pending)", "legendFormat": "Pending" },
+        { "expr": "sum(hikaricp_connections_max)", "legendFormat": "Max" }
+      ]
+    }
+  ]
+}

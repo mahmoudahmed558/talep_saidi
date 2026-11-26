@@ -1,38 +1,84 @@
+# ==============================================================================
+# Taleb Saidi LMS — Local Development Docker Compose (OPS-002)
+# Usage:
+#   1) Infrastructure only (run Spring Boot & Vite from IDE/CLI):
+#      docker compose up -d
+#   2) Full containerized stack (PostgreSQL 18 + Redis 7 + Spring API + Frontend):
+#      docker compose --profile full up -d --build
+# ==============================================================================
 services:
   postgres:
     image: postgres:18-alpine
     container_name: taleb_saidi_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: taleb_saidi
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${DB_NAME:-taleb_saidi}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
     ports:
-      - "5432:5432"
+      # Exposed for local IDE development ONLY — never published in staging/prod!
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+    networks:
+      - taleb_dev_net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d taleb_saidi"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-taleb_saidi}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     container_name: taleb_saidi_redis
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
-      - "6379:6379"
+      # Exposed for local IDE development ONLY — never published in staging/prod!
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
+    networks:
+      - taleb_dev_net
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taleb_saidi_app_dev
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-taleb_saidi}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REFRESH_COOKIE_SECURE: "false"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - taleb_dev_net
 
 volumes:
   postgres_data:
     driver: local
   redis_data:
     driver: local
+
+networks:
+  taleb_dev_net:
+    driver: bridge

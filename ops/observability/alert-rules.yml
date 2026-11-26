@@ -1,0 +1,88 @@
+# ==============================================================================
+# Taleb Saidi LMS — Canonical Prometheus Alerting Rules (OPS-008, OPS-013)
+# Reference: final.pdf pp. 115-116 (P1 Wake-Up Alerts vs P2 Operational Alerts)
+# ==============================================================================
+groups:
+  - name: taleb_saidi_sev1_critical
+    rules:
+      - alert: ApiInstanceDown
+        expr: up{job="taleb-saidi-spring-boot"} == 0
+        for: 2m
+        labels:
+          severity: P1
+        annotations:
+          summary: "سقوط نسخة تطبيق طالب صعيدي ({{ $labels.instance }})"
+          description: "النسخة لا تستجيب لفحص Prometheus منذ دقيقتين. راجع حالة الحاوية وNginx فوراً."
+
+      - alert: High5xxErrorRate
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 0.001)
+          ) > 0.02
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "ارتفاع نسبة أخطاء الخادم 5xx فوق 2% لمدة 5 دقائق"
+          description: "راجع السجلات بـ Correlation ID وآخر نشر، ونفّذ التراجع الفوري via deploy.sh إن بدأت بعد النشر."
+
+      - alert: HikariPoolExhaustion
+        expr: hikaricp_connections_pending > 0 or (hikaricp_connections_active / clamp_min(hikaricp_connections_max, 1)) > 0.80
+        for: 2m
+        labels:
+          severity: P1
+        annotations:
+          summary: "استنزاف مجمع اتصالات قاعدة البيانات HikariCP (>80% أو طلبات منتظرة)"
+          description: "افحص pg_stat_activity فوراً لإنهاء الاستعلامات العالقة (INCIDENT_RUNBOOKS.md #1)."
+
+      - alert: ExamAutoSubmitLagHigh
+        expr: max(taleb_exam_autosubmit_overdue) > 0
+        for: 2m
+        labels:
+          severity: P1
+        annotations:
+          summary: "تأخر التسليم الآلي لمحاولات الامتحان المنتهية (> دقيقتين)"
+          description: "تحقق من جدول shedlock ومهمة exam_attempt_auto_submit فوراً."
+
+  - name: taleb_saidi_sev2_operational_and_slo
+    rules:
+      - alert: HighApiLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket[5m])) by (le)) > 1.0
+        for: 10m
+        labels:
+          severity: P2
+        annotations:
+          summary: "تجاوز زمن الاستجابة العام p95 حاجز 1 ثانية لمدة 10 دقائق"
+          description: "قارن استهلاك CPU واستعلامات PostgreSQL وحدد المسار البطيء."
+
+      - alert: ExamAutosaveSloBreach
+        expr: |
+          histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{uri=~".*/attempts/.*/answers"}[5m])) by (le)) > 0.150
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: "تجاوز زمن الحفظ التلقائي للامتحان هدف SLO (p95 > 150ms)"
+          description: "راجع ضغط الكتابة على جدول exam_attempts واتصالات HikariCP."
+
+      - alert: JvmHeapMemoryHigh
+        expr: |
+          (sum(jvm_memory_used_bytes{area="heap"}) by (instance) / clamp_min(sum(jvm_memory_max_bytes{area="heap"}) by (instance), 1)) > 0.90
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: "استهلاك ذاكرة JVM Heap تجاوز 90% على {{ $labels.instance }}"
+          description: "تحقق من GC pauses واستعد لتدوير النسخة أو رفع السعة."
+
+      - alert: OtpCircuitBreakerOpen
+        expr: max(taleb_security_otp_circuit_breaker) == 1
+        for: 1m
+        labels:
+          severity: P2
+        annotations:
+          summary: "قاطع طوارئ رسائل OTP مفعل حالياً"
+          description: "تم فتح قاطع الطوارئ لمنع استنزاف رصيد SMS. راجع ديوان الإدارة وسجل التدقيق."

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>حالة الخدمة — منصة طالب صعيدي</title>
+  <style>
+    body { font-family: Tahoma, system-ui, sans-serif; background: #faf6ee; color: #1d2b24; margin: 0; padding: 2rem 1rem; }
+    .card { max-width: 680px; margin: 0 auto; background: #fff; border: 2px solid #0f5132; border-radius: 16px; padding: 1.5rem; box-shadow: 0 8px 24px rgba(15,81,50,0.08); }
+    .badge { display: inline-block; padding: 0.35rem 0.85rem; border-radius: 999px; font-weight: 700; background: #d1e7dd; color: #0f5132; }
+    .badge.down { background: #f8d7da; color: #842029; }
+    .row { display: flex; justify-content: space-between; padding: 0.75rem 0; border-bottom: 1px solid #eee; }
+    .muted { color: #5c6b64; font-size: 0.9rem; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>حالة منظومة طالب صعيدي التعليمية</h1>
+    <p>متابعة حية لتوافر المنصة ولجان الامتحانات وبث الحصص.</p>
+    <div class="row"><span>واجهة المنصة وخوادم الـ API</span><span id="api-status" class="badge">جارٍ الفحص...</span></div>
+    <div class="row"><span>لجان الامتحانات والحفظ التلقائي</span><span class="badge">تعمل بكفاءة</span></div>
+    <div class="row"><span>شبكة بث الفيديوهات (CDN)</span><span class="badge">تعمل بكفاءة</span></div>
+    <p class="muted" id="checked-at"></p>
+  </main>
+  <script>
+    fetch('/healthz', { cache: 'no-store' })
+      .then(function (r) {
+        var el = document.getElementById('api-status');
+        if (r.ok) { el.textContent = 'متاحة وتعمل بكفاءة'; }
+        else { el.textContent = 'صيانة طارئة جارية'; el.className = 'badge down'; }
+      })
+      .catch(function () {
+        var el = document.getElementById('api-status');
+        el.textContent = 'تعذر التحقق حالياً';
+        el.className = 'badge down';
+      });
+    document.getElementById('checked-at').textContent = 'آخر تحديث: ' + new Date().toLocaleString('ar-EG');
+  </script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# ==============================================================================
+# Taleb Saidi LMS — Docker Build Context Exclusions (OPS-001, OPS-014)
+# Ensures zero secrets, local volumes, IDE files, or frontend node_modules leak
+# into backend image layers.
+# ==============================================================================
+.git
+.github
+.idea
+.vscode
+target/
+build/
+data/
+logs/
+*.log
+*.dump
+*.enc
+.env
+.env.*
+*.env
+frontend/
+docs/
+ops/
+HELP.md

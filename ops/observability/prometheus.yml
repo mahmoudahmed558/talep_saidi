@@ -1,0 +1,31 @@
+# ==============================================================================
+# Taleb Saidi LMS — Prometheus Scrape Configuration (OPS-008, final.pdf p. 115)
+# Scrapes app-1 & app-2 strictly over internal Docker network (never exposed on Nginx)
+# ==============================================================================
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    platform: taleb-saidi-lms
+
+rule_files:
+  - /etc/prometheus/alert-rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+scrape_configs:
+  - job_name: "taleb-saidi-spring-boot"
+    metrics_path: "/actuator/prometheus"
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/scraper_token
+    static_configs:
+      - targets:
+          - "app-1:8080"
+          - "app-2:8080"
+        labels:
+          service: "taleb-saidi-backend"

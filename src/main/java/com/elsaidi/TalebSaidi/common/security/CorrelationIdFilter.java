@@ -19,6 +19,9 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
     public static final String MDC_KEY = "correlationId";
+    public static final String SHORT_MDC_KEY = "cid";
+    public static final String HTTP_METHOD_MDC_KEY = "httpMethod";
+    public static final String HTTP_PATH_MDC_KEY = "httpPath";
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -26,10 +29,16 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         String correlationId = resolveCorrelationId(request);
         CorrelationIdHolder.set(correlationId);
         MDC.put(MDC_KEY, correlationId);
+        MDC.put(SHORT_MDC_KEY, correlationId);
+        MDC.put(HTTP_METHOD_MDC_KEY, request.getMethod());
+        MDC.put(HTTP_PATH_MDC_KEY, request.getRequestURI());
         response.setHeader(CORRELATION_ID_HEADER, correlationId);
         try {
             chain.doFilter(request, response);
         } finally {
+            MDC.remove(HTTP_PATH_MDC_KEY);
+            MDC.remove(HTTP_METHOD_MDC_KEY);
+            MDC.remove(SHORT_MDC_KEY);
             MDC.remove(MDC_KEY);
             CorrelationIdHolder.clear();
         }

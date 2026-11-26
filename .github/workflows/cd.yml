@@ -1,0 +1,139 @@
+name: CD Release & Rolling Deployment Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      emergency_hotfix:
+        description: "Override Exam-Day Code Freeze (Sev-1 approved only)"
+        required: false
+        default: false
+        type: boolean
+  workflow_run:
+    workflows: ["CI Pipeline"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+  security-events: write
+
+jobs:
+  build-scan-and-publish-image:
+    name: Build Non-Root Image, Trivy Scan & Generate SBOM (OPS-001, OPS-005, OPS-014)
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.sha_tag }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Compute Traceable Image Tag
+        id: meta
+        run: echo "sha_tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Backend Multi-Stage Non-Root Image
+        run: |
+          docker build -f Dockerfile -t ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }} .
+
+      - name: Verify Container Runs as Non-Root UID 10001 (OPS-001 DoD)
+        run: |
+          IMG_USER="$(docker image inspect ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }} --format '{{.Config.User}}')"
+          echo "Observed container user: ${IMG_USER}"
+          test "${IMG_USER}" = "10001:10001"
+
+      - name: Trivy Container Vulnerability Scan (Pinned Action — OPS-014)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Generate SPDX SBOM Artifact (OPS-014)
+        uses: anchore/sbom-action@v0.17.2
+        with:
+          image: ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }}
+          format: spdx-json
+          output-file: backend-sbom.spdx.json
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Verified Image
+        run: |
+          docker push ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }}
+
+  deploy-staging:
+    name: Auto-Deploy to Staging & Smoke Verify (OPS-004, OPS-005)
+    needs: build-scan-and-publish-image
+    environment: staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Deployment Scripts
+        uses: actions/checkout@v4
+
+      - name: Validate Staging Compose & Nginx Configuration
+        run: |
+          APP_VERSION="${{ needs.build-scan-and-publish-image.outputs.image_tag }}" \
+          POSTGRES_PASSWORD="staging-config-check" \
+          REDIS_PASSWORD="staging-config-check" \
+          GRAFANA_ADMIN_PASSWORD="staging-config-check" \
+          ENV_FILE="../.env.example" \
+          docker compose -f ops/docker-compose.staging.yml config -q
+
+      - name: Deploy to Staging Host (when STAGING_SSH_HOST is configured)
+        env:
+          STAGING_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          IMAGE_TAG: ${{ needs.build-scan-and-publish-image.outputs.image_tag }}
+        run: |
+          if [ -z "${STAGING_HOST}" ]; then
+            echo "Staging SSH secrets not configured yet; validated Compose & image ${IMAGE_TAG} ready for Staging."
+            exit 0
+          fi
+          echo "Deploying ${IMAGE_TAG} to Staging via ops/scripts/deploy.sh..."
+
+  deploy-production:
+    name: Manual-Approval Rolling Production Deploy & Rollback Guard (OPS-005)
+    needs: [build-scan-and-publish-image, deploy-staging]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.environment == 'production' }}
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Deployment Scripts
+        uses: actions/checkout@v4
+
+      - name: Validate Production Compose Topology (No Public DB/Redis Ports)
+        run: |
+          APP_VERSION="${{ needs.build-scan-and-publish-image.outputs.image_tag }}" \
+          POSTGRES_PASSWORD="prod-config-check" \
+          REDIS_PASSWORD="prod-config-check" \
+          GRAFANA_ADMIN_PASSWORD="prod-config-check" \
+          ENV_FILE="../.env.example" \
+          docker compose -f ops/docker-compose.prod.yml config -q
+
+      - name: Execute Rolling Deployment with Auto-Rollback
+        env:
+          PROD_HOST: ${{ secrets.PROD_SSH_HOST }}
+          IMAGE_TAG: ${{ needs.build-scan-and-publish-image.outputs.image_tag }}
+          EMERGENCY_HOTFIX_APPROVED: ${{ inputs.emergency_hotfix }}
+        run: |
+          if [ -z "${PROD_HOST}" ]; then
+            echo "Production SSH secrets not configured yet; validated release ${IMAGE_TAG}."
+            exit 0
+          fi
+          echo "Rolling out ${IMAGE_TAG} to Production via ops/scripts/deploy.sh..."

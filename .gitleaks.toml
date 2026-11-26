@@ -1,0 +1,34 @@
+# ==============================================================================
+# Taleb Saidi LMS — Gitleaks Secret Scanning Configuration (OPS-014)
+# Enforced on every Pull Request and push to main in .github/workflows/ci.yml
+# ==============================================================================
+title = "Taleb Saidi LMS Gitleaks Rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "taleb-bunny-stream-key"
+description = "Hardcoded Bunny Stream API or Token Auth Key"
+regex = '''(?i)(bunny[_-]?stream[_-]?(api|token|read[_-]?only)[_-]?key)\s*[:=]\s*["'][0-9a-fA-F-]{24,}["']'''
+tags = ["key", "bunny", "media"]
+
+[[rules]]
+id = "taleb-production-jwt-or-hmac-secret"
+description = "Hardcoded Production JWT, OTP, Activation Code, or Backup Secret"
+regex = '''(?i)(JWT_SECRET|OTP_HMAC_SECRET|ACTIVATION_CODE_HMAC_SECRET|BACKUP_PASSPHRASE)\s*=\s*[^\s<$"']{24,}'''
+tags = ["secret", "jwt", "backup"]
+
+[allowlist]
+description = "Allow documented non-secret local defaults and test fixtures"
+paths = [
+    '''^\.env\.example$''',
+    '''^src/test/.*''',
+    '''^frontend/src/test/.*''',
+    '''^docs/.*\.md$'''
+]
+regexes = [
+    '''taleb_saidi_dev_secret_key_for_jwt_token_generation_2026''',
+    '''dGFsZWJfc2FpZGlfZGV2X3NlY3JldF9rZXlfZm9yX2p3dF90b2tlbl9nZW5lcmF0aW9uXzIwMjY=''',
+    '''taleb_saidi_(otp|watermark|activation_code|attachment_download|activation_export|device_fp).*_2026_v1'''
+]

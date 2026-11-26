@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Taleb Saidi LMS Encrypted PostgreSQL Backup Daily at 03:00 Cairo Time
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Africa/Cairo
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

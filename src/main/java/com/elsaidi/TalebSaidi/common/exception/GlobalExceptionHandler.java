@@ -1,8 +1,11 @@
 package com.elsaidi.TalebSaidi.common.exception;
 
 import com.elsaidi.TalebSaidi.common.api.ApiError;
+import com.elsaidi.TalebSaidi.common.observability.ObservabilityErrorTracker;
+import com.elsaidi.TalebSaidi.common.security.CorrelationIdHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -22,9 +25,23 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private final ObservabilityErrorTracker errorTracker;
+
+    @Autowired
+    public GlobalExceptionHandler(@Autowired(required = false) ObservabilityErrorTracker errorTracker) {
+        this.errorTracker = errorTracker;
+    }
+
+    public GlobalExceptionHandler() {
+        this.errorTracker = null;
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiError> handleBusinessException(BusinessException ex, HttpServletRequest request) {
         ErrorCode code = ex.getErrorCode();
+        if (errorTracker != null) {
+            errorTracker.recordBusinessError(code.getCode(), code.getHttpStatus().value(), request.getRequestURI());
+        }
         log.warn("Business exception [{}] on path {}: {}", code.getCode(), request.getRequestURI(), ex.getMessage());
 
         ApiError error = ApiError.builder()
@@ -111,7 +128,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleGenericException(Exception ex, HttpServletRequest request) {
-        log.error("Unhandled exception on path {}", request.getRequestURI(), ex);
+        String correlationId = CorrelationIdHolder.get();
+        String fingerprint = errorTracker != null
+                ? errorTracker.recordUnhandledException(ex, request.getRequestURI(), correlationId)
+                : "untracked";
+        log.error("Unhandled exception [fingerprint={}] on path {}", fingerprint, request.getRequestURI(), ex);
 
         ApiError error = ApiError.builder()
                 .status(HttpStatus.INTERNAL_SERVER_ERROR.value())

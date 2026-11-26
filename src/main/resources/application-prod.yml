@@ -7,10 +7,19 @@ spring:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:500ms}
   jpa:
     show-sql: false
     hibernate:
       ddl-auto: validate
+
+# Disable interactive OpenAPI / Swagger UI in production (final.pdf p. 91, 95)
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
 logging:
   level:

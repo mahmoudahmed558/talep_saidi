@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Taleb Saidi LMS — Logback Configuration (OPS-007, final.pdf p. 108, 116)
+  - Local / Test profiles: readable console output with [cid=...] and %maskedMsg PII/secret redaction
+  - Staging / Prod profiles: single-line structured NDJSON (MaskedJsonLogLayout) + 30-day rolling retention
+-->
+<configuration scan="false">
+    <conversionRule conversionWord="maskedMsg"
+                    converterClass="com.elsaidi.TalebSaidi.common.observability.MaskedMessageConverter"/>
+
+    <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="TalebSaidi"/>
+    <property name="LOG_DIR" value="${LOG_PATH:-./logs}"/>
+
+    <springProfile name="local,test,default">
+        <appender name="CONSOLE_READABLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [cid=%X{correlationId:-none}] [%t] %-40.40logger{39} : %maskedMsg%n%ex</pattern>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_READABLE"/>
+        </root>
+    </springProfile>
+
+    <springProfile name="staging,prod">
+        <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+                <charset>UTF-8</charset>
+                <layout class="com.elsaidi.TalebSaidi.common.observability.MaskedJsonLogLayout">
+                    <serviceName>${APP_NAME}</serviceName>
+                </layout>
+            </encoder>
+        </appender>
+
+        <appender name="ROLLING_JSON_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/taleb-saidi.json.log</file>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/archive/taleb-saidi.%d{yyyy-MM-dd}.%i.json.log.gz</fileNamePattern>
+                <maxFileSize>50MB</maxFileSize>
+                <maxHistory>30</maxHistory>
+                <totalSizeCap>2GB</totalSizeCap>
+            </rollingPolicy>
+            <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+                <charset>UTF-8</charset>
+                <layout class="com.elsaidi.TalebSaidi.common.observability.MaskedJsonLogLayout">
+                    <serviceName>${APP_NAME}</serviceName>
+                </layout>
+            </encoder>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_JSON"/>
+            <appender-ref ref="ROLLING_JSON_FILE"/>
+        </root>
+    </springProfile>
+</configuration>

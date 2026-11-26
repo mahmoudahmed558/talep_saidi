@@ -1,0 +1,15 @@
+[Unit]
+Description=Taleb Saidi LMS Encrypted Daily PostgreSQL Backup (OPS-009)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/opt/taleb-saidi/.env
+ExecStart=/usr/bin/flock -n /var/lock/taleb-saidi-backup.lock /opt/taleb-saidi/ops/scripts/backup.sh
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
