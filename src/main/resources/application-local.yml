@@ -9,14 +9,22 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
   jpa:
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
+
+app:
+  dev-seed:
+    enabled: ${DEV_SEED_ENABLED:true}
+  security:
+    jwt:
+      refresh-cookie:
+        secure: ${REFRESH_COOKIE_SECURE:false}
 
 logging:
   level:
-    com.elsaidi.TalebSaidi: DEBUG
+    com.elsaidi.TalebSaidi: INFO
     org.springframework.security: INFO
-    org.hibernate.SQL: DEBUG
+    org.hibernate.SQL: WARN
     org.flywaydb: INFO
