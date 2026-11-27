@@ -458,9 +458,11 @@ export function ManualGradingDetailPage() {
                       <span>لم تُضف ملاحظة نصية.</span>
                     )}
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => openAdjustModal(item)}>
-                    <Edit3 className="size-3.5" /> تعديل الدرجة بسبب موثق (BR-12)
-                  </Button>
+                  {user?.role === 'TEACHER' && (
+                    <Button size="sm" variant="outline" onClick={() => openAdjustModal(item)}>
+                      <Edit3 className="size-3.5" /> تعديل الدرجة بسبب موثق (BR-12)
+                    </Button>
+                  )}
                 </div>
               )}
             </Card>

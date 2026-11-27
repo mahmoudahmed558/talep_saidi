@@ -20,6 +20,18 @@ interface TeacherSpaceBriefDto {
   }
 }
 
+export function applyTeacherScopeToSessionUser(
+  base: AuthenticatedSessionUser,
+  scope: TeacherScopeViewDto,
+): AuthenticatedSessionUser {
+  base.effectiveTeacherId = scope.effectiveTeacherId
+  base.isSpaceOwner = Boolean(scope.owner)
+  base.permissions = Array.isArray(scope.effectivePermissions)
+    ? [...scope.effectivePermissions]
+    : []
+  return base
+}
+
 export async function assembleSessionUser(me: UserAccountViewDto): Promise<AuthenticatedSessionUser> {
   const base: AuthenticatedSessionUser = {
     id: me.id,
@@ -37,9 +49,7 @@ export async function assembleSessionUser(me: UserAccountViewDto): Promise<Authe
   if (me.role === 'TEACHER' || me.role === 'MODERATOR') {
     try {
       const scope = await http.get<TeacherScopeViewDto>('/teacher/scope')
-      base.effectiveTeacherId = scope.effectiveTeacherId
-      base.isSpaceOwner = scope.isOwner
-      base.permissions = scope.permissions ?? []
+      applyTeacherScopeToSessionUser(base, scope)
 
       try {
         const dash = await http.get<TeacherSpaceBriefDto>('/teacher/dashboard', { recentLimit: 1 })

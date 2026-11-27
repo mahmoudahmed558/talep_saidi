@@ -188,6 +188,7 @@ describe('Wave 4 (ASM-011 + FE-006 + FE-011): Timed Exam Runner, Homework, Resul
           resultPolicy: 'IMMEDIATE',
           resultsReleased: true,
           resultsAvailable: true,
+          solutionsAvailable: true,
           autoScore: 5,
           manualScore: 0,
           finalScore: 5,
@@ -391,6 +392,7 @@ describe('Wave 4 (ASM-011 + FE-006 + FE-011): Timed Exam Runner, Homework, Resul
           resultPolicy: 'IMMEDIATE',
           resultsReleased: true,
           resultsAvailable: true,
+          solutionsAvailable: true,
           autoScore: 2,
           manualScore: 0,
           finalScore: 2,
@@ -460,6 +462,7 @@ describe('Wave 4 (ASM-011 + FE-006 + FE-011): Timed Exam Runner, Homework, Resul
           resultPolicy: 'AFTER_EXAM_CLOSES',
           resultsReleased: false,
           resultsAvailable: false,
+          solutionsAvailable: false,
           autoScore: null,
           manualScore: null,
           finalScore: null,
@@ -506,10 +509,10 @@ describe('Wave 4 (ASM-011 + FE-006 + FE-011): Timed Exam Runner, Homework, Resul
       if (url.includes('/api/v1/teacher/scope')) {
         return jsonOk({
           effectiveTeacherId: 'tea-1',
-          callerUserId: 'tea-1',
-          callerRole: 'TEACHER',
-          isOwner: true,
-          permissions: ['ESSAY_GRADE'],
+          actorUserId: 'tea-1',
+          actorRole: 'TEACHER',
+          owner: true,
+          effectivePermissions: ['ESSAY_GRADE'],
         })
       }
       if (url.includes('/api/v1/teacher/grading/queue')) {

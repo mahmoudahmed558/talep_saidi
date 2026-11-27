@@ -85,10 +85,10 @@ describe('Wave 5 (CAT-008 + FE-008 + FE-009): Teacher & Moderator Workspaces', (
       if (url.includes('/api/v1/teacher/scope')) {
         return jsonOk({
           effectiveTeacherId: 'tea-1',
-          callerUserId: 'tea-1',
-          callerRole: 'TEACHER',
-          isOwner: true,
-          permissions: [],
+          actorUserId: 'tea-1',
+          actorRole: 'TEACHER',
+          owner: true,
+          effectivePermissions: [],
         })
       }
       if (url.includes('/api/v1/teacher/dashboard')) {
@@ -152,7 +152,7 @@ describe('Wave 5 (CAT-008 + FE-008 + FE-009): Teacher & Moderator Workspaces', (
       if (url.includes('/api/v1/auth/refresh')) return jsonOk(REFRESH_OK)
       if (url.includes('/api/v1/auth/me')) return jsonOk(MOCK_TEACHER)
       if (url.includes('/api/v1/teacher/scope')) {
-        return jsonOk({ effectiveTeacherId: 'tea-1', callerUserId: 'tea-1', callerRole: 'TEACHER', isOwner: true, permissions: [] })
+        return jsonOk({ effectiveTeacherId: 'tea-1', actorUserId: 'tea-1', actorRole: 'TEACHER', owner: true, effectivePermissions: [] })
       }
       if (url.includes('/api/v1/teacher/reviews/inbox')) {
         return jsonOk({
@@ -205,7 +205,7 @@ describe('Wave 5 (CAT-008 + FE-008 + FE-009): Teacher & Moderator Workspaces', (
       if (url.includes('/api/v1/auth/refresh')) return jsonOk(REFRESH_OK)
       if (url.includes('/api/v1/auth/me')) return jsonOk(MOCK_TEACHER)
       if (url.includes('/api/v1/teacher/scope')) {
-        return jsonOk({ effectiveTeacherId: 'tea-1', callerUserId: 'tea-1', callerRole: 'TEACHER', isOwner: true, permissions: [] })
+        return jsonOk({ effectiveTeacherId: 'tea-1', actorUserId: 'tea-1', actorRole: 'TEACHER', owner: true, effectivePermissions: [] })
       }
       if (url.includes('/api/v1/teacher/courses')) {
         return jsonOk({
@@ -274,7 +274,7 @@ describe('Wave 5 (CAT-008 + FE-008 + FE-009): Teacher & Moderator Workspaces', (
       if (url.includes('/api/v1/auth/refresh')) return jsonOk(REFRESH_OK)
       if (url.includes('/api/v1/auth/me')) return jsonOk(MOCK_TEACHER)
       if (url.includes('/api/v1/teacher/scope')) {
-        return jsonOk({ effectiveTeacherId: 'tea-1', callerUserId: 'tea-1', callerRole: 'TEACHER', isOwner: true, permissions: [] })
+        return jsonOk({ effectiveTeacherId: 'tea-1', actorUserId: 'tea-1', actorRole: 'TEACHER', owner: true, effectivePermissions: [] })
       }
       if (url.includes('/api/v1/teacher/team')) {
         return jsonOk([
@@ -316,10 +316,10 @@ describe('Wave 5 (CAT-008 + FE-008 + FE-009): Teacher & Moderator Workspaces', (
       if (url.includes('/api/v1/teacher/scope')) {
         return jsonOk({
           effectiveTeacherId: 'tea-1',
-          callerUserId: 'mod-1',
-          callerRole: 'MODERATOR',
-          isOwner: false,
-          permissions: ['CONTENT_WRITE'],
+          actorUserId: 'mod-1',
+          actorRole: 'MODERATOR',
+          owner: false,
+          effectivePermissions: ['CONTENT_WRITE'],
         })
       }
       if (url.includes('/api/v1/teacher/dashboard')) {

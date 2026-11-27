@@ -293,10 +293,10 @@ export interface UserAccountViewDto {
 
 export interface TeacherScopeViewDto {
   effectiveTeacherId: string
-  callerUserId: string
-  callerRole: Role
-  isOwner: boolean
-  permissions: StaffPermission[]
+  actorUserId: string
+  actorRole: Role
+  owner: boolean
+  effectivePermissions: StaffPermission[]
 }
 
 export interface AuthenticatedSessionUser {

@@ -445,14 +445,44 @@ public class Exam extends BaseEntity {
     }
 
     /**
-     * Evaluates whether a student can currently view answers/solutions based on {@link #resultPolicy}.
+     * Evaluates whether a student can currently view their aggregate score based on {@link #resultPolicy}.
      */
-    public boolean canShowAnswersToStudent(boolean attemptSubmitted, Instant now) {
+    public boolean canShowScoreToStudent(boolean attemptSubmitted, Instant now) {
         return this.resultPolicy.canShowAnswersAndResultToStudent(
                 attemptSubmitted,
                 this.endsAt,
                 this.resultsReleasedAt,
                 now);
+    }
+
+    /**
+     * Evaluates whether a student can currently view solution keys, per-question correctness, and explanations.
+     *
+     * <p><strong>Anti-Answer-Leak Invariant (ISS-10A):</strong> Even when {@link #resultPolicy} allows immediate
+     * score feedback ({@code IMMEDIATE}), answer keys and explanations remain strictly hidden on multi-attempt
+     * assessments ({@code maxAttempts > 1}) while the student still has remaining attempts
+     * ({@code finalizedAttemptsCount < maxAttempts}), the assessment window is still open, and the teacher has
+     * not explicitly released results.</p>
+     */
+    public boolean canShowSolutionsToStudent(boolean attemptSubmitted, int finalizedAttemptsCount, Instant now) {
+        if (!canShowScoreToStudent(attemptSubmitted, now)) {
+            return false;
+        }
+        Objects.requireNonNull(now, "now must not be null");
+        if (this.resultsReleasedAt != null && !now.isBefore(this.resultsReleasedAt)) {
+            return true;
+        }
+        if (this.endsAt != null && !now.isBefore(this.endsAt)) {
+            return true;
+        }
+        return finalizedAttemptsCount >= this.maxAttempts;
+    }
+
+    /**
+     * Evaluates whether a student can currently view answers/results based on {@link #resultPolicy}.
+     */
+    public boolean canShowAnswersToStudent(boolean attemptSubmitted, Instant now) {
+        return canShowScoreToStudent(attemptSubmitted, now);
     }
 
     /**

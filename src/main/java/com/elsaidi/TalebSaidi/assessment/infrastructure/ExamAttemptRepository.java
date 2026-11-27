@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,6 +38,11 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             UUID studentId);
 
     int countByExamIdAndStudentId(UUID examId, UUID studentId);
+
+    int countByExamIdAndStudentIdAndStatusIn(
+            UUID examId,
+            UUID studentId,
+            Collection<ExamAttemptStatus> statuses);
 
     @Query("SELECT COALESCE(MAX(a.attemptNo), 0) FROM ExamAttempt a WHERE a.examId = :examId AND a.studentId = :studentId")
     int findMaxAttemptNo(@Param("examId") UUID examId, @Param("studentId") UUID studentId);

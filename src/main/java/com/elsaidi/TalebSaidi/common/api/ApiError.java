@@ -15,6 +15,7 @@ public class ApiError {
     private final String code;
     private final String message;
     private final String path;
+    private final String correlationId;
     private final Instant timestamp;
     private final Map<String, String> fieldErrors;
 }

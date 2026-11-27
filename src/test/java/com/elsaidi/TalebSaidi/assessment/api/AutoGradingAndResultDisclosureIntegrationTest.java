@@ -607,7 +607,7 @@ class AutoGradingAndResultDisclosureIntegrationTest {
         if (startsAt != null && endsAt != null && durationMin != null) {
             // Scheduled Exam
             CreateExamRequest examReq = new CreateExamRequest(
-                    courseId, null, title, "تعليمات", startsAt, endsAt, durationMin, 3, resultPolicy, false, BigDecimal.ZERO);
+                    courseId, null, title, "تعليمات", startsAt, endsAt, durationMin, 1, resultPolicy, false, BigDecimal.ZERO);
             MvcResult res = mockMvc.perform(post("/api/v1/teacher/assessments/exams")
                             .header("Authorization", "Bearer " + teacherToken)
                             .contentType(MediaType.APPLICATION_JSON)
@@ -618,7 +618,7 @@ class AutoGradingAndResultDisclosureIntegrationTest {
         } else {
             // Lesson-linked Homework
             CreateHomeworkRequest hwReq = new CreateHomeworkRequest(
-                    courseId, lessonId, title, "حل الواجب", startsAt, endsAt, durationMin, 3, resultPolicy, false, BigDecimal.ZERO);
+                    courseId, lessonId, title, "حل الواجب", startsAt, endsAt, durationMin, 1, resultPolicy, false, BigDecimal.ZERO);
             MvcResult res = mockMvc.perform(post("/api/v1/teacher/assessments/homeworks")
                             .header("Authorization", "Bearer " + teacherToken)
                             .contentType(MediaType.APPLICATION_JSON)

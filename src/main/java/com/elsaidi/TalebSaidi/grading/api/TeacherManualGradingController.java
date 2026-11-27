@@ -89,8 +89,8 @@ public class TeacherManualGradingController {
     }
 
     @PutMapping("/attempts/{attemptId}/questions/{examQuestionId}/adjust")
-    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('ESSAY_GRADE')")
-    @Operation(summary = "Adjust an already graded question score with mandatory audit reason (GRD-004, BR-12)")
+    @PreAuthorize("hasRole('TEACHER') and @scope.canAccessCurrentSpace()")
+    @Operation(summary = "Adjust an already graded question score with mandatory audit reason — restricted strictly to owning TEACHER (GRD-004, BR-12)")
     public ResponseEntity<ApiResponse<AdjustScoreResponse>> adjustScore(
             @PathVariable UUID attemptId,
             @PathVariable Long examQuestionId,

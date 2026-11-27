@@ -678,8 +678,13 @@ public class ManualGradingService {
         Objects.requireNonNull(examQuestionId, "examQuestionId must not be null");
         Objects.requireNonNull(request, "request must not be null");
 
-        UUID teacherId = teacherScope.requirePermission(StaffPermission.ESSAY_GRADE);
+        UUID teacherId = teacherScope.requireEffectiveTeacherId();
         AuthenticatedUser actor = requireAuthenticatedActor();
+        if (!"TEACHER".equalsIgnoreCase(actor.role()) || !teacherId.equals(actor.userId())) {
+            throw new BusinessException(
+                    ErrorCode.ACCESS_DENIED,
+                    "Audited score adjustments on graded attempts are restricted strictly to the owning TEACHER (BR-02, BR-12)");
+        }
         tenantDatabaseSessionHelper.bindTransactionTenant(teacherId);
 
         String trimmedReason = request.reason() != null ? request.reason().trim() : "";

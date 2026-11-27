@@ -430,9 +430,10 @@ public class TeacherSpaceService {
     public TeamMemberView inviteStaffMember(UUID teacherId, InviteStaffRequest request) {
         teacherQuotaService.assertCanAddStaff(teacherId);
 
+        String normalizedPhone = com.elsaidi.TalebSaidi.identity.domain.PhoneNormalizer.normalize(request.phone());
         String passwordHash = passwordHashService.hash(request.temporaryPassword());
         UserAccountView createdUser = userLifecycleService.createAccount(
-                request.phone(),
+                normalizedPhone,
                 request.email(),
                 passwordHash,
                 request.fullName(),

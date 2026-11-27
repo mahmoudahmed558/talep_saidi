@@ -12,10 +12,12 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -49,6 +51,7 @@ public class GlobalExceptionHandler {
                 .code(code.getCode())
                 .message(ex.getMessage())
                 .path(request.getRequestURI())
+                .correlationId(CorrelationIdHolder.get())
                 .timestamp(Instant.now())
                 .build();
 
@@ -67,6 +70,7 @@ public class GlobalExceptionHandler {
                 .code(ErrorCode.VALIDATION_FAILED.getCode())
                 .message(ErrorCode.VALIDATION_FAILED.getDefaultMessage())
                 .path(request.getRequestURI())
+                .correlationId(CorrelationIdHolder.get())
                 .timestamp(Instant.now())
                 .fieldErrors(fieldErrors)
                 .build();
@@ -81,6 +85,7 @@ public class GlobalExceptionHandler {
                 .code(ErrorCode.VALIDATION_FAILED.getCode())
                 .message("Invalid request payload format or unsupported enum value")
                 .path(request.getRequestURI())
+                .correlationId(CorrelationIdHolder.get())
                 .timestamp(Instant.now())
                 .build();
 
@@ -94,6 +99,7 @@ public class GlobalExceptionHandler {
                 .code(ErrorCode.VALIDATION_FAILED.getCode())
                 .message("Invalid value for parameter '" + ex.getName() + "'")
                 .path(request.getRequestURI())
+                .correlationId(CorrelationIdHolder.get())
                 .timestamp(Instant.now())
                 .build();
 
@@ -107,6 +113,7 @@ public class GlobalExceptionHandler {
                 .code(ErrorCode.ACCESS_DENIED.getCode())
                 .message(ErrorCode.ACCESS_DENIED.getDefaultMessage())
                 .path(request.getRequestURI())
+                .correlationId(CorrelationIdHolder.get())
                 .timestamp(Instant.now())
                 .build();
 
@@ -120,10 +127,39 @@ public class GlobalExceptionHandler {
                 .code(ErrorCode.VALIDATION_FAILED.getCode())
                 .message("Unsupported media type: " + ex.getContentType())
                 .path(request.getRequestURI())
+                .correlationId(CorrelationIdHolder.get())
                 .timestamp(Instant.now())
                 .build();
 
         return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(error);
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiError> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+        ApiError error = ApiError.builder()
+                .status(HttpStatus.METHOD_NOT_ALLOWED.value())
+                .code(ErrorCode.VALIDATION_FAILED.getCode())
+                .message("HTTP method '" + ex.getMethod() + "' is not supported for this endpoint")
+                .path(request.getRequestURI())
+                .correlationId(CorrelationIdHolder.get())
+                .timestamp(Instant.now())
+                .build();
+
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(error);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiError> handleNoResourceFound(NoResourceFoundException ex, HttpServletRequest request) {
+        ApiError error = ApiError.builder()
+                .status(HttpStatus.NOT_FOUND.value())
+                .code(ErrorCode.RESOURCE_NOT_FOUND.getCode())
+                .message(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage())
+                .path(request.getRequestURI())
+                .correlationId(CorrelationIdHolder.get())
+                .timestamp(Instant.now())
+                .build();
+
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
     }
 
     @ExceptionHandler(Exception.class)
@@ -132,13 +168,15 @@ public class GlobalExceptionHandler {
         String fingerprint = errorTracker != null
                 ? errorTracker.recordUnhandledException(ex, request.getRequestURI(), correlationId)
                 : "untracked";
-        log.error("Unhandled exception [fingerprint={}] on path {}", fingerprint, request.getRequestURI(), ex);
+        log.error("Unhandled exception [fingerprint={}, correlationId={}] on path {}",
+                fingerprint, correlationId, request.getRequestURI(), ex);
 
         ApiError error = ApiError.builder()
                 .status(HttpStatus.INTERNAL_SERVER_ERROR.value())
                 .code(ErrorCode.INTERNAL_SERVER_ERROR.getCode())
                 .message(ErrorCode.INTERNAL_SERVER_ERROR.getDefaultMessage())
                 .path(request.getRequestURI())
+                .correlationId(correlationId)
                 .timestamp(Instant.now())
                 .build();
 

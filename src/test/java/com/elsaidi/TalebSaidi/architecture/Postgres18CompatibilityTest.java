@@ -136,7 +136,7 @@ class Postgres18CompatibilityTest {
     }
 
     @Test
-    @DisplayName("DB-011: All 16 Flyway migrations (V001..V016) must be applied successfully in order")
+    @DisplayName("DB-011: All 17 Flyway migrations (V001..V017) must be applied successfully in order")
     void testFlywayMigrationsAppliedCleanly() throws Exception {
         List<String> versions = new ArrayList<>();
         try (Connection conn = newConnection();
@@ -149,7 +149,7 @@ class Postgres18CompatibilityTest {
             }
         }
 
-        assertThat(versions).containsExactly("001", "002", "003", "004", "005", "006", "007", "008", "009", "010", "011", "012", "013", "014", "015", "016");
+        assertThat(versions).containsExactly("001", "002", "003", "004", "005", "006", "007", "008", "009", "010", "011", "012", "013", "014", "015", "016", "017");
     }
 
     @Test

@@ -225,7 +225,7 @@ public class ExamAttemptService {
                 .stream()
                 .map(attempt -> {
                     boolean submitted = !attempt.getStatus().isActive();
-                    BigDecimal visibleScore = exam.canShowAnswersToStudent(submitted, serverNow)
+                    BigDecimal visibleScore = exam.canShowScoreToStudent(submitted, serverNow)
                             ? attempt.getFinalScore()
                             : null;
                     return new StudentExamAttemptSummaryView(
@@ -281,10 +281,10 @@ public class ExamAttemptService {
 
         Instant serverNow = clock.instant().truncatedTo(ChronoUnit.MICROS);
         boolean attemptSubmitted = true;
-        boolean canShow = exam.canShowAnswersToStudent(attemptSubmitted, serverNow);
+        boolean canShowScore = exam.canShowScoreToStudent(attemptSubmitted, serverNow);
         boolean resultsReleased = exam.getResultsReleasedAt() != null;
 
-        if (!canShow) {
+        if (!canShowScore) {
             String waitingMessage = buildResultWaitingMessage(exam);
             return new StudentExamResultView(
                     attempt.getId(),
@@ -303,6 +303,7 @@ public class ExamAttemptService {
                     exam.getResultPolicy(),
                     resultsReleased,
                     false,
+                    false,
                     null,
                     null,
                     null,
@@ -311,6 +312,12 @@ public class ExamAttemptService {
                     List.of()
             );
         }
+
+        int finalizedAttemptsCount = examAttemptRepository.countByExamIdAndStudentIdAndStatusIn(
+                assessmentId,
+                studentId,
+                List.of(ExamAttemptStatus.PENDING_MANUAL, ExamAttemptStatus.GRADED));
+        boolean canShowSolutions = exam.canShowSolutionsToStudent(attemptSubmitted, finalizedAttemptsCount, serverNow);
 
         List<ExamQuestion> frozenQuestions = examQuestionRepository.findAllByExamIdOrderBySortOrderAsc(assessmentId);
         List<AttemptAnswer> answers = attemptAnswerRepository.findAllByAttemptIdOrderByIdAsc(attemptId);
@@ -329,22 +336,29 @@ public class ExamAttemptService {
         for (ExamQuestion q : frozenQuestions) {
             AttemptAnswer ans = answerMap.get(q.getId());
             List<StudentExamResultOptionView> optionViews = q.getOptions().stream()
-                    .map(o -> new StudentExamResultOptionView(o.getId(), o.getText(), o.isCorrect(), o.getSortOrder()))
+                    .map(o -> new StudentExamResultOptionView(
+                            o.getId(),
+                            o.getText(),
+                            canShowSolutions ? o.isCorrect() : null,
+                            o.getSortOrder()))
                     .toList();
 
             List<Long> selectedIds = ans != null ? ans.getSelectedOptionIdList() : List.of();
             String ansText = ans != null ? ans.getAnswerText() : null;
             String ansImage = ans != null ? ans.getAnswerImageKey() : null;
-            Boolean isCorrect = ans != null ? ans.getCorrect() : null;
-            BigDecimal awardedScore = ans != null ? ans.getScore() : null;
+            Boolean isCorrect = canShowSolutions && ans != null ? ans.getCorrect() : null;
+            BigDecimal awardedScore = canShowSolutions && ans != null ? ans.getScore() : null;
             String feedback = ans != null ? ans.getFeedback() : null;
 
-            Question sourceQ = q.getSourceQuestionId() != null ? sourceQuestions.get(q.getSourceQuestionId()) : null;
-            ExplanationPolicy explPolicy = sourceQ != null ? sourceQ.getExplanationPolicy() : ExplanationPolicy.AFTER_RESULTS_RELEASE;
-            boolean showExplanation = explPolicy.isVisibleToStudent(
-                    true,
-                    resultsReleased || exam.getResultPolicy() == ExamResultPolicy.IMMEDIATE || (exam.getEndsAt() != null && !serverNow.isBefore(exam.getEndsAt())));
-            String visibleExplanation = showExplanation ? q.getExplanation() : null;
+            String visibleExplanation = null;
+            if (canShowSolutions) {
+                Question sourceQ = q.getSourceQuestionId() != null ? sourceQuestions.get(q.getSourceQuestionId()) : null;
+                ExplanationPolicy explPolicy = sourceQ != null ? sourceQ.getExplanationPolicy() : ExplanationPolicy.AFTER_RESULTS_RELEASE;
+                boolean showExplanation = explPolicy.isVisibleToStudent(
+                        true,
+                        resultsReleased || exam.getResultPolicy() == ExamResultPolicy.IMMEDIATE || (exam.getEndsAt() != null && !serverNow.isBefore(exam.getEndsAt())));
+                visibleExplanation = showExplanation ? q.getExplanation() : null;
+            }
 
             questionViews.add(new StudentExamQuestionResultView(
                     q.getId(),
@@ -363,9 +377,14 @@ public class ExamAttemptService {
             ));
         }
 
-        String resultMessage = attempt.getStatus() == ExamAttemptStatus.PENDING_MANUAL
-                ? "Objective questions auto-graded; manual grading of essay questions is pending"
-                : "Assessment results and solution keys are available";
+        String resultMessage;
+        if (attempt.getStatus() == ExamAttemptStatus.PENDING_MANUAL) {
+            resultMessage = "Objective questions auto-graded; manual grading of essay questions is pending";
+        } else if (!canShowSolutions) {
+            resultMessage = "Score recorded; solution keys and explanations unlock after all allowed attempts are completed or the assessment window closes";
+        } else {
+            resultMessage = "Assessment results and solution keys are available";
+        }
 
         return new StudentExamResultView(
                 attempt.getId(),
@@ -384,6 +403,7 @@ public class ExamAttemptService {
                 exam.getResultPolicy(),
                 resultsReleased,
                 true,
+                canShowSolutions,
                 attempt.getAutoScore(),
                 attempt.getManualScore(),
                 attempt.getFinalScore(),

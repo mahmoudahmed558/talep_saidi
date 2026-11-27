@@ -4,6 +4,7 @@ import com.elsaidi.TalebSaidi.assessment.domain.ExamAttemptStatus;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamAttemptSubmitReason;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamKind;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamResultPolicy;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -11,11 +12,18 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Comprehensive student assessment result view enforcing {@link ExamResultPolicy} (ASM-014).
+ * Comprehensive student assessment result view enforcing {@link ExamResultPolicy} and multi-attempt
+ * anti-answer-leak protection (ASM-014, ISS-10A).
  *
- * <p><strong>Security Invariant:</strong> When {@link #resultsAvailable} is {@code false},
- * scores and question solutions are strictly redacted to prevent data leakage.</p>
+ * <p><strong>Security Invariants:</strong>
+ * <ul>
+ *   <li>When {@link #resultsAvailable} is {@code false}, aggregate scores and question items are redacted.</li>
+ *   <li>When {@link #solutionsAvailable} is {@code false}, per-option {@code correct} flags, per-question
+ *       {@code correct}/{@code awardedScore}, and {@code explanation} fields are {@code null} (omitted on wire).</li>
+ * </ul>
+ * </p>
  */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record StudentExamResultView(
         UUID attemptId,
         UUID examId,
@@ -33,6 +41,7 @@ public record StudentExamResultView(
         ExamResultPolicy resultPolicy,
         boolean resultsReleased,
         boolean resultsAvailable,
+        boolean solutionsAvailable,
         BigDecimal autoScore,
         BigDecimal manualScore,
         BigDecimal finalScore,

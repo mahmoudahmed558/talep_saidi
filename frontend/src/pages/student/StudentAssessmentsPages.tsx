@@ -586,6 +586,7 @@ export function ResultsListPage() {
 
 function QuestionResultsList({ result }: { result: StudentExamResultDto }) {
   if (!result.questions || result.questions.length === 0) return null
+  const solutionsVisible = result.resultsAvailable && result.solutionsAvailable === true
 
   return (
     <div className="space-y-4">
@@ -598,10 +599,10 @@ function QuestionResultsList({ result }: { result: StudentExamResultDto }) {
                 س{formatNumber(idx + 1)}: {qn.text}
               </h3>
               <div className="flex items-center gap-1.5 shrink-0">
-                {qn.correct === true && <CheckCircle2 className="size-4 text-[var(--color-success)]" />}
-                {qn.correct === false && <XCircle className="size-4 text-[var(--color-danger)]" />}
-                <Badge tone={qn.correct === true ? 'success' : qn.correct === false ? 'danger' : 'neutral'}>
-                  {qn.awardedScore !== null && qn.awardedScore !== undefined
+                {solutionsVisible && qn.correct === true && <CheckCircle2 className="size-4 text-[var(--color-success)]" />}
+                {solutionsVisible && qn.correct === false && <XCircle className="size-4 text-[var(--color-danger)]" />}
+                <Badge tone={solutionsVisible && qn.correct === true ? 'success' : solutionsVisible && qn.correct === false ? 'danger' : 'neutral'}>
+                  {solutionsVisible && qn.awardedScore !== null && qn.awardedScore !== undefined
                     ? `${formatNumber(qn.awardedScore)} / ${formatNumber(qn.marks)}`
                     : `${formatNumber(qn.marks)} درجات`}
                 </Badge>
@@ -617,7 +618,7 @@ function QuestionResultsList({ result }: { result: StudentExamResultDto }) {
               <div className="space-y-1.5">
                 {qn.options.map((opt) => {
                   const picked = selectedSet.has(opt.id)
-                  const isCorrect = result.resultsAvailable && opt.correct
+                  const isCorrect = solutionsVisible && opt.correct === true
                   return (
                     <div
                       key={opt.id}
@@ -647,7 +648,7 @@ function QuestionResultsList({ result }: { result: StudentExamResultDto }) {
               </div>
             )}
 
-            {result.resultsAvailable && qn.explanation && (
+            {solutionsVisible && qn.explanation && (
               <div className="rounded-xl bg-[var(--color-parchment)] p-3 text-xs sm:text-sm text-[var(--color-navy)]">
                 <strong>الشرح النموذجي:</strong> {qn.explanation}
               </div>
@@ -767,7 +768,13 @@ export function ResultDetailPage() {
         </Alert>
       )}
 
-      {r.resultsAvailable && r.message && (
+      {r.resultsAvailable && !r.solutionsAvailable && (
+        <Alert tone="warning" title="تم رصد درجتك — نموذج الإجابة محجوب لحين انتهاء المحاولات">
+          حفاظًا على نزاهة التقييم وتكافؤ الفرص، تُعرض اختياراتك ودرجتك الإجمالية الآن، وتُتاح الإجابات النموذجية والشرح التفصيلي فور إتمام محاولاتك المتاحة أو إغلاق موعد التقييم.
+        </Alert>
+      )}
+
+      {r.resultsAvailable && r.solutionsAvailable && r.message && (
         <Alert tone="info" title="ملخص النتيجة">
           {r.message}
         </Alert>

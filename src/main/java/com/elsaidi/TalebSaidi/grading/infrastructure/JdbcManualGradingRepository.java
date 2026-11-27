@@ -401,24 +401,53 @@ public class JdbcManualGradingRepository {
 
     public Optional<ExamReportSummaryData> getExamReportSummary(UUID teacherId, UUID examId) {
         String sql = """
+                WITH official_student_attempts AS (
+                    SELECT DISTINCT ON (a.student_id)
+                           a.id,
+                           a.exam_id,
+                           a.student_id,
+                           a.status,
+                           a.final_score
+                    FROM exam_attempts a
+                    JOIN exams e ON e.id = a.exam_id
+                    WHERE a.exam_id = ? AND e.teacher_id = ?
+                    ORDER BY a.student_id,
+                             CASE a.status
+                                 WHEN 'GRADED' THEN 1
+                                 WHEN 'PENDING_MANUAL' THEN 2
+                                 WHEN 'SUBMITTED' THEN 3
+                                 ELSE 4
+                             END ASC,
+                             a.final_score DESC NULLS LAST,
+                             a.attempt_no DESC,
+                             a.id ASC
+                ),
+                raw_attempt_counts AS (
+                    SELECT a.exam_id, COUNT(a.id) AS total_attempts
+                    FROM exam_attempts a
+                    JOIN exams e ON e.id = a.exam_id
+                    WHERE a.exam_id = ? AND e.teacher_id = ?
+                    GROUP BY a.exam_id
+                )
                 SELECT e.id AS exam_id,
                        e.title AS exam_title,
                        e.kind AS exam_kind,
                        e.course_id,
                        e.total_marks,
-                       COUNT(a.id) AS total_attempts,
-                       COUNT(a.id) FILTER (WHERE a.status = 'GRADED') AS completed_attempts,
-                       COUNT(a.id) FILTER (WHERE a.status = 'PENDING_MANUAL') AS pending_manual_attempts,
-                       COUNT(a.id) FILTER (WHERE a.status = 'IN_PROGRESS') AS in_progress_attempts,
-                       COALESCE(AVG(a.final_score) FILTER (WHERE a.status = 'GRADED'), 0.0) AS average_score,
-                       COALESCE(MAX(a.final_score) FILTER (WHERE a.status = 'GRADED'), 0.0) AS max_score,
-                       COALESCE(MIN(a.final_score) FILTER (WHERE a.status = 'GRADED'), 0.0) AS min_score,
-                       COUNT(a.id) FILTER (WHERE a.status = 'GRADED' AND a.final_score >= (e.total_marks * 0.50)) AS pass_count,
-                       COUNT(a.id) FILTER (WHERE a.status = 'GRADED' AND a.final_score < (e.total_marks * 0.50)) AS fail_count
+                       COALESCE(rc.total_attempts, 0) AS total_attempts,
+                       COUNT(oa.id) FILTER (WHERE oa.status = 'GRADED') AS completed_attempts,
+                       COUNT(oa.id) FILTER (WHERE oa.status = 'PENDING_MANUAL') AS pending_manual_attempts,
+                       COUNT(oa.id) FILTER (WHERE oa.status = 'IN_PROGRESS') AS in_progress_attempts,
+                       COALESCE(AVG(oa.final_score) FILTER (WHERE oa.status = 'GRADED'), 0.0) AS average_score,
+                       COALESCE(MAX(oa.final_score) FILTER (WHERE oa.status = 'GRADED'), 0.0) AS max_score,
+                       COALESCE(MIN(oa.final_score) FILTER (WHERE oa.status = 'GRADED'), 0.0) AS min_score,
+                       COUNT(oa.id) FILTER (WHERE oa.status = 'GRADED' AND oa.final_score >= (e.total_marks * 0.50)) AS pass_count,
+                       COUNT(oa.id) FILTER (WHERE oa.status = 'GRADED' AND oa.final_score < (e.total_marks * 0.50)) AS fail_count
                 FROM exams e
-                LEFT JOIN exam_attempts a ON a.exam_id = e.id
+                LEFT JOIN raw_attempt_counts rc ON rc.exam_id = e.id
+                LEFT JOIN official_student_attempts oa ON oa.exam_id = e.id
                 WHERE e.id = ? AND e.teacher_id = ?
-                GROUP BY e.id, e.title, e.kind, e.course_id, e.total_marks
+                GROUP BY e.id, e.title, e.kind, e.course_id, e.total_marks, rc.total_attempts
                 """;
 
         List<ExamReportSummaryData> rows = jdbcTemplate.query(sql, (rs, rowNum) -> new ExamReportSummaryData(
@@ -436,7 +465,7 @@ public class JdbcManualGradingRepository {
                 rs.getBigDecimal("min_score") != null ? rs.getBigDecimal("min_score").setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2),
                 rs.getLong("pass_count"),
                 rs.getLong("fail_count")
-        ), examId, teacherId);
+        ), examId, teacherId, examId, teacherId, examId, teacherId);
 
         return rows.stream().findFirst();
     }
@@ -496,7 +525,7 @@ public class JdbcManualGradingRepository {
         }
 
         String countSql = """
-                SELECT COUNT(*)
+                SELECT COUNT(DISTINCT a.student_id)
                 FROM exam_attempts a
                 JOIN exams e ON e.id = a.exam_id
                 """ + where;
@@ -508,21 +537,46 @@ public class JdbcManualGradingRepository {
         }
 
         String selectSql = """
-                SELECT a.id AS attempt_id,
-                       a.student_id,
-                       a.attempt_no,
-                       a.status,
-                       a.submit_reason,
-                       a.started_at,
-                       a.submitted_at,
-                       a.auto_score,
-                       a.manual_score,
-                       a.final_score,
-                       e.total_marks
-                FROM exam_attempts a
-                JOIN exams e ON e.id = a.exam_id
-                """ + where + """
-                ORDER BY a.final_score DESC NULLS LAST, a.submitted_at DESC NULLS LAST, a.id ASC
+                WITH official_student_attempts AS (
+                    SELECT DISTINCT ON (a.student_id)
+                           a.id AS attempt_id,
+                           a.student_id,
+                           a.attempt_no,
+                           a.status,
+                           a.submit_reason,
+                           a.started_at,
+                           a.submitted_at,
+                           a.auto_score,
+                           a.manual_score,
+                           a.final_score,
+                           e.total_marks
+                    FROM exam_attempts a
+                    JOIN exams e ON e.id = a.exam_id
+                    """ + where + """
+                    ORDER BY a.student_id,
+                             CASE a.status
+                                 WHEN 'GRADED' THEN 1
+                                 WHEN 'PENDING_MANUAL' THEN 2
+                                 WHEN 'SUBMITTED' THEN 3
+                                 ELSE 4
+                             END ASC,
+                             a.final_score DESC NULLS LAST,
+                             a.attempt_no DESC,
+                             a.id ASC
+                )
+                SELECT attempt_id,
+                       student_id,
+                       attempt_no,
+                       status,
+                       submit_reason,
+                       started_at,
+                       submitted_at,
+                       auto_score,
+                       manual_score,
+                       final_score,
+                       total_marks
+                FROM official_student_attempts
+                ORDER BY final_score DESC NULLS LAST, submitted_at DESC NULLS LAST, attempt_id ASC
                 LIMIT :limit OFFSET :offset
                 """;
 

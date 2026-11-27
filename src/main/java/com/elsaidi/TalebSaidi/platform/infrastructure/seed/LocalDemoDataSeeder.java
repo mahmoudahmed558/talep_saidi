@@ -91,17 +91,15 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
         insertTeacherProfile(teacherArabId, "أ. عبد الرحمن القناوي", "abdelrahman-arabic", "لغة عربية",
                 "كبير معلمي النحو والبلاغة والأدب في قنا — تأسيس متين لأسئلة النظام الجديد.", 4000, 5, tsNow);
 
-        // 3. Bind Moderator to Physics Teacher with all 7 staff permissions
+        // 3. Bind Moderator to Physics Teacher with all 7 canonical staff permissions
         UUID staffRowId = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO teacher_staff (id, teacher_id, staff_user_id, status, created_at) VALUES (?, ?, ?, 'ACTIVE', ?)",
                 staffRowId, teacherPhyId, moderatorId, tsNow);
-        for (String perm : List.of(
-                "CONTENT_WRITE", "VIDEO_UPLOAD", "QUESTION_BANK_WRITE",
-                "EXAM_CREATE", "ESSAY_GRADE", "ENROLLMENT_VIEW", "REPORTS_VIEW")) {
+        for (com.elsaidi.TalebSaidi.common.security.StaffPermission perm : com.elsaidi.TalebSaidi.common.security.StaffPermission.values()) {
             jdbcTemplate.update(
                     "INSERT INTO staff_permissions (staff_id, permission) VALUES (?, ?)",
-                    staffRowId, perm);
+                    staffRowId, perm.name());
         }
 
         // 4. Write a real tiny valid PDF handout to disk so signed PDF downloads work out-of-the-box
@@ -243,13 +241,13 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
         copyQuestionToExam(hwId, q2, new BigDecimal("5.00"), 1);
         jdbcTemplate.update("UPDATE exams SET status = 'PUBLISHED', approved_by = ?, updated_at = ? WHERE id = ?", teacherPhyId, tsNow, hwId);
 
-        // 8b. Live Open Scheduled Exam (open for 30 days so you can test ExamRunner + Essay Grading immediately!)
+        // 8b. Live Open Scheduled Exam (open for 30 days; official single-attempt exam with AFTER_CLOSE policy)
         UUID examId = UUID.randomUUID();
         Timestamp startsAt = Timestamp.from(now.minus(1, ChronoUnit.HOURS));
         Timestamp endsAt = Timestamp.from(now.plus(30, ChronoUnit.DAYS));
         jdbcTemplate.update(
                 "INSERT INTO exams (id, teacher_id, course_id, lesson_id, kind, title, instructions, starts_at, ends_at, duration_min, max_attempts, result_policy, shuffle_questions, total_marks, status, created_by, created_at, updated_at, version) "
-                        + "VALUES (?, ?, ?, NULL, 'EXAM', ?, ?, ?, ?, 30, 3, 'IMMEDIATE', false, 15.00, 'DRAFT', ?, ?, ?, 0)",
+                        + "VALUES (?, ?, ?, NULL, 'EXAM', ?, ?, ?, ?, 30, 1, 'AFTER_CLOSE', false, 15.00, 'DRAFT', ?, ?, ?, 0)",
                 examId, teacherPhyId, phyCourse1Id,
                 "امتحان الباب الأول — التيار الكهربي وقانون أوم",
                 "لجنة تجريبية مفتوحة تحتوي على أسئلة اختيار من متعدد + سؤال مقالي لتجربة الحفظ التلقائي والتصحيح المقالي.",

@@ -143,7 +143,7 @@ export interface SubmitExamAttemptViewDto {
 export interface StudentExamResultOptionDto {
   id: number
   text: string
-  correct: boolean
+  correct?: boolean | null
   sortOrder: number
 }
 
@@ -180,6 +180,7 @@ export interface StudentExamResultDto {
   resultPolicy: ExamResultPolicy
   resultsReleased: boolean
   resultsAvailable: boolean
+  solutionsAvailable: boolean
   autoScore: number | null
   manualScore: number | null
   finalScore: number | null

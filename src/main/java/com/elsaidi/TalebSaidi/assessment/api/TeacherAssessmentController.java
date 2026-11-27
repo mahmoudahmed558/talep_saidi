@@ -179,7 +179,7 @@ public class TeacherAssessmentController {
     }
 
     @PostMapping("/{assessmentId}/publish")
-    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('EXAM_DRAFT')")
+    @PreAuthorize("hasRole('TEACHER') and @scope.canAccessCurrentSpace()")
     @Operation(summary = "Publish assessment and freeze question snapshot (TEACHER owner only, BR-02, BR-07, ASM-006, ASM-007)")
     public ResponseEntity<ApiResponse<TeacherAssessmentView>> publishAssessment(
             @PathVariable UUID assessmentId) {
@@ -188,7 +188,7 @@ public class TeacherAssessmentController {
     }
 
     @PostMapping("/{assessmentId}/reject")
-    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('EXAM_DRAFT')")
+    @PreAuthorize("hasRole('TEACHER') and @scope.canAccessCurrentSpace()")
     @Operation(summary = "Reject a PENDING_REVIEW assessment with mandatory review note (TEACHER owner only, BR-02, ASM-007)")
     public ResponseEntity<ApiResponse<TeacherAssessmentView>> rejectAssessmentReview(
             @PathVariable UUID assessmentId,
@@ -198,7 +198,7 @@ public class TeacherAssessmentController {
     }
 
     @PostMapping("/{assessmentId}/release-results")
-    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('EXAM_DRAFT')")
+    @PreAuthorize("hasRole('TEACHER') and @scope.canAccessCurrentSpace()")
     @Operation(summary = "Explicitly release assessment results to enrolled students (Teacher owner only — ASM-014, D-008, D-015)")
     public ResponseEntity<ApiResponse<TeacherAssessmentView>> releaseResults(
             @PathVariable UUID assessmentId) {
