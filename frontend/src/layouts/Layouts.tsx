@@ -394,10 +394,25 @@ export function PublicLayout() {
           <div className="space-y-3">
             <h3 className="text-lg font-bold text-[#f5ecd5]">{SAIDI_DICTIONARY.public.contact.title} (التواصل والدعم)</h3>
             <p className="text-sm text-[#fffaec]/85">
-              البريد الرسمي: <span className="ltr">{SUPPORT_CONTACT.email}</span>
+              البريد الرسمي:{' '}
+              <a href={SUPPORT_CONTACT.emailHref} className="ltr underline-offset-2 hover:underline">
+                {SUPPORT_CONTACT.email}
+              </a>
             </p>
             <p className="text-sm text-[#fffaec]/85">
-              هاتف باب العون: <span className="ltr">{SUPPORT_CONTACT.phone}</span>
+              واتساب وهاتف:{' '}
+              <a href={SUPPORT_CONTACT.phoneHref} className="ltr underline-offset-2 hover:underline">
+                {SUPPORT_CONTACT.phone}
+              </a>
+              {' — '}
+              <a
+                href={SUPPORT_CONTACT.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline-offset-2 hover:underline"
+              >
+                راسلنا على واتساب
+              </a>
             </p>
             <div className="flex gap-4 pt-1 font-latin text-sm text-[#f5ecd5]">
               <span>facebook</span>

@@ -15,6 +15,7 @@ import com.elsaidi.TalebSaidi.catalog.api.UpdateCourseRequest;
 import com.elsaidi.TalebSaidi.catalog.domain.ContentTransitionResult;
 import com.elsaidi.TalebSaidi.catalog.domain.Course;
 import com.elsaidi.TalebSaidi.catalog.domain.CourseGradeLevel;
+import com.elsaidi.TalebSaidi.catalog.domain.CourseSlugGenerator;
 import com.elsaidi.TalebSaidi.catalog.domain.CourseStatus;
 import com.elsaidi.TalebSaidi.catalog.infrastructure.CourseRepository;
 import com.elsaidi.TalebSaidi.teacherspace.api.TeacherProfileView;
@@ -66,10 +67,18 @@ public class CatalogCourseService {
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
 
         TeacherProfileView teacherProfile = teacherSpaceService.getTeacherProfile(effectiveTeacherId);
-        String normalizedSlug = Course.normalizeAndValidateSlug(request.slug());
-        if (courseRepository.existsByTeacherIdAndSlug(effectiveTeacherId, normalizedSlug)) {
-            throw new BusinessException(ErrorCode.COURSE_SLUG_ALREADY_EXISTS,
-                    "Course slug '" + normalizedSlug + "' is already used in your space");
+        boolean slugGenerated = request.slug() == null || request.slug().isBlank();
+        String normalizedSlug;
+        if (slugGenerated) {
+            normalizedSlug = CourseSlugGenerator.uniqueFromTitle(
+                    request.title(),
+                    candidate -> courseRepository.existsByTeacherIdAndSlug(effectiveTeacherId, candidate));
+        } else {
+            normalizedSlug = Course.normalizeAndValidateSlug(request.slug());
+            if (courseRepository.existsByTeacherIdAndSlug(effectiveTeacherId, normalizedSlug)) {
+                throw new BusinessException(ErrorCode.COURSE_SLUG_ALREADY_EXISTS,
+                        "Course slug '" + normalizedSlug + "' is already used in your space");
+            }
         }
 
         Course course = Course.createDraft(

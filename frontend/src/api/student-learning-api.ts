@@ -62,7 +62,15 @@ export interface DashboardEnrolledCourseDto {
 
 export type AssessmentKind = 'EXAM' | 'HOMEWORK'
 export type ExamWindowState = 'UPCOMING' | 'OPEN' | 'CLOSED'
-export type ExamResultPolicy = 'IMMEDIATE' | 'AFTER_EXAM_CLOSES' | 'MANUAL_RELEASE'
+/** Must match backend `ExamResultPolicy` enum literals exactly (verified by contract test). */
+export const EXAM_RESULT_POLICIES = ['IMMEDIATE', 'AFTER_CLOSE', 'MANUAL'] as const
+export type ExamResultPolicy = (typeof EXAM_RESULT_POLICIES)[number]
+
+export const EXAM_RESULT_POLICY_LABELS: Record<ExamResultPolicy, string> = {
+  IMMEDIATE: 'فوري بعد التسليم (موصى به للتكليفات)',
+  AFTER_CLOSE: 'بعد إغلاق نافذة الامتحان',
+  MANUAL: 'إعلان يدوي من الأستاذ',
+}
 
 export interface DashboardAssessmentCardDto {
   examId: string

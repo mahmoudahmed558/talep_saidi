@@ -459,7 +459,7 @@ describe('Wave 4 (ASM-011 + FE-006 + FE-011): Timed Exam Runner, Homework, Resul
           submittedAt: nowIso,
           serverTime: nowIso,
           timezone: 'UTC',
-          resultPolicy: 'AFTER_EXAM_CLOSES',
+          resultPolicy: 'AFTER_CLOSE',
           resultsReleased: false,
           resultsAvailable: false,
           solutionsAvailable: false,

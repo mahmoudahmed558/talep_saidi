@@ -12,9 +12,12 @@ public record CreateCourseRequest(
         @Size(max = 200, message = "Course title cannot exceed 200 characters")
         String title,
 
-        @NotBlank(message = "Course slug must not be blank")
-        @Size(min = 2, max = 120, message = "Course slug must be between 2 and 120 characters")
-        @Pattern(regexp = "^[a-z0-9]+(?:-[a-z0-9]+)*$", message = "Course slug must contain only lowercase alphanumeric characters and single hyphens")
+        /**
+         * Optional. When omitted or blank, the backend generates a stable tenant-unique slug from the title
+         * (Arabic titles are transliterated). When supplied it must be a valid lowercase slug.
+         */
+        @Size(max = 120, message = "Course slug cannot exceed 120 characters")
+        @Pattern(regexp = "^$|^[a-z0-9]+(?:-[a-z0-9]+)*$", message = "Course slug must contain only lowercase alphanumeric characters and single hyphens")
         String slug,
 
         String description,

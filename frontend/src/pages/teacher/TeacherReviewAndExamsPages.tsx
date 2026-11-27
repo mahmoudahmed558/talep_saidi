@@ -16,7 +16,12 @@ import {
 } from 'lucide-react'
 import { getArabicErrorMessage } from '@/api/http'
 import { QUESTION_TYPE_LABELS, type QuestionType } from '@/api/student-assessments-api'
-import type { AssessmentKind, ExamResultPolicy } from '@/api/student-learning-api'
+import {
+  EXAM_RESULT_POLICIES,
+  EXAM_RESULT_POLICY_LABELS,
+  type AssessmentKind,
+  type ExamResultPolicy,
+} from '@/api/student-learning-api'
 import {
   DIFFICULTY_LABELS,
   teacherContentApi,
@@ -922,9 +927,11 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
           )}
 
           <Select label="سياسة كشف النتيجة (ASM-014)" value={resultPolicy} onChange={(e) => setResultPolicy(e.target.value as ExamResultPolicy)}>
-            <option value="IMMEDIATE">فوري بعد التسليم (موصى به للتكليفات)</option>
-            <option value="AFTER_EXAM_CLOSES">بعد إغلاق نافذة الامتحان</option>
-            <option value="MANUAL_RELEASE">إعلان يدوي من الأستاذ</option>
+            {EXAM_RESULT_POLICIES.map((p) => (
+              <option key={p} value={p}>
+                {EXAM_RESULT_POLICY_LABELS[p]}
+              </option>
+            ))}
           </Select>
         </div>
       </Modal>

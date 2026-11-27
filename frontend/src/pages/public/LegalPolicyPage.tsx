@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ShieldCheck, Lock, UserCheck, FileText, Trash2, Scale } from 'lucide-react'
+import { SUPPORT_CONTACT } from '@/api/config'
 import { Card, Button } from '@/components/ui'
 
 /**
@@ -93,6 +94,31 @@ export function LegalPolicyPage() {
             المرجعية، مع حفظ تلقائي مستمر لإجاباتك أثناء الحل.
           </li>
         </ul>
+
+        <div className="rounded-xl bg-[var(--color-surface-warm)] border border-[var(--color-line)] p-4 text-sm text-[var(--color-navy)] space-y-1">
+          <p className="font-extrabold">قنوات التواصل الرسمية ومسؤول حماية البيانات (باب العون):</p>
+          <p>
+            البريد الرسمي:{' '}
+            <a href={SUPPORT_CONTACT.emailHref} className="ltr font-bold underline underline-offset-2">
+              {SUPPORT_CONTACT.email}
+            </a>
+          </p>
+          <p>
+            واتساب وهاتف:{' '}
+            <a href={SUPPORT_CONTACT.phoneHref} className="ltr font-bold underline underline-offset-2">
+              {SUPPORT_CONTACT.phone}
+            </a>
+            {' — '}
+            <a
+              href={SUPPORT_CONTACT.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold underline underline-offset-2"
+            >
+              راسلنا على واتساب
+            </a>
+          </p>
+        </div>
 
         <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-black/10">
           <span className="text-xs text-[var(--color-muted)]">

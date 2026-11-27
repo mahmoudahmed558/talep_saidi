@@ -671,6 +671,87 @@ export function ResponsiveDataView<T>({
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+/* ---- Shared dialog lifecycle (Modal + Drawer): focus must NEVER be re-stolen while open (ISS-03) ---- */
+const dialogStack: symbol[] = []
+
+function pickInitialFocus(panel: HTMLElement): HTMLElement {
+  const explicit = panel.querySelector<HTMLElement>('[data-autofocus]')
+  if (explicit) return explicit
+  const field = panel.querySelector<HTMLElement>(
+    'textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled])',
+  )
+  if (field) return field
+  const nonClose = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
+    (n) => !n.hasAttribute('data-dialog-close'),
+  )
+  return nonClose ?? panel
+}
+
+function useDialogLifecycle(
+  open: boolean,
+  onClose: () => void,
+  panelRef: React.RefObject<HTMLDivElement | null>,
+) {
+  // Always call the LATEST onClose without re-running the focus effect when its identity changes.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
+
+  useEffect(() => {
+    if (!open) return
+    const id = Symbol('dialog')
+    dialogStack.push(id)
+    const previousFocus = document.activeElement as HTMLElement | null
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    const focusTimer = window.setTimeout(() => {
+      const panel = panelRef.current
+      if (panel && !panel.contains(document.activeElement)) {
+        pickInitialFocus(panel).focus()
+      }
+    }, 10)
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (dialogStack[dialogStack.length - 1] !== id) return // only the top-most dialog reacts
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCloseRef.current()
+        return
+      }
+      if (e.key === 'Tab' && panelRef.current) {
+        const nodes = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+        if (nodes.length === 0) {
+          e.preventDefault()
+          panelRef.current.focus()
+          return
+        }
+        const first = nodes[0]
+        const last = nodes[nodes.length - 1]
+        const active = document.activeElement
+        if (e.shiftKey && (active === first || active === panelRef.current)) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.clearTimeout(focusTimer)
+      window.removeEventListener('keydown', onKeyDown)
+      const idx = dialogStack.indexOf(id)
+      if (idx >= 0) dialogStack.splice(idx, 1)
+      document.body.style.overflow = prevOverflow
+      if (previousFocus && previousFocus.isConnected) previousFocus.focus?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- panelRef is a stable ref object
+  }, [open])
+}
 export function Modal({
   open,
   onClose,
@@ -687,48 +768,7 @@ export function Modal({
   maxWidthClass?: string
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    previousFocusRef.current = document.activeElement as HTMLElement | null
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
-    const focusTimer = window.setTimeout(() => {
-      const first = panelRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)
-      first?.focus()
-    }, 10)
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-        return
-      }
-      if (e.key === 'Tab' && panelRef.current) {
-        const nodes = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-        if (nodes.length === 0) return
-        const first = nodes[0]
-        const last = nodes[nodes.length - 1]
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault()
-          last.focus()
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.clearTimeout(focusTimer)
-      window.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = prevOverflow
-      previousFocusRef.current?.focus?.()
-    }
-  }, [open, onClose])
+  useDialogLifecycle(open, onClose, panelRef)
 
   if (!open) return null
 
@@ -744,6 +784,7 @@ export function Modal({
     >
       <div
         ref={panelRef}
+        tabIndex={-1}
         className={cn(
           'w-full rounded-t-[26px] sm:rounded-[var(--radius-lg)] bg-[var(--color-bg)] border border-[var(--color-line)] shadow-[var(--shadow-pop)] overflow-hidden pb-safe',
           maxWidthClass,
@@ -758,6 +799,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
+            data-dialog-close
             aria-label="إغلاق النافذة"
             className="min-h-10 min-w-10 grid place-items-center rounded-lg hover:bg-black/5"
           >
@@ -786,19 +828,8 @@ export function Drawer({
   title: string
   children: React.ReactNode
 }) {
-  useEffect(() => {
-    if (!open) return
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = prevOverflow
-    }
-  }, [open, onClose])
+  const panelRef = useRef<HTMLDivElement>(null)
+  useDialogLifecycle(open, onClose, panelRef)
 
   if (!open) return null
 
@@ -812,12 +843,13 @@ export function Drawer({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="h-full w-80 max-w-[88vw] bg-[var(--color-bg)] border-e border-[var(--color-line)] shadow-[var(--shadow-pop)] flex flex-col">
+      <div ref={panelRef} tabIndex={-1} className="h-full w-80 max-w-[88vw] bg-[var(--color-bg)] border-e border-[var(--color-line)] shadow-[var(--shadow-pop)] flex flex-col">
         <div className="flex items-center justify-between border-b border-[var(--color-line)] bg-[var(--color-parchment)] px-4 py-3.5">
           <h2 className="text-base font-extrabold text-[var(--color-navy)]">{title}</h2>
           <button
             type="button"
             onClick={onClose}
+            data-dialog-close
             aria-label="إغلاق القائمة"
             className="min-h-10 min-w-10 grid place-items-center rounded-lg hover:bg-black/5"
           >

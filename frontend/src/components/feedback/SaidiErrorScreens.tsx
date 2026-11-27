@@ -187,9 +187,15 @@ export function DeviceBlockedPage() {
       iconNode={<Smartphone className="size-5" />}
       extraContent={
         <Alert tone="info" title="كيف تفك ربط الجهاز القديم في دقيقة؟">
-          تواصل مع <strong>باب العون</strong> على الرقم{' '}
-          <span className="ltr font-bold">{SUPPORT_CONTACT.phone}</span> أو البريد{' '}
-          <span className="ltr font-bold">{SUPPORT_CONTACT.email}</span> واذكر رقم موبايلك المسجل ليتم تصفير الجهاز فورًا.
+          تواصل مع <strong>باب العون</strong> (واتساب وهاتف) على الرقم{' '}
+          <a href={SUPPORT_CONTACT.phoneHref} className="ltr font-bold underline underline-offset-2">
+            {SUPPORT_CONTACT.phone}
+          </a>{' '}
+          أو البريد{' '}
+          <a href={SUPPORT_CONTACT.emailHref} className="ltr font-bold underline underline-offset-2">
+            {SUPPORT_CONTACT.email}
+          </a>{' '}
+          واذكر رقم موبايلك المسجل ليتم تصفير الجهاز فورًا.
         </Alert>
       }
       actions={
@@ -199,9 +205,19 @@ export function DeviceBlockedPage() {
               {copy.primaryCta}
             </Button>
           </Link>
-          <a href={`tel:${SUPPORT_CONTACT.phone.replace(/\s+/g, '')}`} className="w-full sm:w-auto">
+          <a href={SUPPORT_CONTACT.phoneHref} className="w-full sm:w-auto">
             <Button variant="sage" size="lg" className="w-full">
               <PhoneCall className="size-4" /> اتصال بباب العون
+            </Button>
+          </a>
+          <a
+            href={SUPPORT_CONTACT.whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full sm:w-auto"
+          >
+            <Button variant="outline" size="lg" className="w-full">
+              مراسلة واتساب
             </Button>
           </a>
         </>
