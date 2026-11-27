@@ -37,6 +37,7 @@ import {
   TeacherStorefrontPage,
   TeachersDirectoryPage,
 } from '@/pages/public/PublicPages'
+import { LegalPolicyPage } from '@/pages/public/LegalPolicyPage'
 import { ProfilePage } from '@/pages/shared/ProfilePage'
 import { NotificationsPage } from '@/pages/shared/NotificationsPage'
 
@@ -170,6 +171,8 @@ export function AppRoutes() {
           <Route path="teachers" element={<TeachersDirectoryPage />} />
           <Route path="teachers/:slug" element={<TeacherStorefrontPage />} />
           <Route path="paths/:pathId" element={<PathDetailPage />} />
+          <Route path="privacy" element={<LegalPolicyPage />} />
+          <Route path="terms" element={<LegalPolicyPage />} />
 
           {/* Custom Saidi Error Routes */}
           <Route path="forbidden" element={<ForbiddenPage />} />

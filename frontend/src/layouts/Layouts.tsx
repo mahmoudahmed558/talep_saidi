@@ -383,6 +383,11 @@ export function PublicLayout() {
                   {SAIDI_DICTIONARY.auth.login.title} (تسجيل الدخول وتفعيل الأكواد)
                 </Link>
               </li>
+              <li>
+                <Link to="/privacy" className="hover:text-[#f5ecd5] hover:underline">
+                  سياسة الخصوصية وشروط الاستخدام (قانون ١٥١/٢٠٢٠)
+                </Link>
+              </li>
             </ul>
           </div>
 
