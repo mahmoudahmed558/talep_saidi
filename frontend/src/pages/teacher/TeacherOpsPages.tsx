@@ -31,6 +31,7 @@ import {
   type PermissionBundleKey,
   type StaffPermission,
 } from '@/api/types'
+import { useAuth } from '@/auth/AuthContext'
 import {
   Alert,
   Badge,
@@ -321,9 +322,13 @@ export function TeacherCodesPage() {
 }
 
 /* ==================== T-09: ENROLLED STUDENTS MANAGEMENT («كشف الطلبة» — ENR-005) ==================== */
-export function TeacherStudentsPage() {
+export function TeacherStudentsPage({ isModeratorMode = false }: { isModeratorMode?: boolean }) {
+  const { user, hasPermission } = useAuth()
   const qc = useQueryClient()
   const toast = useToast()
+
+  const isOwner = !isModeratorMode && user?.role === 'TEACHER'
+  const canView = isOwner || hasPermission('STUDENTS_VIEW')
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<EnrollmentStatus | ''>('')
@@ -344,6 +349,7 @@ export function TeacherStudentsPage() {
         uiPage,
         size: 15,
       }),
+    enabled: canView,
   })
 
   const actionMut = useMutation({
@@ -364,12 +370,32 @@ export function TeacherStudentsPage() {
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
 
+  if (!canView) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title={isModeratorMode ? SAIDI_DICTIONARY.moderator.students.title : SAIDI_DICTIONARY.teacher.students.title}
+          subtitle={isModeratorMode ? SAIDI_DICTIONARY.moderator.students.subtitle : SAIDI_DICTIONARY.teacher.students.subtitle}
+        />
+        <Alert tone="warning" title="صلاحية عرض كشف الطلبة غير مفعّلة لحسابك">
+          يتطلب الاطلاع على كشف الطلبة تفعيل صلاحية <strong>عرض كشف الطلبة (STUDENTS_VIEW)</strong> من الأستاذ المالك.
+        </Alert>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title={SAIDI_DICTIONARY.teacher.students.title}
-        subtitle={SAIDI_DICTIONARY.teacher.students.subtitle}
+        title={isModeratorMode ? SAIDI_DICTIONARY.moderator.students.title : SAIDI_DICTIONARY.teacher.students.title}
+        subtitle={isModeratorMode ? SAIDI_DICTIONARY.moderator.students.subtitle : SAIDI_DICTIONARY.teacher.students.subtitle}
       />
+
+      {!isOwner && (
+        <Alert tone="info" title="وضع عرض فقط (STUDENTS_VIEW)">
+          يمكنك متابعة كشف الطلبة وحالة اشتراكاتهم للقراءة فقط؛ إيقاف أو إلغاء أو تعديل الاشتراكات مقصور على الأستاذ المالك وحده.
+        </Alert>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-3 items-end">
         <div className="sm:col-span-2">
@@ -442,50 +468,54 @@ export function TeacherStudentsPage() {
                 header: 'الصلاحية',
                 render: (r) => <span className="text-xs">{r.expiresAt ? formatDate(r.expiresAt) : 'مفتوح'}</span>,
               },
-              {
-                key: 'actions',
-                header: 'إدارة الاشتراك',
-                render: (r) => (
-                  <div className="flex flex-wrap gap-1.5">
-                    {r.status === 'ACTIVE' && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setActionTarget({ enr: r, kind: 'suspend' })
-                          setActionReason('')
-                        }}
-                      >
-                        إيقاف مؤقت
-                      </Button>
-                    )}
-                    {r.status === 'SUSPENDED' && (
-                      <Button
-                        size="sm"
-                        variant="sage"
-                        onClick={() => {
-                          setActionTarget({ enr: r, kind: 'reactivate' })
-                          setActionReason('')
-                        }}
-                      >
-                        إعادة تفعيل
-                      </Button>
-                    )}
-                    {r.status !== 'REVOKED' && (
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() => {
-                          setActionTarget({ enr: r, kind: 'revoke' })
-                          setActionReason('')
-                        }}
-                      >
-                        <Ban className="size-3.5" /> إلغاء
-                      </Button>
-                    )}
-                  </div>
-                ),
-              },
+              ...(isOwner
+                ? [
+                    {
+                      key: 'actions',
+                      header: 'إدارة الاشتراك',
+                      render: (r: TeacherCourseEnrollmentDto) => (
+                        <div className="flex flex-wrap gap-1.5">
+                          {r.status === 'ACTIVE' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setActionTarget({ enr: r, kind: 'suspend' })
+                                setActionReason('')
+                              }}
+                            >
+                              إيقاف مؤقت
+                            </Button>
+                          )}
+                          {r.status === 'SUSPENDED' && (
+                            <Button
+                              size="sm"
+                              variant="sage"
+                              onClick={() => {
+                                setActionTarget({ enr: r, kind: 'reactivate' })
+                                setActionReason('')
+                              }}
+                            >
+                              إعادة تفعيل
+                            </Button>
+                          )}
+                          {r.status !== 'REVOKED' && (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => {
+                                setActionTarget({ enr: r, kind: 'revoke' })
+                                setActionReason('')
+                              }}
+                            >
+                              <Ban className="size-3.5" /> إلغاء
+                            </Button>
+                          )}
+                        </div>
+                      ),
+                    },
+                  ]
+                : []),
             ]}
             renderMobileCard={(r) => (
               <Card className="space-y-3">
@@ -499,23 +529,25 @@ export function TeacherStudentsPage() {
                     {r.status}
                   </Badge>
                 </div>
-                <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--color-line)]/55">
-                  {r.status === 'ACTIVE' && (
-                    <Button size="sm" variant="outline" onClick={() => { setActionTarget({ enr: r, kind: 'suspend' }); setActionReason('') }}>
-                      إيقاف مؤقت
-                    </Button>
-                  )}
-                  {r.status === 'SUSPENDED' && (
-                    <Button size="sm" variant="sage" onClick={() => { setActionTarget({ enr: r, kind: 'reactivate' }); setActionReason('') }}>
-                      إعادة تفعيل
-                    </Button>
-                  )}
-                  {r.status !== 'REVOKED' && (
-                    <Button size="sm" variant="danger" onClick={() => { setActionTarget({ enr: r, kind: 'revoke' }); setActionReason('') }}>
-                      إلغاء الاشتراك
-                    </Button>
-                  )}
-                </div>
+                {isOwner && (
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--color-line)]/55">
+                    {r.status === 'ACTIVE' && (
+                      <Button size="sm" variant="outline" onClick={() => { setActionTarget({ enr: r, kind: 'suspend' }); setActionReason('') }}>
+                        إيقاف مؤقت
+                      </Button>
+                    )}
+                    {r.status === 'SUSPENDED' && (
+                      <Button size="sm" variant="sage" onClick={() => { setActionTarget({ enr: r, kind: 'reactivate' }); setActionReason('') }}>
+                        إعادة تفعيل
+                      </Button>
+                    )}
+                    {r.status !== 'REVOKED' && (
+                      <Button size="sm" variant="danger" onClick={() => { setActionTarget({ enr: r, kind: 'revoke' }); setActionReason('') }}>
+                        إلغاء الاشتراك
+                      </Button>
+                    )}
+                  </div>
+                )}
               </Card>
             )}
           />
@@ -858,7 +890,11 @@ export function TeacherStaffPage() {
 }
 
 /* ==================== T-11: PERFORMANCE ANALYTICS & REPORTS («ميزان الفصل» — GRD-006) ==================== */
-export function TeacherReportsPage() {
+export function TeacherReportsPage({ isModeratorMode = false }: { isModeratorMode?: boolean }) {
+  const { user, hasPermission } = useAuth()
+  const isOwner = !isModeratorMode && user?.role === 'TEACHER'
+  const canView = isOwner || hasPermission('REPORTS_VIEW')
+
   const [selectedExamId, setSelectedExamId] = useState('')
   const [studentQuery, setStudentQuery] = useState('')
   const [uiPage, setUiPage] = useState(1)
@@ -866,6 +902,7 @@ export function TeacherReportsPage() {
   const examsQ = useQuery({
     queryKey: ['teacher-assessments', '', 1],
     queryFn: () => teacherContentApi.listAssessments({ uiPage: 1, size: 50 }),
+    enabled: canView,
   })
 
   useEffect(() => {
@@ -877,27 +914,47 @@ export function TeacherReportsPage() {
   const summaryQ = useQuery({
     queryKey: ['teacher-report-summary', selectedExamId],
     queryFn: () => teacherOpsApi.getExamReportSummary(selectedExamId),
-    enabled: Boolean(selectedExamId),
+    enabled: canView && Boolean(selectedExamId),
   })
 
   const analyticsQ = useQuery({
     queryKey: ['teacher-report-questions', selectedExamId],
     queryFn: () => teacherOpsApi.getExamQuestionsAnalytics(selectedExamId),
-    enabled: Boolean(selectedExamId),
+    enabled: canView && Boolean(selectedExamId),
   })
 
   const studentsQ = useQuery({
     queryKey: ['teacher-report-students', selectedExamId, studentQuery, uiPage],
     queryFn: () => teacherOpsApi.getExamStudentScores(selectedExamId, { studentQuery, uiPage, size: 15 }),
-    enabled: Boolean(selectedExamId),
+    enabled: canView && Boolean(selectedExamId),
   })
+
+  if (!canView) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title={isModeratorMode ? SAIDI_DICTIONARY.moderator.reports.title : SAIDI_DICTIONARY.teacher.reports.title}
+          subtitle={isModeratorMode ? SAIDI_DICTIONARY.moderator.reports.subtitle : SAIDI_DICTIONARY.teacher.reports.subtitle}
+        />
+        <Alert tone="warning" title="صلاحية الاطلاع على ميزان الفصل غير مفعّلة لحسابك">
+          يتطلب عرض تقارير الأداء وتحليل الأسئلة تفعيل صلاحية <strong>الاطلاع على ميزان الفصل (REPORTS_VIEW)</strong> من الأستاذ المالك.
+        </Alert>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={SAIDI_DICTIONARY.teacher.reports.title}
-        subtitle={SAIDI_DICTIONARY.teacher.reports.subtitle}
+        title={isModeratorMode ? SAIDI_DICTIONARY.moderator.reports.title : SAIDI_DICTIONARY.teacher.reports.title}
+        subtitle={isModeratorMode ? SAIDI_DICTIONARY.moderator.reports.subtitle : SAIDI_DICTIONARY.teacher.reports.subtitle}
       />
+
+      {!isOwner && (
+        <Alert tone="info" title="تقارير للقراءة فقط (REPORTS_VIEW)">
+          يمكنك متابعة ملخصات اللجان وتحليل الأسئلة ودرجات الطلبة للقراءة فقط دون صلاحية تعديل الدرجات أو نشر النتائج.
+        </Alert>
+      )}
 
       <div className="max-w-md">
         <Select

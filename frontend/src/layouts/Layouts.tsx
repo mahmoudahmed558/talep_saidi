@@ -26,6 +26,7 @@ import {
   Ticket,
   UserCheck,
   Users,
+  Video,
   WifiOff,
   Wrench,
   X,
@@ -839,7 +840,7 @@ export function ModeratorLayout() {
       icon: LayoutDashboard,
       mobilePrimary: true,
     },
-    ...(hasPermission('CONTENT_WRITE') || hasPermission('VIDEO_UPLOAD')
+    ...(hasPermission('CONTENT_WRITE')
       ? [
           {
             to: '/moderator/content',
@@ -848,15 +849,42 @@ export function ModeratorLayout() {
             icon: BookOpen,
             mobilePrimary: true,
           },
+          {
+            to: '/moderator/paths',
+            label: SAIDI_DICTIONARY.moderator.paths.navLabel,
+            icon: FolderKanban,
+          },
         ]
       : []),
-    ...(hasPermission('QUESTION_WRITE') || hasPermission('EXAM_DRAFT')
+    ...(hasPermission('VIDEO_UPLOAD')
       ? [
           {
-            to: '/moderator/assessments',
-            label: SAIDI_DICTIONARY.moderator.assessmentDrafts.navLabel,
-            shortMobileLabel: 'اللجان',
+            to: '/moderator/videos',
+            label: SAIDI_DICTIONARY.moderator.videos.navLabel,
+            shortMobileLabel: 'الفيديو',
+            icon: Video,
+            mobilePrimary: true,
+          },
+        ]
+      : []),
+    ...(hasPermission('QUESTION_WRITE')
+      ? [
+          {
+            to: '/moderator/questions',
+            label: SAIDI_DICTIONARY.moderator.questions.navLabel,
+            shortMobileLabel: 'الأسئلة',
             icon: FileQuestion,
+            mobilePrimary: true,
+          },
+        ]
+      : []),
+    ...(hasPermission('EXAM_DRAFT')
+      ? [
+          {
+            to: '/moderator/exams',
+            label: SAIDI_DICTIONARY.moderator.exams.navLabel,
+            shortMobileLabel: 'اللجان',
+            icon: ClipboardList,
             mobilePrimary: true,
           },
         ]
@@ -869,6 +897,24 @@ export function ModeratorLayout() {
             shortMobileLabel: 'الجرد',
             icon: CheckSquare,
             mobilePrimary: true,
+          },
+        ]
+      : []),
+    ...(hasPermission('STUDENTS_VIEW')
+      ? [
+          {
+            to: '/moderator/students',
+            label: SAIDI_DICTIONARY.moderator.students.navLabel,
+            icon: GraduationCap,
+          },
+        ]
+      : []),
+    ...(hasPermission('REPORTS_VIEW')
+      ? [
+          {
+            to: '/moderator/reports',
+            label: SAIDI_DICTIONARY.moderator.reports.navLabel,
+            icon: Activity,
           },
         ]
       : []),

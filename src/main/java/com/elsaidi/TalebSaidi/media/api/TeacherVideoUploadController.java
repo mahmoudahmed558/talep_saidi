@@ -48,7 +48,7 @@ public class TeacherVideoUploadController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canAccessCurrentSpace()")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and (@scope.canManageCurrentSpace('VIDEO_UPLOAD') or @scope.canManageCurrentSpace('CONTENT_WRITE'))")
     @Operation(summary = "List video assets belonging to the authenticated teacher space")
     public ResponseEntity<ApiResponse<Page<VideoAssetView>>> listVideos(
             @PageableDefault(size = 20) Pageable pageable) {
@@ -57,7 +57,7 @@ public class TeacherVideoUploadController {
     }
 
     @GetMapping("/{assetId}")
-    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canAccessCurrentSpace()")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and (@scope.canManageCurrentSpace('VIDEO_UPLOAD') or @scope.canManageCurrentSpace('CONTENT_WRITE'))")
     @Operation(summary = "Get video asset details by ID within authenticated teacher space")
     public ResponseEntity<ApiResponse<VideoAssetView>> getVideo(
             @PathVariable UUID assetId) {

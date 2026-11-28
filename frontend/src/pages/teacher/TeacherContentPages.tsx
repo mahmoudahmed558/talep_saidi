@@ -661,6 +661,7 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
   const toast = useToast()
 
   const isOwner = !isModeratorMode && user?.role === 'TEACHER'
+  const canWrite = isOwner || hasPermission('CONTENT_WRITE')
   const canUploadVideo = isOwner || hasPermission('VIDEO_UPLOAD')
 
   const [newSectionTitle, setNewSectionTitle] = useState('')
@@ -684,21 +685,22 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
   const courseQ = useQuery({
     queryKey: ['teacher-course-single', courseId],
     queryFn: () => teacherContentApi.getCourse(courseId),
-    enabled: Boolean(courseId),
+    enabled: Boolean(courseId) && canWrite,
   })
   const sectionsQ = useQuery({
     queryKey: ['teacher-course-sections', courseId],
     queryFn: () => teacherContentApi.listSections(courseId),
-    enabled: Boolean(courseId),
+    enabled: Boolean(courseId) && canWrite,
   })
   const lessonsQ = useQuery({
     queryKey: ['teacher-course-lessons', courseId],
     queryFn: () => teacherContentApi.listLessons(courseId),
-    enabled: Boolean(courseId),
+    enabled: Boolean(courseId) && canWrite,
   })
   const videosQ = useQuery({
     queryKey: ['teacher-videos'],
     queryFn: () => teacherContentApi.listVideos(1, 50),
+    enabled: canWrite || canUploadVideo,
   })
 
   const refreshBuilder = () => {
@@ -813,6 +815,20 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
     map.forEach((arr) => arr.sort((a, b) => a.sortOrder - b.sortOrder))
     return map
   }, [lessonsQ.data])
+
+  if (!canWrite) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title={SAIDI_DICTIONARY.teacher.curriculumBuilder.title}
+          subtitle={SAIDI_DICTIONARY.teacher.curriculumBuilder.subtitle}
+        />
+        <Alert tone="warning" title="صلاحية إعداد المحتوى غير مفعّلة">
+          يتطلب تحضير المنهج وإدارة الأبواب والحصص تفعيل صلاحية <strong>إعداد المحتوى والدروس (CONTENT_WRITE)</strong> من الأستاذ المالك.
+        </Alert>
+      </div>
+    )
+  }
 
   if (courseQ.isLoading || sectionsQ.isLoading) return <SkeletonBlocks rows={4} />
   if (courseQ.isError || !courseQ.data) {
@@ -1161,11 +1177,12 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
 }
 
 /* ==================== T-03: LEARNING PATHS («المسارات التعليمية» — CAT-004) ==================== */
-export function TeacherPathsPage() {
-  const { user } = useAuth()
+export function TeacherPathsPage({ isModeratorMode = false }: { isModeratorMode?: boolean }) {
+  const { user, hasPermission } = useAuth()
   const qc = useQueryClient()
   const toast = useToast()
-  const isOwner = user?.role === 'TEACHER'
+  const isOwner = !isModeratorMode && user?.role === 'TEACHER'
+  const canWrite = isOwner || hasPermission('CONTENT_WRITE')
 
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
@@ -1175,10 +1192,12 @@ export function TeacherPathsPage() {
   const pathsQ = useQuery({
     queryKey: ['teacher-paths'],
     queryFn: () => teacherContentApi.listLearningPaths({ uiPage: 1, size: 30 }),
+    enabled: canWrite,
   })
   const coursesQ = useQuery({
     queryKey: ['teacher-courses', '', '', 1],
     queryFn: () => teacherContentApi.listCourses({ uiPage: 1, size: 50 }),
+    enabled: canWrite,
   })
 
   const refresh = () => void qc.invalidateQueries({ queryKey: ['teacher-paths'] })
@@ -1233,11 +1252,25 @@ export function TeacherPathsPage() {
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
 
+  if (!canWrite) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title={isModeratorMode ? SAIDI_DICTIONARY.moderator.paths.title : SAIDI_DICTIONARY.teacher.paths.title}
+          subtitle={isModeratorMode ? SAIDI_DICTIONARY.moderator.paths.subtitle : SAIDI_DICTIONARY.teacher.paths.subtitle}
+        />
+        <Alert tone="warning" title="صلاحية إعداد المحتوى غير مفعّلة">
+          يتطلب الدخول إلى مسودات المسارات التعليمية تفعيل صلاحية <strong>إعداد المحتوى والدروس (CONTENT_WRITE)</strong> من الأستاذ المالك.
+        </Alert>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title={SAIDI_DICTIONARY.teacher.paths.title}
-        subtitle={SAIDI_DICTIONARY.teacher.paths.subtitle}
+        title={isModeratorMode ? SAIDI_DICTIONARY.moderator.paths.title : SAIDI_DICTIONARY.teacher.paths.title}
+        subtitle={isModeratorMode ? SAIDI_DICTIONARY.moderator.paths.subtitle : SAIDI_DICTIONARY.teacher.paths.subtitle}
         actions={
           <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
             <Plus className="size-4" /> إنشاء مسار جديد

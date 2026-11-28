@@ -117,6 +117,13 @@ public class MediaUploadService {
     @Transactional(readOnly = true)
     public Page<VideoAssetView> listTeacherVideos(Pageable pageable) {
         UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        if (!teacherScope.canManageCurrentSpace(StaffPermission.VIDEO_UPLOAD.name())
+                && !teacherScope.canManageCurrentSpace(StaffPermission.CONTENT_WRITE.name())) {
+            throw new BusinessException(
+                    ErrorCode.STAFF_PERMISSION_DENIED,
+                    "Missing required permission: VIDEO_UPLOAD or CONTENT_WRITE"
+            );
+        }
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
         return videoAssetRepository.findByTeacherIdOrderByCreatedAtDesc(effectiveTeacherId, pageable)
                 .map(VideoAssetView::fromEntity);
@@ -129,6 +136,13 @@ public class MediaUploadService {
     public VideoAssetView getTeacherVideo(UUID assetId) {
         Objects.requireNonNull(assetId, "assetId must not be null");
         UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        if (!teacherScope.canManageCurrentSpace(StaffPermission.VIDEO_UPLOAD.name())
+                && !teacherScope.canManageCurrentSpace(StaffPermission.CONTENT_WRITE.name())) {
+            throw new BusinessException(
+                    ErrorCode.STAFF_PERMISSION_DENIED,
+                    "Missing required permission: VIDEO_UPLOAD or CONTENT_WRITE"
+            );
+        }
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
 
         VideoAsset asset = videoAssetRepository.findByIdAndTeacherId(assetId, effectiveTeacherId)

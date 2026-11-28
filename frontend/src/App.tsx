@@ -119,8 +119,26 @@ const ModeratorDashboardPage = lazy(() =>
 const ModeratorContentPage = lazy(() =>
   import('@/pages/moderator/ModeratorPages').then((m) => ({ default: m.ModeratorContentPage })),
 )
+const ModeratorPathsPage = lazy(() =>
+  import('@/pages/moderator/ModeratorPages').then((m) => ({ default: m.ModeratorPathsPage })),
+)
+const ModeratorVideosPage = lazy(() =>
+  import('@/pages/moderator/ModeratorPages').then((m) => ({ default: m.ModeratorVideosPage })),
+)
+const ModeratorQuestionsPage = lazy(() =>
+  import('@/pages/moderator/ModeratorPages').then((m) => ({ default: m.ModeratorQuestionsPage })),
+)
+const ModeratorExamsPage = lazy(() =>
+  import('@/pages/moderator/ModeratorPages').then((m) => ({ default: m.ModeratorExamsPage })),
+)
 const ModeratorAssessmentsPage = lazy(() =>
   import('@/pages/moderator/ModeratorPages').then((m) => ({ default: m.ModeratorAssessmentsPage })),
+)
+const ModeratorStudentsPage = lazy(() =>
+  import('@/pages/moderator/ModeratorPages').then((m) => ({ default: m.ModeratorStudentsPage })),
+)
+const ModeratorReportsPage = lazy(() =>
+  import('@/pages/moderator/ModeratorPages').then((m) => ({ default: m.ModeratorReportsPage })),
 )
 
 const AdminHealthPage = lazy(() =>
@@ -237,16 +255,22 @@ export function AppRoutes() {
           </Route>
         </Route>
 
-        {/* 6. Moderator Portal («ديوان المعاون») — Wave 5 (100% Complete) */}
+        {/* 6. Moderator Portal («ديوان المعاون») — Wave 03 Complete 7-Permission Matrix */}
         <Route path="moderator" element={<RequireRole allow={['MODERATOR']} />}>
           <Route element={<ModeratorLayout />}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<ModeratorDashboardPage />} />
             <Route path="content" element={<ModeratorContentPage />} />
             <Route path="content/:courseId/builder" element={<CourseBuilderPage isModeratorMode />} />
+            <Route path="paths" element={<ModeratorPathsPage />} />
+            <Route path="videos" element={<ModeratorVideosPage />} />
+            <Route path="questions" element={<ModeratorQuestionsPage />} />
+            <Route path="exams" element={<ModeratorExamsPage />} />
             <Route path="assessments" element={<ModeratorAssessmentsPage />} />
             <Route path="grading" element={<ManualGradingQueuePage />} />
             <Route path="grading/:attemptId" element={<ManualGradingDetailPage />} />
+            <Route path="students" element={<ModeratorStudentsPage />} />
+            <Route path="reports" element={<ModeratorReportsPage />} />
           </Route>
         </Route>
 

@@ -167,7 +167,14 @@ public class AssessmentManagementService {
             ExamKind kind,
             ExamStatus status,
             Pageable pageable) {
-        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.EXAM_DRAFT);
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        if (!teacherScope.canManageCurrentSpace(StaffPermission.EXAM_DRAFT.name())
+                && !teacherScope.canManageCurrentSpace(StaffPermission.REPORTS_VIEW.name())) {
+            throw new BusinessException(
+                    ErrorCode.STAFF_PERMISSION_DENIED,
+                    "Missing required permission: EXAM_DRAFT or REPORTS_VIEW"
+            );
+        }
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
 
         if (courseId != null) {

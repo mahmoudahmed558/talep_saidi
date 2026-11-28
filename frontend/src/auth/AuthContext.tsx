@@ -1,13 +1,15 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { authSessionApi } from '@/api/auth-api'
+import { applyTeacherScopeToSessionUser, authSessionApi } from '@/api/auth-api'
 import {
+  http,
   refreshSession,
   setAccessToken,
   setDeviceBlockedHandler,
+  setPermissionDeniedHandler,
   setSessionExpiredHandler,
 } from '@/api/http'
-import type { AuthenticatedSessionUser, Role, StaffPermission } from '@/api/types'
+import type { AuthenticatedSessionUser, Role, StaffPermission, TeacherScopeViewDto } from '@/api/types'
 
 export function roleHomePath(role?: Role): string {
   switch (role) {
@@ -32,15 +34,40 @@ interface AuthContextValue {
   login: (phone: string, password: string) => Promise<AuthenticatedSessionUser>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
+  refreshPermissions: (force?: boolean) => Promise<void>
   hasPermission: (permission: StaffPermission) => boolean
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
+const SCOPE_REFRESH_MIN_INTERVAL_MS = 2000
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthenticatedSessionUser | null>(null)
   const [bootstrapping, setBootstrapping] = useState(true)
+  const lastScopeRefreshRef = useRef(0)
+  const userRoleRef = useRef<Role | undefined>(undefined)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    userRoleRef.current = user?.role
+  }, [user?.role])
+
+  const refreshPermissions = useCallback(async (force = false) => {
+    const role = userRoleRef.current
+    if (role !== 'MODERATOR' && role !== 'TEACHER') return
+    const now = Date.now()
+    if (!force && now - lastScopeRefreshRef.current < SCOPE_REFRESH_MIN_INTERVAL_MS) return
+    lastScopeRefreshRef.current = now
+    try {
+      const scope = await http.get<TeacherScopeViewDto>('/teacher/scope')
+      setUser((prev) => {
+        if (!prev || (prev.role !== 'MODERATOR' && prev.role !== 'TEACHER')) return prev
+        return applyTeacherScopeToSessionUser({ ...prev }, scope)
+      })
+    } catch {
+      /* keep current session; 401 handled globally */
+    }
+  }, [])
 
   useEffect(() => {
     setSessionExpiredHandler(() => {
@@ -51,11 +78,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setDeviceBlockedHandler(() => {
       navigate('/device-blocked', { replace: true })
     })
+    setPermissionDeniedHandler(() => {
+      void refreshPermissions(true)
+    })
     return () => {
       setSessionExpiredHandler(null)
       setDeviceBlockedHandler(null)
+      setPermissionDeniedHandler(null)
     }
-  }, [navigate])
+  }, [navigate, refreshPermissions])
+
+  useEffect(() => {
+    if (user?.role !== 'MODERATOR') return
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshPermissions()
+      }
+    }
+    const handleFocus = () => {
+      void refreshPermissions()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('focus', handleFocus)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('focus', handleFocus)
+    }
+  }, [user?.role, refreshPermissions])
 
   useEffect(() => {
     let mounted = true
@@ -109,8 +158,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ user, bootstrapping, login, logout, refreshUser, hasPermission }),
-    [user, bootstrapping, login, logout, refreshUser, hasPermission],
+    () => ({ user, bootstrapping, login, logout, refreshUser, refreshPermissions, hasPermission }),
+    [user, bootstrapping, login, logout, refreshUser, refreshPermissions, hasPermission],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

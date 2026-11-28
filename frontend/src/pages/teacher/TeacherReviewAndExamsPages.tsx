@@ -642,12 +642,12 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
   const coursesQ = useQuery({
     queryKey: ['teacher-courses', '', '', 1],
     queryFn: () => teacherContentApi.listCourses({ uiPage: 1, size: 50 }),
-    enabled: canDraft,
+    enabled: canDraft && (isOwner || hasPermission('CONTENT_WRITE')),
   })
   const lessonsForCourseQ = useQuery({
     queryKey: ['teacher-course-lessons', courseId],
     queryFn: () => teacherContentApi.listLessons(courseId),
-    enabled: Boolean(courseId && createKind === 'HOMEWORK'),
+    enabled: Boolean(courseId && createKind === 'HOMEWORK') && (isOwner || hasPermission('CONTENT_WRITE')),
   })
   const examQuestionsQ = useQuery({
     queryKey: ['teacher-exam-questions', assembleTarget?.id],
@@ -657,7 +657,7 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
   const bankQuestionsQ = useQuery({
     queryKey: ['teacher-questions', '', '', 'ACTIVE', '', 1],
     queryFn: () => teacherContentApi.listQuestions({ status: 'ACTIVE', uiPage: 1, size: 50 }),
-    enabled: Boolean(assembleTarget),
+    enabled: Boolean(assembleTarget) && (isOwner || hasPermission('QUESTION_WRITE')),
   })
 
   const refresh = () => {

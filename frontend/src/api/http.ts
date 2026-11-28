@@ -68,6 +68,11 @@ export const setDeviceBlockedHandler = (fn: ((code: string) => void) | null): vo
   onDeviceBlockedCallback = fn
 }
 
+let onPermissionDeniedCallback: ((code: string) => void) | null = null
+export const setPermissionDeniedHandler = (fn: ((code: string) => void) | null): void => {
+  onPermissionDeniedCallback = fn
+}
+
 export function buildApiUrl(path: string, query?: RequestOptions['query']): string {
   const normalizedPath = path.startsWith('/api/')
     ? path
@@ -271,6 +276,10 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
 
   if (clientError.isDeviceBlocked && !cleanPath.startsWith('/auth/login')) {
     onDeviceBlockedCallback?.(clientError.code)
+  }
+
+  if (res.status === 403 && (clientError.code === 'TEN-009' || clientError.code === 'SEC-002')) {
+    onPermissionDeniedCallback?.(clientError.code)
   }
 
   throw clientError

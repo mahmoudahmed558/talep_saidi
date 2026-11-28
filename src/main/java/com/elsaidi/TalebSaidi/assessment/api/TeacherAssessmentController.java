@@ -63,7 +63,7 @@ public class TeacherAssessmentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('EXAM_DRAFT')")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and (@scope.canManageCurrentSpace('EXAM_DRAFT') or @scope.canManageCurrentSpace('REPORTS_VIEW'))")
     @Operation(summary = "List homeworks and exams in the teacher space with optional filters")
     public ResponseEntity<ApiResponse<PageResponse<TeacherAssessmentView>>> listAssessments(
             @RequestParam(name = "courseId", required = false) UUID courseId,
