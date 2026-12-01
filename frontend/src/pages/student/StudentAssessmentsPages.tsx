@@ -42,6 +42,7 @@ import {
 } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
 import { cn, formatDate, formatNumber } from '@/lib/format'
+import { resolveMediaUrl } from '@/lib/media'
 
 function renderAttemptResultBadge(attempt: RecentAttemptResultCardDto) {
   if (attempt.scoreReleased && attempt.finalScore !== null && attempt.finalScore !== undefined) {
@@ -416,6 +417,14 @@ export function HomeworkPage() {
                 </Badge>
               </div>
 
+              {resolveMediaUrl(qn.imageKey) && (
+                <img
+                  src={resolveMediaUrl(qn.imageKey)!}
+                  alt="صورة توضيحية للسؤال"
+                  className="max-h-60 rounded-xl border border-[var(--color-line)] object-contain"
+                />
+              )}
+
               {qn.type === 'ESSAY' ? (
                 <Textarea
                   label="إجابتك المقالية"
@@ -608,6 +617,14 @@ function QuestionResultsList({ result }: { result: StudentExamResultDto }) {
                 </Badge>
               </div>
             </div>
+
+            {resolveMediaUrl(qn.imageKey) && (
+              <img
+                src={resolveMediaUrl(qn.imageKey)!}
+                alt="صورة توضيحية للسؤال"
+                className="max-h-60 rounded-xl border border-[var(--color-line)] object-contain"
+              />
+            )}
 
             {qn.type === 'ESSAY' ? (
               <div className="rounded-xl bg-[var(--color-surface-warm)] border border-[var(--color-line)]/70 p-3">

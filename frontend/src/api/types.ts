@@ -14,6 +14,14 @@ export type PublishStatus =
   | 'PUBLISHED'
   | 'ARCHIVED'
 
+export type LessonDeliveryType = 'VIDEO' | 'READING' | 'MIXED'
+
+export const LESSON_DELIVERY_LABELS: Record<LessonDeliveryType, string> = {
+  VIDEO: 'حصة فيديو مصوّرة',
+  READING: 'درس قراءة وملازم (بدون فيديو)',
+  MIXED: 'حصة مدمجة (فيديو + قراءة وملازم)',
+}
+
 /** Canonical 7 granular StaffPermission keys from `com.elsaidi.TalebSaidi.common.security.StaffPermission` (TEN-003) */
 export type StaffPermission =
   | 'CONTENT_WRITE'
@@ -279,6 +287,7 @@ export interface UserAccountViewDto {
   phone: string
   email: string | null
   fullName: string
+  avatarKey?: string | null
   role: Role
   status: AccountStatus
   phoneVerifiedAt: string | null
@@ -304,6 +313,7 @@ export interface AuthenticatedSessionUser {
   phone: string
   email: string | null
   fullName: string
+  avatarKey?: string | null
   role: Role
   status: AccountStatus
   gradeLevel?: GradeLevel

@@ -104,7 +104,8 @@ public class StudentCourseCatalogService {
                 .toList();
 
         Integer durationSec = null;
-        if (lesson.getVideoAssetId() != null) {
+        if (lesson.getVideoAssetId() != null
+                && lesson.getDeliveryType() != com.elsaidi.TalebSaidi.catalog.domain.LessonDeliveryType.READING) {
             durationSec = videoAssetCatalogGateway.findAssetSummary(lesson.getVideoAssetId())
                     .map(VideoAssetSummary::durationSec)
                     .orElse(null);
@@ -116,6 +117,9 @@ public class StudentCourseCatalogService {
                 lesson.getSectionId(),
                 lesson.getTitle(),
                 lesson.getDescription(),
+                lesson.getDeliveryType(),
+                lesson.getContentText(),
+                lesson.getThumbnailKey(),
                 durationSec,
                 lesson.isFreePreview(),
                 lesson.getSortOrder(),
@@ -383,7 +387,8 @@ public class StudentCourseCatalogService {
                             .filter(Lesson::isPublished)
                             .map(l -> {
                                 Integer dur = null;
-                                if (l.getVideoAssetId() != null) {
+                                if (l.getVideoAssetId() != null
+                                        && l.getDeliveryType() != com.elsaidi.TalebSaidi.catalog.domain.LessonDeliveryType.READING) {
                                     dur = videoAssetCatalogGateway.findAssetSummary(l.getVideoAssetId())
                                             .map(VideoAssetSummary::durationSec)
                                             .orElse(null);
@@ -391,6 +396,8 @@ public class StudentCourseCatalogService {
                                 return new StudentLessonSummaryView(
                                         l.getId(),
                                         l.getTitle(),
+                                        l.getDeliveryType(),
+                                        l.getThumbnailKey(),
                                         dur,
                                         l.isFreePreview(),
                                         l.getSortOrder(),

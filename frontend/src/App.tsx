@@ -82,6 +82,9 @@ const CourseBuilderPage = lazy(() =>
 const TeacherPathsPage = lazy(() =>
   import('@/pages/teacher/TeacherContentPages').then((m) => ({ default: m.TeacherPathsPage })),
 )
+const TeacherVideosPage = lazy(() =>
+  import('@/pages/teacher/TeacherContentPages').then((m) => ({ default: m.TeacherVideosPage })),
+)
 const TeacherReviewsPage = lazy(() =>
   import('@/pages/teacher/TeacherReviewAndExamsPages').then((m) => ({ default: m.TeacherReviewsPage })),
 )
@@ -241,6 +244,7 @@ export function AppRoutes() {
             <Route path="dashboard" element={<TeacherDashboardPage />} />
             <Route path="courses" element={<TeacherCoursesPage />} />
             <Route path="courses/:courseId/builder" element={<CourseBuilderPage />} />
+            <Route path="videos" element={<TeacherVideosPage />} />
             <Route path="paths" element={<TeacherPathsPage />} />
             <Route path="reviews" element={<TeacherReviewsPage />} />
             <Route path="questions" element={<TeacherQuestionsPage />} />

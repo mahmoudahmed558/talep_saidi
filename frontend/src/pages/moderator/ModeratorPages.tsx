@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   BookOpen,
@@ -11,31 +11,26 @@ import {
   GraduationCap,
   RefreshCw,
   ShieldCheck,
-  Upload,
   Video,
 } from 'lucide-react'
 import { getArabicErrorMessage } from '@/api/http'
-import { teacherContentApi, type VideoUploadTicketDto } from '@/api/teacher-content-api'
+import { teacherContentApi } from '@/api/teacher-content-api'
 import { STAFF_PERMISSION_LABELS, type StaffPermission } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { VideoLibraryWorkspace } from '@/components/media/VideoLibraryWorkspace'
 import {
   Alert,
   Badge,
   Button,
   Card,
-  EmptyState,
   ErrorState,
-  Input,
-  Modal,
   PageHeader,
-  Pagination,
   SkeletonBlocks,
   StatCard,
   Tabs,
   useToast,
 } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
-import { formatDate, formatDuration } from '@/lib/format'
 import { TeacherCoursesPage, TeacherPathsPage } from '@/pages/teacher/TeacherContentPages'
 import { TeacherReportsPage, TeacherStudentsPage } from '@/pages/teacher/TeacherOpsPages'
 import { TeacherExamsPage, TeacherQuestionsPage } from '@/pages/teacher/TeacherReviewAndExamsPages'
@@ -239,187 +234,7 @@ export function ModeratorPathsPage() {
 
 /* ==================== M-02C: MODERATOR VIDEO LIBRARY & UPLOAD («مكتبة الفيديوهات والرفع» — VIDEO_UPLOAD) ==================== */
 export function ModeratorVideosPage() {
-  const { user, hasPermission } = useAuth()
-  const qc = useQueryClient()
-  const toast = useToast()
-
-  const canUpload = user?.role === 'TEACHER' || hasPermission('VIDEO_UPLOAD')
-  const [uiPage, setUiPage] = useState(1)
-  const [uploadOpen, setUploadOpen] = useState(false)
-  const [videoTitle, setVideoTitle] = useState('')
-  const [mintedTicket, setMintedTicket] = useState<VideoUploadTicketDto | null>(null)
-
-  const videosQ = useQuery({
-    queryKey: ['moderator-videos', uiPage],
-    queryFn: () => teacherContentApi.listVideos(uiPage, 20),
-    enabled: canUpload,
-  })
-
-  const ticketMut = useMutation({
-    mutationFn: () => teacherContentApi.requestVideoUploadTicket(videoTitle.trim(), 120_000_000),
-    onSuccess: (ticket) => {
-      setMintedTicket(ticket)
-      toast('تم إصدار تذكرة الرفع المباشر لمزود الفيديو بنجاح (MED-003).', 'success')
-      void qc.invalidateQueries({ queryKey: ['moderator-videos'] })
-      void qc.invalidateQueries({ queryKey: ['teacher-videos'] })
-    },
-    onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
-  })
-
-  if (!canUpload) {
-    return (
-      <div className="space-y-4">
-        <PageHeader
-          title={SAIDI_DICTIONARY.moderator.videos.title}
-          subtitle={SAIDI_DICTIONARY.moderator.videos.subtitle}
-        />
-        <Alert tone="warning" title="صلاحية رفع الفيديوهات غير مفعّلة لحسابك">
-          يتطلب الدخول إلى مكتبة الفيديوهات وطلب تذاكر الرفع تفعيل صلاحية <strong>رفع الفيديوهات (VIDEO_UPLOAD)</strong> من الأستاذ المالك.
-        </Alert>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title={SAIDI_DICTIONARY.moderator.videos.title}
-        subtitle={SAIDI_DICTIONARY.moderator.videos.subtitle}
-        breadcrumbs={[
-          { label: SAIDI_DICTIONARY.moderator.dashboard.title, to: '/moderator/dashboard' },
-          { label: SAIDI_DICTIONARY.moderator.videos.breadcrumbLabel },
-        ]}
-        actions={
-          <Button
-            variant="sage"
-            size="sm"
-            onClick={() => {
-              setVideoTitle('')
-              setMintedTicket(null)
-              setUploadOpen(true)
-            }}
-          >
-            <Upload className="size-4" /> طلب تذكرة رفع فيديو مباشر
-          </Button>
-        }
-      />
-
-      <Alert tone="info" title="صلاحية رفع الفيديوهات (VIDEO_UPLOAD)">
-        يمكنك رفع الفيديوهات ومتابعة حالة معالجتها في مكتبة الديوان. ربط الفيديوهات بالحِصص ونشرها للطلاب يتم عبر الأستاذ المالك أو من يملك صلاحية إعداد المحتوى.
-      </Alert>
-
-      {videosQ.isLoading ? (
-        <SkeletonBlocks rows={4} />
-      ) : videosQ.isError || !videosQ.data ? (
-        <ErrorState message={getArabicErrorMessage(videosQ.error)} onRetry={() => videosQ.refetch()} />
-      ) : videosQ.data.items.length === 0 ? (
-        <EmptyState
-          title="لا توجد فيديوهات مرفوعة في المكتبة بعد"
-          description="ابدأ بطلب تذكرة رفع مباشر لإضافة أول فيديو إلى مكتبة الديوان."
-          action={
-            <Button
-              variant="sage"
-              size="sm"
-              onClick={() => {
-                setVideoTitle('')
-                setMintedTicket(null)
-                setUploadOpen(true)
-              }}
-            >
-              <Upload className="size-4" /> رفع أول فيديو
-            </Button>
-          }
-        />
-      ) : (
-        <div className="space-y-3">
-          {videosQ.data.items.map((v) => (
-            <Card key={v.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Video className="size-4 text-[var(--color-royal)] shrink-0" />
-                  <h2 className="font-extrabold text-sm sm:text-base text-[var(--color-navy)]">{v.title}</h2>
-                  <Badge
-                    tone={
-                      v.status === 'READY'
-                        ? 'success'
-                        : v.status === 'FAILED'
-                          ? 'danger'
-                          : 'warning'
-                    }
-                  >
-                    {v.status}
-                  </Badge>
-                </div>
-                <p className="text-xs text-[var(--color-muted)]">
-                  المزوّد: {v.provider} • المدة: {formatDuration(v.durationSec)} • أُضيف في: {formatDate(v.createdAt, true)}
-                </p>
-              </div>
-              <span className="text-[11px] font-latin text-[var(--color-muted)] ltr shrink-0">{v.id}</span>
-            </Card>
-          ))}
-
-          <Pagination
-            page={videosQ.data.uiPage}
-            pageSize={videosQ.data.size}
-            total={videosQ.data.totalElements}
-            onPageChange={setUiPage}
-          />
-        </div>
-      )}
-
-      <Modal
-        open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
-        title="طلب تذكرة رفع فيديو مباشر (MED-003)"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setUploadOpen(false)}>
-              إغلاق
-            </Button>
-            {!mintedTicket && (
-              <Button
-                variant="sage"
-                loading={ticketMut.isPending}
-                disabled={videoTitle.trim().length < 2}
-                onClick={() => ticketMut.mutate()}
-              >
-                إصدار تذكرة الرفع
-              </Button>
-            )}
-          </>
-        }
-      >
-        <div className="space-y-4">
-          {!mintedTicket ? (
-            <Input
-              label="عنوان الفيديو في المكتبة"
-              required
-              value={videoTitle}
-              onChange={(e) => setVideoTitle(e.target.value)}
-              placeholder="مثال: شرح قانون أوم — الحصة الأولى"
-            />
-          ) : (
-            <div className="space-y-3">
-              <Alert tone="success" title="تم إصدار تذكرة الرفع بنجاح">
-                يمكنك الآن رفع ملف الفيديو عبر الرابط المؤمّن أدناه، وسيظهر في المكتبة فور اكتمال المعالجة.
-              </Alert>
-              <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-parchment)]/40 p-3 text-xs space-y-1.5">
-                <p>
-                  <strong>معرّف الفيديو:</strong> <code className="ltr">{mintedTicket.assetId}</code>
-                </p>
-                <p>
-                  <strong>المزوّد:</strong> {mintedTicket.provider}
-                </p>
-                <p className="break-all">
-                  <strong>رابط الرفع:</strong> <code className="ltr">{mintedTicket.uploadUrl}</code>
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-      </Modal>
-    </div>
-  )
+  return <VideoLibraryWorkspace isModeratorMode />
 }
 
 /* ==================== M-03A: MODERATOR QUESTION BANK («خزانة الأسئلة» — QUESTION_WRITE) ==================== */

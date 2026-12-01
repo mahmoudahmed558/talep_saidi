@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Normalized public/teacher view of a video asset (MED-003, MED-004).
+ * Normalized public/teacher view of a video asset (MED-003, MED-004, Wave 04 ISS-05B).
  */
 public record VideoAssetView(
         UUID id,
@@ -16,6 +16,8 @@ public record VideoAssetView(
         String providerVideoId,
         String title,
         Integer durationSec,
+        String codec,
+        Long sizeBytes,
         VideoProcessingStatus status,
         String failureReason,
         UUID uploadedBy,
@@ -30,6 +32,8 @@ public record VideoAssetView(
                 entity.getProviderVideoId(),
                 entity.getTitle(),
                 entity.getDurationSec(),
+                entity.getCodec(),
+                entity.getSizeBytes(),
                 entity.getStatus(),
                 entity.getFailureReason(),
                 entity.getUploadedBy(),

@@ -176,7 +176,8 @@ public class CourseCatalogGateway {
 
     private PublishedLessonSummaryDto toPublishedLessonDto(Lesson lesson) {
         Integer durationSec = null;
-        if (lesson.getVideoAssetId() != null) {
+        if (lesson.getVideoAssetId() != null
+                && lesson.getDeliveryType() != com.elsaidi.TalebSaidi.catalog.domain.LessonDeliveryType.READING) {
             durationSec = videoAssetCatalogGateway.findAssetSummary(lesson.getVideoAssetId())
                     .map(VideoAssetSummary::durationSec)
                     .orElse(null);

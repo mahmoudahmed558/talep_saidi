@@ -58,7 +58,7 @@ public class VideoAsset implements org.springframework.data.domain.Persistable<U
     @Column(name = "provider", nullable = false, updatable = false, length = 30)
     private String provider;
 
-    @Column(name = "provider_video_id", nullable = false, updatable = false, length = 100)
+    @Column(name = "provider_video_id", nullable = false, length = 100)
     private String providerVideoId;
 
     @Column(name = "title", length = 200)
@@ -66,6 +66,12 @@ public class VideoAsset implements org.springframework.data.domain.Persistable<U
 
     @Column(name = "duration_sec")
     private Integer durationSec;
+
+    @Column(name = "codec", length = 40)
+    private String codec;
+
+    @Column(name = "size_bytes")
+    private Long sizeBytes;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
@@ -118,10 +124,49 @@ public class VideoAsset implements org.springframework.data.domain.Persistable<U
      * If already ready, preserves state and updates duration if newly supplied.
      */
     public void markReady(int durationSeconds) {
+        markReady(durationSeconds, this.codec, this.sizeBytes);
+    }
+
+    public void markReady(int durationSeconds, String codec, Long sizeBytes) {
         this.status = VideoProcessingStatus.READY;
         if (durationSeconds >= 0) {
             this.durationSec = durationSeconds;
         }
+        if (codec != null && !codec.isBlank()) {
+            this.codec = codec.trim();
+        }
+        if (sizeBytes != null && sizeBytes >= 0) {
+            this.sizeBytes = sizeBytes;
+        }
+        this.failureReason = null;
+        this.updatedAt = Instant.now();
+    }
+
+    /**
+     * Marks an in-flight upload as {@link VideoProcessingStatus#CANCELED}.
+     * Will never overwrite a {@link VideoProcessingStatus#READY} asset.
+     */
+    public void markCanceled(String reason) {
+        if (this.status == VideoProcessingStatus.READY) {
+            return;
+        }
+        this.status = VideoProcessingStatus.CANCELED;
+        this.failureReason = reason;
+        this.updatedAt = Instant.now();
+    }
+
+    /**
+     * Resets a {@code FAILED}, {@code CANCELED}, or stalled {@code UPLOADING} asset for upload retry
+     * without creating a duplicate {@code video_assets} row.
+     */
+    public void resetForRetry(String newProviderVideoId) {
+        if (this.status == VideoProcessingStatus.READY || this.status == VideoProcessingStatus.ARCHIVED) {
+            return;
+        }
+        if (newProviderVideoId != null && !newProviderVideoId.isBlank()) {
+            this.providerVideoId = newProviderVideoId.trim();
+        }
+        this.status = VideoProcessingStatus.UPLOADING;
         this.failureReason = null;
         this.updatedAt = Instant.now();
     }

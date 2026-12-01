@@ -8,6 +8,10 @@ spring:
   threads:
     virtual:
       enabled: ${VIRTUAL_THREADS_ENABLED:true}
+  servlet:
+    multipart:
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:1024MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:1024MB}
   datasource:
     hikari:
       maximum-pool-size: ${DB_POOL:15}
@@ -133,7 +137,7 @@ app:
       max-retries: 2
       retry-backoff-ms: 200
   video:
-    provider: ${VIDEO_PROVIDER:mock}
+    provider: ${VIDEO_PROVIDER:local}
     signed-url-expiration-minutes: ${VIDEO_SIGNED_URL_DEFAULT_MINUTES:180}
     signed-url-min-minutes: ${VIDEO_SIGNED_URL_MIN_MINUTES:30}
     signed-url-max-minutes: ${VIDEO_SIGNED_URL_MAX_MINUTES:360}
@@ -141,6 +145,11 @@ app:
     default-allowed-countries: ${VIDEO_ALLOWED_COUNTRIES:EG}
     watermark-interval-seconds: ${VIDEO_WATERMARK_INTERVAL_SECONDS:25}
     watermark-hmac-secret: ${VIDEO_WATERMARK_HMAC_SECRET:taleb_saidi_watermark_hmac_secret_2026_v1}
+    local-base-url: ${VIDEO_LOCAL_BASE_URL:http://localhost:8080}
+    mock-base-url: ${VIDEO_MOCK_BASE_URL:https://localhost:8443/api/v1/media/mock}
+    local-storage-path: ${VIDEO_LOCAL_STORAGE_PATH:./data/videos}
+    local-max-size-bytes: ${VIDEO_LOCAL_MAX_SIZE_BYTES:1073741824}
+    local-hmac-secret: ${VIDEO_LOCAL_HMAC_SECRET:taleb_saidi_local_video_hmac_secret_2026_v1}
     bunny:
       api-base-url: ${BUNNY_STREAM_API_BASE_URL:https://video.bunnycdn.com}
       tus-upload-url: ${BUNNY_STREAM_TUS_UPLOAD_URL:https://video.bunnycdn.com/tusupload}
@@ -154,6 +163,12 @@ app:
       read-timeout-ms: ${BUNNY_STREAM_READ_TIMEOUT_MS:10000}
       max-retries: ${BUNNY_STREAM_MAX_RETRIES:2}
       retry-backoff-ms: ${BUNNY_STREAM_RETRY_BACKOFF_MS:250}
+  media:
+    storage-path: ${MEDIA_STORAGE_PATH:./data/media}
+    max-image-size-bytes: ${MEDIA_MAX_IMAGE_SIZE_BYTES:5242880}
+    max-image-dimension: ${MEDIA_MAX_IMAGE_DIMENSION:4096}
+    restricted-image-ttl-minutes: ${MEDIA_RESTRICTED_IMAGE_TTL_MINUTES:30}
+    hmac-secret: ${MEDIA_HMAC_SECRET:taleb_saidi_media_image_hmac_secret_2026_v1}
   enrollment:
     activation-code-hmac-secret: ${ACTIVATION_CODE_HMAC_SECRET:taleb_saidi_activation_code_hmac_secret_2026_v1}
     max-batch-quantity: ${ACTIVATION_CODE_MAX_BATCH_QUANTITY:10000}

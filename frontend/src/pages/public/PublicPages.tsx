@@ -26,6 +26,7 @@ import {
 } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
 import { formatDuration, formatEGP, formatNumber, minorToEgp } from '@/lib/format'
+import { resolveMediaUrl } from '@/lib/media'
 
 const DEFAULT_SUBJECTS = [
   'الفيزياء',
@@ -43,13 +44,19 @@ const DEFAULT_SUBJECTS = [
 
 export function CourseCard({ c }: { c: PublicCourseSummaryDto }) {
   const priceText = c.priceFormatted || formatEGP(minorToEgp(c.priceMinor))
+  const coverUrl = resolveMediaUrl(c.coverKey, '/assets/eaddf.png') ?? '/assets/eaddf.png'
   return (
     <article className="group rounded-[var(--radius-lg)] border border-[var(--color-line)] bg-white overflow-hidden shadow-[var(--shadow-card)] flex flex-col justify-between transition-transform hover:-translate-y-0.5">
       <div>
         <div className="relative h-40 bg-[var(--color-parchment)] flex items-center justify-center p-4 overflow-hidden">
           <img
-            src={c.coverKey || '/assets/eaddf.png'}
+            src={coverUrl}
             alt=""
+            onError={(e) => {
+              if (!e.currentTarget.src.endsWith('/assets/eaddf.png')) {
+                e.currentTarget.src = '/assets/eaddf.png'
+              }
+            }}
             className="max-h-32 w-auto object-contain transition-transform group-hover:scale-105"
           />
           <Badge tone="sage" className="absolute top-3 start-3">
@@ -83,10 +90,22 @@ export function CourseCard({ c }: { c: PublicCourseSummaryDto }) {
 }
 
 function TeacherShowcaseCard({ t }: { t: PublicTeacherDirectoryItemDto }) {
+  const avatarUrl = resolveMediaUrl(t.avatarKey, '/assets/7048c.png') ?? '/assets/7048c.png'
   return (
     <div className="rounded-[30px] sm:rounded-[34px] overflow-hidden bg-[#112a46] text-[#f5ecd5] shadow-[var(--shadow-card)] flex flex-col">
       <div className="bg-[#578e7e] pt-6 px-6 flex justify-center">
-        <img src="/assets/7048c.png" alt={t.displayName} width={220} height={220} className="size-40 sm:size-48 object-contain" />
+        <img
+          src={avatarUrl}
+          alt={t.displayName}
+          width={220}
+          height={220}
+          onError={(e) => {
+            if (!e.currentTarget.src.endsWith('/assets/7048c.png')) {
+              e.currentTarget.src = '/assets/7048c.png'
+            }
+          }}
+          className="size-40 sm:size-48 object-contain rounded-2xl"
+        />
       </div>
       <div className="p-5 sm:p-6 text-center space-y-2 flex-1 flex flex-col justify-between">
         <div className="space-y-1.5">
@@ -776,7 +795,18 @@ export function TeacherStorefrontPage() {
       <div className="rounded-[26px] sm:rounded-[30px] bg-[var(--color-navy)] text-[#fffaec] p-6 sm:p-10 grid gap-6 md:grid-cols-12 items-center shadow-[var(--shadow-card)]">
         <div className="md:col-span-3 flex justify-center">
           <div className="rounded-3xl bg-[var(--color-sage)] p-3">
-            <img src="/assets/7048c.png" alt={teacher.displayName} width={180} height={180} className="size-36 sm:size-40 object-contain" />
+            <img
+              src={resolveMediaUrl(teacher.avatarKey, '/assets/7048c.png') ?? '/assets/7048c.png'}
+              alt={teacher.displayName}
+              width={180}
+              height={180}
+              onError={(e) => {
+                if (!e.currentTarget.src.endsWith('/assets/7048c.png')) {
+                  e.currentTarget.src = '/assets/7048c.png'
+                }
+              }}
+              className="size-36 sm:size-40 object-contain rounded-2xl"
+            />
           </div>
         </div>
         <div className="md:col-span-9 space-y-3 text-center md:text-right">
@@ -921,33 +951,46 @@ export function CourseDetailPage() {
                     <Badge tone="neutral">{formatNumber(sec.lessons.length)} دروس</Badge>
                   </div>
                   <ul className="divide-y divide-[var(--color-line)]/50">
-                    {sec.lessons.map((l) => (
-                      <li key={l.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          {l.freePreview ? (
-                            <PlayCircle className="size-5 text-[var(--color-sage)] shrink-0" />
+                    {sec.lessons.map((l) => {
+                      const thumbUrl = resolveMediaUrl(l.thumbnailKey)
+                      const isReading = l.deliveryType === 'READING'
+                      return (
+                        <li key={l.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            {thumbUrl ? (
+                              <img
+                                src={thumbUrl}
+                                alt=""
+                                className="size-9 rounded-lg object-cover border border-[var(--color-line)] shrink-0"
+                              />
+                            ) : l.freePreview ? (
+                              <PlayCircle className="size-5 text-[var(--color-sage)] shrink-0" />
+                            ) : (
+                              <Lock className="size-4 text-[var(--color-muted)] shrink-0" />
+                            )}
+                            <span className="font-semibold text-[var(--color-ink)]">{l.title}</span>
+                            {isReading && <Badge tone="info">درس قراءة وملازم</Badge>}
+                            {l.durationSec ? (
+                              <span className="text-xs text-[var(--color-muted)] ltr">
+                                ({formatDuration(l.durationSec)})
+                              </span>
+                            ) : null}
+                            <Badge tone={l.freePreview ? 'sage' : 'neutral'}>
+                              {l.freePreview ? 'معاينة مجانية' : 'محمي للمشتركين'}
+                            </Badge>
+                          </div>
+                          {l.freePreview && !isReading ? (
+                            <Button variant="sage" size="sm" onClick={() => openPreview(l.id, l.title)}>
+                              <Eye className="size-4" /> تشغيل المعاينة
+                            </Button>
+                          ) : l.freePreview && isReading ? (
+                            <Badge tone="sage">درس قراءة مفتوح للمشتركين</Badge>
                           ) : (
-                            <Lock className="size-4 text-[var(--color-muted)] shrink-0" />
+                            <span className="text-xs text-[var(--color-muted)]">يُفتح بعد تفعيل الاشتراك</span>
                           )}
-                          <span className="font-semibold text-[var(--color-ink)]">{l.title}</span>
-                          {l.durationSec ? (
-                            <span className="text-xs text-[var(--color-muted)] ltr">
-                              ({formatDuration(l.durationSec)})
-                            </span>
-                          ) : null}
-                          <Badge tone={l.freePreview ? 'sage' : 'neutral'}>
-                            {l.freePreview ? 'معاينة مجانية' : 'محمي للمشتركين'}
-                          </Badge>
-                        </div>
-                        {l.freePreview ? (
-                          <Button variant="sage" size="sm" onClick={() => openPreview(l.id, l.title)}>
-                            <Eye className="size-4" /> تشغيل المعاينة
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-[var(--color-muted)]">يُفتح بعد تفعيل الاشتراك</span>
-                        )}
-                      </li>
-                    ))}
+                        </li>
+                      )
+                    })}
                   </ul>
                 </Card>
               ))}
@@ -958,7 +1001,16 @@ export function CourseDetailPage() {
         <aside className="lg:col-span-4">
           <Card tone="parchment" className="lg:sticky lg:top-24 space-y-5">
             <div className="rounded-2xl bg-white p-4 flex justify-center">
-              <img src={c.coverKey || '/assets/eaddf.png'} alt="" className="h-36 w-auto object-contain" />
+              <img
+                src={resolveMediaUrl(c.coverKey, '/assets/eaddf.png') ?? '/assets/eaddf.png'}
+                alt=""
+                onError={(e) => {
+                  if (!e.currentTarget.src.endsWith('/assets/eaddf.png')) {
+                    e.currentTarget.src = '/assets/eaddf.png'
+                  }
+                }}
+                className="h-36 w-auto object-contain"
+              />
             </div>
             <div className="flex items-baseline justify-between">
               <span className="text-sm font-bold text-[var(--color-muted)]">سعر الاشتراك</span>
@@ -1086,6 +1138,16 @@ export function PathDetailPage() {
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--color-navy)] text-[#fffaec] font-extrabold">
                   {formatNumber(idx + 1)}
                 </span>
+                <img
+                  src={resolveMediaUrl(c.coverKey, '/assets/eaddf.png') ?? '/assets/eaddf.png'}
+                  alt=""
+                  onError={(e) => {
+                    if (!e.currentTarget.src.endsWith('/assets/eaddf.png')) {
+                      e.currentTarget.src = '/assets/eaddf.png'
+                    }
+                  }}
+                  className="hidden sm:block size-14 rounded-xl object-cover border border-[var(--color-line)] bg-[var(--color-parchment)] shrink-0"
+                />
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-base sm:text-lg font-extrabold text-[var(--color-navy)]">{c.title}</h2>

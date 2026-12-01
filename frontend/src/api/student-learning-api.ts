@@ -1,6 +1,6 @@
 import { API_BASE_URL } from './config'
 import { http } from './http'
-import type { GradeLevel } from './types'
+import type { GradeLevel, LessonDeliveryType } from './types'
 
 /* ==================== 1. STUDENT DASHBOARD («ساحة الدار» — LRN-003 / FE-007) ==================== */
 
@@ -164,6 +164,8 @@ export interface RedeemActivationCodeResponseDto {
 export interface StudentSyllabusLessonDto {
   id: string
   title: string
+  deliveryType?: LessonDeliveryType
+  thumbnailKey?: string | null
   durationSec: number | null
   freePreview: boolean
   sortOrder: number
@@ -258,6 +260,9 @@ export interface StudentLessonDetailDto {
   sectionId: string
   title: string
   description: string | null
+  deliveryType?: LessonDeliveryType
+  contentText?: string | null
+  thumbnailKey?: string | null
   durationSec: number | null
   freePreview: boolean
   sortOrder: number

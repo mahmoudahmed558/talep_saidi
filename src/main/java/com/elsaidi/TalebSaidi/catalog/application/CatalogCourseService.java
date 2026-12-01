@@ -57,6 +57,7 @@ public class CatalogCourseService {
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
     private final AuditTrailPublisher auditTrailPublisher;
     private final ContentReviewTrailPublisher contentReviewTrailPublisher;
+    private final com.elsaidi.TalebSaidi.media.application.MediaImageStorageService mediaImageStorageService;
 
     @Transactional
     public CourseView createCourse(CreateCourseRequest request) {
@@ -257,6 +258,82 @@ public class CatalogCourseService {
         ContentTransitionResult transition = course.publish(actor.userId(), isOwner, Instant.now());
         Course saved = courseRepository.saveAndFlush(course);
         recordCourseTransition(saved.getId(), effectiveTeacherId, transition);
+        return toView(saved, subject);
+    }
+
+    /**
+     * Teacher-owner single-action direct publish from DRAFT/REJECTED/PENDING_REVIEW/APPROVED
+     * while preserving every historical review and audit transition (Wave 04 — ISS-11.2, BR-02).
+     */
+    @Transactional
+    public CourseView directPublishCourse(UUID courseId, ContentWorkflowActionRequest request) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        if (!isOwner) {
+            throw new BusinessException(ErrorCode.MODERATOR_CANNOT_PUBLISH, "Only the owning TEACHER can direct-publish a course (BR-02)");
+        }
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+        String subject = teacherSpaceService.getTeacherProfile(effectiveTeacherId).subject();
+
+        Course course = courseRepository.findByIdAndTeacherIdForUpdate(courseId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
+
+        String note = (request != null && request.note() != null && !request.note().isBlank())
+                ? request.note().trim()
+                : "اعتماد ونشر مباشر بواسطة الأستاذ المالك";
+        Instant now = Instant.now();
+
+        if (course.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.DRAFT
+                || course.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.REJECTED) {
+            ContentTransitionResult tSubmit = course.submitForReview(actor.userId(), note, now);
+            recordCourseTransition(course.getId(), effectiveTeacherId, tSubmit);
+        }
+        if (course.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PENDING_REVIEW) {
+            ContentTransitionResult tApprove = course.approve(actor.userId(), true, note, now);
+            recordCourseTransition(course.getId(), effectiveTeacherId, tApprove);
+        }
+        if (course.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.APPROVED) {
+            ContentTransitionResult tPublish = course.publish(actor.userId(), true, now);
+            Course saved = courseRepository.saveAndFlush(course);
+            recordCourseTransition(saved.getId(), effectiveTeacherId, tPublish);
+            return toView(saved, subject);
+        }
+        if (course.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PUBLISHED) {
+            return toView(course, subject);
+        }
+        throw new BusinessException(ErrorCode.COURSE_STATE_INVALID, "Cannot direct-publish course in status " + course.getStatus());
+    }
+
+    @Transactional
+    public CourseView uploadCourseCover(UUID courseId, byte[] rawBytes, String declaredContentType) {
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.CONTENT_WRITE);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+        String subject = teacherSpaceService.getTeacherProfile(effectiveTeacherId).subject();
+
+        Course course = courseRepository.findByIdAndTeacherIdForUpdate(courseId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
+
+        String previousKey = course.getCoverKey();
+        com.elsaidi.TalebSaidi.media.application.MediaImageStorageService.StoredImageInfo stored =
+                mediaImageStorageService.storePublicImage(
+                        com.elsaidi.TalebSaidi.media.application.MediaImageStorageService.PublicImageCategory.COURSE_COVERS,
+                        course.getId(),
+                        rawBytes,
+                        declaredContentType
+                );
+        course.updateCoverKey(stored.storageKey());
+        Course saved = courseRepository.saveAndFlush(course);
+        if (previousKey != null && !previousKey.equals(stored.storageKey())) {
+            mediaImageStorageService.deleteByKeyIfExists(previousKey);
+        }
+
+        auditTrailPublisher.publish(
+                "COURSE_COVER_UPDATED",
+                "COURSE",
+                saved.getId().toString(),
+                Map.of("teacherId", effectiveTeacherId.toString(), "sizeBytes", stored.sizeBytes())
+        );
         return toView(saved, subject);
     }
 

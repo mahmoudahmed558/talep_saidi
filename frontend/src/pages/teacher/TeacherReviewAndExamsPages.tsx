@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
@@ -7,6 +7,7 @@ import {
   FileCheck2,
   FileQuestion,
   History,
+  ImagePlus,
   Megaphone,
   Plus,
   RotateCcw,
@@ -26,6 +27,7 @@ import {
   DIFFICULTY_LABELS,
   teacherContentApi,
   type QuestionDifficulty,
+  type QuestionImageUploadDto,
   type QuestionStatus,
   type ReviewInboxItemDto,
   type TeacherAssessmentDto,
@@ -52,6 +54,7 @@ import {
 } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
 import { formatDate, formatNumber } from '@/lib/format'
+import { resolveMediaUrl, validateImageFileClientSide } from '@/lib/media'
 
 /* ==================== T-04: TEACHER REVIEW INBOX («مراجعة الدروس والاعتماد» — REV-001..003) ==================== */
 export function TeacherReviewsPage() {
@@ -89,9 +92,9 @@ export function TeacherReviewsPage() {
   const approveMut = useMutation({
     mutationFn: async (item: ReviewInboxItemDto) => {
       const t = item.entityType.toUpperCase()
-      if (t === 'COURSE') return teacherContentApi.approveCourse(item.entityId)
-      if (t === 'LESSON' && item.parentId) return teacherContentApi.approveLesson(item.parentId, item.entityId)
-      if (t === 'LEARNING_PATH') return teacherContentApi.approveLearningPath(item.entityId)
+      if (t === 'COURSE') return teacherContentApi.directPublishCourse(item.entityId)
+      if (t === 'LESSON' && item.parentId) return teacherContentApi.directPublishLesson(item.parentId, item.entityId)
+      if (t === 'LEARNING_PATH') return teacherContentApi.directPublishLearningPath(item.entityId)
       if (t === 'EXAM') return teacherContentApi.publishAssessment(item.entityId)
       throw new Error('نوع المحتوى غير مدعوم للاعتماد المباشر')
     },
@@ -99,7 +102,7 @@ export function TeacherReviewsPage() {
       toast(
         item.entityType === 'EXAM'
           ? 'تم اعتماد ونشر اللجنة وتجميد نسخة الأسئلة بنجاح (BR-07).'
-          : 'تم اعتماد المحتوى بنجاح وهو جاهز للنشر.',
+          : 'تم اعتماد المحتوى ونشره للطلاب وتوثيق سجل المراجعة بنجاح!',
         'success',
       )
       refreshInbox()
@@ -197,7 +200,7 @@ export function TeacherReviewsPage() {
                   loading={approveMut.isPending}
                   onClick={() => approveMut.mutate(item)}
                 >
-                  <CheckCircle2 className="size-4" /> {item.entityType === 'EXAM' ? 'اعتماد ونشر' : 'اعتماد'}
+                  <CheckCircle2 className="size-4" /> اعتماد ونشر
                 </Button>
                 <Button
                   size="sm"
@@ -308,6 +311,9 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
   const [difficulty, setDifficulty] = useState<QuestionDifficulty>('MEDIUM')
   const [topic, setTopic] = useState('')
   const [explanation, setExplanation] = useState('')
+  const [uploadedImage, setUploadedImage] = useState<QuestionImageUploadDto | null>(null)
+  const [uploadingImage, setUploadingImage] = useState(false)
+  const qImageInputRef = useRef<HTMLInputElement | null>(null)
   const [options, setOptions] = useState([
     { text: '', correct: true },
     { text: '', correct: false },
@@ -346,6 +352,7 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
       return teacherContentApi.createQuestion({
         type: qType,
         prompt: prompt.trim(),
+        imageKey: uploadedImage?.imageKey ?? null,
         marks: Number(marks) || 1,
         difficulty,
         topic: topic.trim() || undefined,
@@ -358,11 +365,33 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
       setCreateOpen(false)
       setPrompt('')
       setExplanation('')
+      setUploadedImage(null)
       toast('تمت إضافة السؤال إلى خزانة الأسئلة بنجاح.', 'success')
       void qc.invalidateQueries({ queryKey: ['teacher-questions'] })
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
+
+  const handleQuestionImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const invalid = validateImageFileClientSide(file)
+    if (invalid) {
+      toast(invalid, 'danger')
+      return
+    }
+    setUploadingImage(true)
+    try {
+      const res = await teacherContentApi.uploadQuestionImage(file)
+      setUploadedImage(res)
+      toast('تم رفع وتأمين صورة السؤال بنجاح.', 'success')
+    } catch (err) {
+      toast(getArabicErrorMessage(err), 'danger')
+    } finally {
+      setUploadingImage(false)
+    }
+  }
 
   const archiveMut = useMutation({
     mutationFn: ({ id, archive }: { id: string; archive: boolean }) =>
@@ -457,6 +486,13 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
                   <p className="font-extrabold text-sm sm:text-base text-[var(--color-navy)] leading-relaxed">
                     {q.prompt}
                   </p>
+                  {resolveMediaUrl(q.imageUrl ?? q.imageKey) && (
+                    <img
+                      src={resolveMediaUrl(q.imageUrl ?? q.imageKey)!}
+                      alt="صورة مرفقة بالسؤال"
+                      className="mt-2 max-h-48 rounded-xl border border-[var(--color-line)] object-contain"
+                    />
+                  )}
                 </div>
 
                 <Button
@@ -544,6 +580,47 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
           </div>
 
           <Textarea label="نص السؤال" required value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+
+          <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-parchment)]/35 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-extrabold text-[var(--color-navy)]">صورة توضيحية للسؤال (اختياري — وصول مقيّد وموقّع)</p>
+                <p className="text-[11px] text-[var(--color-muted)]">JPEG / PNG / WebP فقط • تُحفظ في مساحة مقيدة خاصة بديوان الأستاذ.</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={qImageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                  aria-label="رفع صورة للسؤال"
+                  className="sr-only"
+                  onChange={(e) => void handleQuestionImageSelect(e)}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  loading={uploadingImage}
+                  onClick={() => qImageInputRef.current?.click()}
+                >
+                  <ImagePlus className="size-4" /> {uploadedImage ? 'تغيير الصورة' : 'رفع صورة للسؤال'}
+                </Button>
+                {uploadedImage && (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setUploadedImage(null)}>
+                    <Trash2 className="size-4 text-[var(--color-danger)]" /> إزالة
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {uploadedImage && resolveMediaUrl(uploadedImage.imageUrl) && (
+              <img
+                src={resolveMediaUrl(uploadedImage.imageUrl)!}
+                alt="معاينة صورة السؤال"
+                className="max-h-44 rounded-xl border border-[var(--color-line)] bg-white object-contain"
+              />
+            )}
+          </div>
 
           <Input label="الموضوع / الباب (اختياري)" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="مثال: قانون كيرشوف" />
 

@@ -16,6 +16,22 @@ public record TeacherProfileView(
         int maxStaff,
         int maxVideoAssets,
         int maxVideoMinutes,
-        Instant createdAt
+        Instant createdAt,
+        String avatarKey
 ) {
+    public TeacherProfileView(
+            UUID userId,
+            String displayName,
+            String slug,
+            String subject,
+            String bio,
+            TeacherStatus status,
+            int maxStudents,
+            int maxStaff,
+            int maxVideoAssets,
+            int maxVideoMinutes,
+            Instant createdAt
+    ) {
+        this(userId, displayName, slug, subject, bio, status, maxStudents, maxStaff, maxVideoAssets, maxVideoMinutes, createdAt, null);
+    }
 }

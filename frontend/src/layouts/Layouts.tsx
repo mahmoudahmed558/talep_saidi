@@ -38,6 +38,7 @@ import { PwaInstallPrompt } from '@/components/pwa/PwaInstallPrompt'
 import { Badge, Button, Drawer } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
 import { cn, formatNumber } from '@/lib/format'
+import { canRoleManageAvatar, resolveMediaUrl } from '@/lib/media'
 
 function NotificationBellLink({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
   const { user } = useAuth()
@@ -634,9 +635,16 @@ function WorkspaceShell({
               <NotificationBellLink tone="light" />
               <Link
                 to="/profile"
-                className="min-h-10 inline-flex items-center rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold bg-[var(--color-parchment)] text-[var(--color-navy)] hover:bg-[var(--color-parchment-deep)] max-w-36 sm:max-w-none truncate"
+                className="min-h-10 inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold bg-[var(--color-parchment)] text-[var(--color-navy)] hover:bg-[var(--color-parchment-deep)] max-w-44 sm:max-w-none truncate"
               >
-                {user?.fullName.split(' ').slice(0, 2).join(' ') || 'بطاقتك'}
+                {canRoleManageAvatar(user?.role) && resolveMediaUrl(user?.avatarKey) ? (
+                  <img
+                    src={resolveMediaUrl(user?.avatarKey)!}
+                    alt=""
+                    className="size-6 rounded-full object-cover shrink-0"
+                  />
+                ) : null}
+                <span className="truncate">{user?.fullName.split(' ').slice(0, 2).join(' ') || 'بطاقتك'}</span>
               </Link>
             </div>
           </header>
@@ -803,6 +811,7 @@ export function TeacherLayout() {
           icon: BookOpen,
           mobilePrimary: true,
         },
+        { to: '/teacher/videos', label: SAIDI_DICTIONARY.teacher.videos.navLabel, icon: Video },
         {
           to: '/teacher/reviews',
           label: SAIDI_DICTIONARY.teacher.reviewInbox.navLabel,

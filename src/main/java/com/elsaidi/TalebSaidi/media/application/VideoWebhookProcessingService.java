@@ -195,6 +195,7 @@ public class VideoWebhookProcessingService {
             VideoProcessingStatus targetStatus = switch (statusStr) {
                 case "READY", "FINISHED", "COMPLETED", "SUCCESS" -> VideoProcessingStatus.READY;
                 case "FAILED", "ERROR", "UPLOAD_FAILED" -> VideoProcessingStatus.FAILED;
+                case "CANCELED", "CANCELLED" -> VideoProcessingStatus.CANCELED;
                 case "UPLOADING" -> VideoProcessingStatus.UPLOADING;
                 default -> VideoProcessingStatus.PROCESSING;
             };

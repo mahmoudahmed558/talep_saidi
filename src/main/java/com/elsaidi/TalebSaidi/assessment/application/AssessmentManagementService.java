@@ -79,6 +79,7 @@ public class AssessmentManagementService {
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
     private final AuditTrailPublisher auditTrailPublisher;
     private final ContentReviewTrailPublisher contentReviewTrailPublisher;
+    private final com.elsaidi.TalebSaidi.media.application.MediaImageStorageService mediaImageStorageService;
 
     private volatile Clock clock = Clock.systemUTC();
 
@@ -786,7 +787,7 @@ public class AssessmentManagementService {
                 q.getSourceQuestionId(),
                 q.getType(),
                 q.getText(),
-                q.getImageKey(),
+                mediaImageStorageService.resolveImageUrl(q.getImageKey()),
                 q.getMarks(),
                 q.getExplanation(),
                 q.getSortOrder(),

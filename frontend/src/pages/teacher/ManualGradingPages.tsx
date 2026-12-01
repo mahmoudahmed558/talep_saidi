@@ -30,6 +30,7 @@ import {
 } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
 import { formatDate, formatNumber } from '@/lib/format'
+import { resolveMediaUrl } from '@/lib/media'
 
 const QUEUE_PAGE_SIZE = 20
 
@@ -397,6 +398,15 @@ export function ManualGradingDetailPage() {
                   </Badge>
                 </div>
               </div>
+
+              {/* Question Image if attached */}
+              {resolveMediaUrl(item.questionImageKey) && (
+                <img
+                  src={resolveMediaUrl(item.questionImageKey)!}
+                  alt="صورة السؤال المقالي"
+                  className="max-h-60 rounded-xl border border-[var(--color-line)] object-contain"
+                />
+              )}
 
               {/* Student Response */}
               <div className="rounded-xl bg-[var(--color-parchment)]/65 border border-[var(--color-line)]/70 p-4 text-sm space-y-1">

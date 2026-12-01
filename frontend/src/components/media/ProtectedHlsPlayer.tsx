@@ -14,6 +14,7 @@ import {
 import type { VideoWatermarkDto } from '@/api/student-learning-api'
 import { Button } from '@/components/ui'
 import { formatDuration, formatNumber } from '@/lib/format'
+import { resolveStreamOrUploadUrl } from '@/lib/media'
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2] as const
 
@@ -150,7 +151,8 @@ export function ProtectedHlsPlayer({
     }
 
     const setupStream = async () => {
-      const looksLikeHls = hlsUrl.includes('.m3u8') || hlsUrl.includes('playlist')
+      const resolvedHlsUrl = resolveStreamOrUploadUrl(hlsUrl)
+      const looksLikeHls = resolvedHlsUrl.includes('.m3u8') || resolvedHlsUrl.includes('playlist')
 
       if (looksLikeHls) {
         try {
@@ -163,7 +165,7 @@ export function ProtectedHlsPlayer({
               capLevelToPlayerSize: true,
             })
             hlsInstanceRef.current = hls
-            hls.loadSource(hlsUrl)
+            hls.loadSource(resolvedHlsUrl)
             hls.attachMedia(video)
 
             hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -198,7 +200,7 @@ export function ProtectedHlsPlayer({
       }
 
       // iOS Safari native HLS (`application/vnd.apple.mpegurl`) or progressive stream fallback
-      video.src = hlsUrl
+      video.src = resolvedHlsUrl
       video.addEventListener('loadedmetadata', applyInitialResume, { once: true })
     }
 
@@ -609,13 +611,14 @@ export function FreePreviewHlsVideo({ hlsUrl }: { hlsUrl: string }) {
     let instance: any = null
 
     const attach = async () => {
-      if (hlsUrl.includes('.m3u8')) {
+      const resolvedUrl = resolveStreamOrUploadUrl(hlsUrl)
+      if (resolvedUrl.includes('.m3u8')) {
         try {
           const { default: Hls } = await import('hls.js')
           if (cancelled) return
           if (Hls.isSupported()) {
             instance = new Hls({ enableWorker: true })
-            instance.loadSource(hlsUrl)
+            instance.loadSource(resolvedUrl)
             instance.attachMedia(el)
             return
           }
@@ -623,7 +626,7 @@ export function FreePreviewHlsVideo({ hlsUrl }: { hlsUrl: string }) {
           /* fallback to native video src */
         }
       }
-      el.src = hlsUrl
+      el.src = resolvedUrl
     }
 
     void attach()

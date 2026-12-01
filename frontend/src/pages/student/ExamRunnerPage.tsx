@@ -34,6 +34,7 @@ import {
 } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
 import { cn, formatDuration, formatNumber } from '@/lib/format'
+import { resolveMediaUrl } from '@/lib/media'
 
 type SaveState = 'IDLE' | 'SAVING' | 'SAVED' | 'QUEUED' | 'FAILED'
 
@@ -597,9 +598,9 @@ export function ExamRunnerPage() {
             {currentQ.text}
           </h2>
 
-          {currentQ.imageKey && (
+          {resolveMediaUrl(currentQ.imageKey) && (
             <img
-              src={currentQ.imageKey}
+              src={resolveMediaUrl(currentQ.imageKey)!}
               alt="صورة توضيحية للسؤال"
               className="max-h-64 rounded-xl border border-[var(--color-line)] object-contain"
             />

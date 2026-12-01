@@ -33,8 +33,10 @@ import com.elsaidi.TalebSaidi.grading.infrastructure.JdbcManualGradingRepository
 import com.elsaidi.TalebSaidi.grading.infrastructure.JdbcManualGradingRepository.StudentReportAttemptRow;
 import com.elsaidi.TalebSaidi.identity.api.UserSummaryView;
 import com.elsaidi.TalebSaidi.identity.application.UserLifecycleService;
+import com.elsaidi.TalebSaidi.media.application.MediaImageStorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -81,6 +83,7 @@ public class ManualGradingService {
     private final CourseCatalogGateway courseCatalogGateway;
     private final AuditTrailPublisher auditTrailPublisher;
     private final ApplicationEventPublisher eventPublisher;
+    private final MediaImageStorageService mediaImageStorageService;
     private Clock clock = Clock.systemUTC();
 
     public ManualGradingService(
@@ -91,6 +94,28 @@ public class ManualGradingService {
             CourseCatalogGateway courseCatalogGateway,
             AuditTrailPublisher auditTrailPublisher,
             ApplicationEventPublisher eventPublisher) {
+        this(
+                gradingRepository,
+                teacherScope,
+                tenantDatabaseSessionHelper,
+                userLifecycleService,
+                courseCatalogGateway,
+                auditTrailPublisher,
+                eventPublisher,
+                null
+        );
+    }
+
+    @Autowired
+    public ManualGradingService(
+            JdbcManualGradingRepository gradingRepository,
+            TeacherScope teacherScope,
+            TenantDatabaseSessionHelper tenantDatabaseSessionHelper,
+            UserLifecycleService userLifecycleService,
+            CourseCatalogGateway courseCatalogGateway,
+            AuditTrailPublisher auditTrailPublisher,
+            ApplicationEventPublisher eventPublisher,
+            MediaImageStorageService mediaImageStorageService) {
         this.gradingRepository = Objects.requireNonNull(gradingRepository, "gradingRepository must not be null");
         this.teacherScope = Objects.requireNonNull(teacherScope, "teacherScope must not be null");
         this.tenantDatabaseSessionHelper = Objects.requireNonNull(tenantDatabaseSessionHelper, "tenantDatabaseSessionHelper must not be null");
@@ -98,6 +123,7 @@ public class ManualGradingService {
         this.courseCatalogGateway = Objects.requireNonNull(courseCatalogGateway, "courseCatalogGateway must not be null");
         this.auditTrailPublisher = Objects.requireNonNull(auditTrailPublisher, "auditTrailPublisher must not be null");
         this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher must not be null");
+        this.mediaImageStorageService = mediaImageStorageService;
     }
 
     /**
@@ -237,11 +263,14 @@ public class ManualGradingService {
                     UserSummaryView grader = row.gradedBy() != null ? users.get(row.gradedBy()) : null;
                     boolean hasResponse = (row.answerText() != null && !row.answerText().isBlank())
                             || (row.answerImageKey() != null && !row.answerImageKey().isBlank());
+                    String resolvedQuestionImage = mediaImageStorageService != null
+                            ? mediaImageStorageService.resolveImageUrl(row.imageKey())
+                            : row.imageKey();
                     return new EssayAnswerGradingItemView(
                             row.examQuestionId(),
                             row.sortOrder(),
                             row.text(),
-                            row.imageKey(),
+                            resolvedQuestionImage,
                             row.marks(),
                             row.explanation(),
                             row.answerText(),

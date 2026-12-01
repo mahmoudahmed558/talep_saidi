@@ -83,10 +83,45 @@ public class ExamAttemptService {
     private final EnrollmentAccessPolicy enrollmentAccessPolicy;
     private final AuditTrailPublisher auditTrailPublisher;
     private final AppProperties appProperties;
+    private final com.elsaidi.TalebSaidi.media.application.MediaImageStorageService mediaImageStorageService;
     private final TransactionTemplate requiresNewWriteTx;
     private final TransactionTemplate requiresNewReadTx;
 
     private volatile Clock clock = Clock.systemUTC();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ExamAttemptService(
+            ExamRepository examRepository,
+            ExamQuestionRepository examQuestionRepository,
+            ExamAttemptRepository examAttemptRepository,
+            AttemptAnswerRepository attemptAnswerRepository,
+            QuestionRepository questionRepository,
+            CourseCatalogGateway courseCatalogGateway,
+            EnrollmentAccessPolicy enrollmentAccessPolicy,
+            AuditTrailPublisher auditTrailPublisher,
+            AppProperties appProperties,
+            com.elsaidi.TalebSaidi.media.application.MediaImageStorageService mediaImageStorageService,
+            PlatformTransactionManager transactionManager) {
+        this.examRepository = examRepository;
+        this.examQuestionRepository = examQuestionRepository;
+        this.examAttemptRepository = examAttemptRepository;
+        this.attemptAnswerRepository = attemptAnswerRepository;
+        this.questionRepository = questionRepository;
+        this.courseCatalogGateway = courseCatalogGateway;
+        this.enrollmentAccessPolicy = enrollmentAccessPolicy;
+        this.auditTrailPublisher = auditTrailPublisher;
+        this.appProperties = appProperties;
+        this.mediaImageStorageService = mediaImageStorageService;
+
+        this.requiresNewWriteTx = new TransactionTemplate(transactionManager);
+        this.requiresNewWriteTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.requiresNewWriteTx.setTimeout(TRANSACTION_TIMEOUT_SECONDS);
+
+        this.requiresNewReadTx = new TransactionTemplate(transactionManager);
+        this.requiresNewReadTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.requiresNewReadTx.setReadOnly(true);
+        this.requiresNewReadTx.setTimeout(TRANSACTION_TIMEOUT_SECONDS);
+    }
 
     public ExamAttemptService(
             ExamRepository examRepository,
@@ -99,24 +134,16 @@ public class ExamAttemptService {
             AuditTrailPublisher auditTrailPublisher,
             AppProperties appProperties,
             PlatformTransactionManager transactionManager) {
-        this.examRepository = examRepository;
-        this.examQuestionRepository = examQuestionRepository;
-        this.examAttemptRepository = examAttemptRepository;
-        this.attemptAnswerRepository = attemptAnswerRepository;
-        this.questionRepository = questionRepository;
-        this.courseCatalogGateway = courseCatalogGateway;
-        this.enrollmentAccessPolicy = enrollmentAccessPolicy;
-        this.auditTrailPublisher = auditTrailPublisher;
-        this.appProperties = appProperties;
-
-        this.requiresNewWriteTx = new TransactionTemplate(transactionManager);
-        this.requiresNewWriteTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.requiresNewWriteTx.setTimeout(TRANSACTION_TIMEOUT_SECONDS);
-
-        this.requiresNewReadTx = new TransactionTemplate(transactionManager);
-        this.requiresNewReadTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.requiresNewReadTx.setReadOnly(true);
-        this.requiresNewReadTx.setTimeout(TRANSACTION_TIMEOUT_SECONDS);
+        this(examRepository, examQuestionRepository, examAttemptRepository, attemptAnswerRepository,
+                questionRepository, courseCatalogGateway, enrollmentAccessPolicy, auditTrailPublisher,
+                appProperties, new com.elsaidi.TalebSaidi.media.application.MediaImageStorageService() {
+                    @Override public StoredImageInfo storePublicImage(PublicImageCategory c, UUID o, byte[] b, String ct) { throw new UnsupportedOperationException(); }
+                    @Override public StoredImageInfo storeRestrictedQuestionImage(UUID t, byte[] b, String ct) { throw new UnsupportedOperationException(); }
+                    @Override public LoadedImageBinary loadPublicImage(String c, UUID o, String f) { throw new UnsupportedOperationException(); }
+                    @Override public LoadedImageBinary loadRestrictedQuestionImage(UUID t, String f, long e, String s, Instant n) { throw new UnsupportedOperationException(); }
+                    @Override public String resolveImageUrl(String storageKey) { return storageKey; }
+                    @Override public void deleteByKeyIfExists(String storageKey) {}
+                }, transactionManager);
     }
 
     /**
@@ -364,7 +391,7 @@ public class ExamAttemptService {
                     q.getId(),
                     q.getType(),
                     q.getText(),
-                    q.getImageKey(),
+                    mediaImageStorageService.resolveImageUrl(q.getImageKey()),
                     q.getMarks(),
                     awardedScore,
                     isCorrect,
@@ -616,7 +643,7 @@ public class ExamAttemptService {
                         q.getExamId(),
                         q.getType(),
                         q.getText(),
-                        q.getImageKey(),
+                        mediaImageStorageService.resolveImageUrl(q.getImageKey()),
                         q.getMarks(),
                         q.getSortOrder(),
                         q.getOptions() != null

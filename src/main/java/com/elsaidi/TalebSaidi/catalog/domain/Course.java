@@ -188,6 +188,13 @@ public class Course extends BaseEntity {
         }
     }
 
+    public void updateCoverKey(String newCoverKey) {
+        if (this.status == CourseStatus.ARCHIVED) {
+            throw new BusinessException(ErrorCode.COURSE_STATE_INVALID, "Cannot update cover of an ARCHIVED course");
+        }
+        this.coverKey = validateCoverKey(newCoverKey);
+    }
+
     public ContentTransitionResult submitForReview(UUID actorId, String note, Instant now) {
         ContentTransitionResult result = ContentPublishingStateMachine.transition(
                 this.status,

@@ -145,6 +145,16 @@ public class CatalogLearningPathController {
         return ResponseEntity.ok(ApiResponse.success("Learning path published successfully", view));
     }
 
+    @PostMapping("/{id}/direct-publish")
+    @TeacherOnly
+    @Operation(summary = "Approve and publish a learning path directly as TEACHER owner while preserving review & audit trail")
+    public ResponseEntity<ApiResponse<TeacherLearningPathView>> directPublishLearningPath(
+            @PathVariable UUID id,
+            @Valid @RequestBody(required = false) ContentWorkflowActionRequest request) {
+        TeacherLearningPathView view = catalogLearningPathService.directPublishLearningPath(id, request);
+        return ResponseEntity.ok(ApiResponse.success("Learning path approved and published directly", view));
+    }
+
     @PatchMapping("/{id}/archive")
     @TeacherOnly
     @Operation(summary = "Archive learning path (Teacher owner only)")

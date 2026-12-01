@@ -140,6 +140,7 @@ export interface TeacherProfileDto {
   slug: string
   subject: string
   bio: string | null
+  avatarKey?: string | null
   status: 'ACTIVE' | 'SUSPENDED' | string
   maxStudents: number
   maxStaff: number

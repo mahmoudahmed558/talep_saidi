@@ -43,6 +43,30 @@ public class RoleProtectedIdentityController {
         return ResponseEntity.ok(ApiResponse.success(userLifecycleService.getById(principal.userId())));
     }
 
+    @PostMapping(value = "/account/avatar", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('STUDENT','TEACHER','MODERATOR','SUPPORT')")
+    @Operation(summary = "Upload and sanitize own profile avatar (STUDENT, TEACHER, MODERATOR, SUPPORT only; SUPER_ADMIN forbidden)")
+    public ResponseEntity<ApiResponse<UserAccountView>> uploadOwnAvatar(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file)
+            throws java.io.IOException {
+        UserAccountView updated = userLifecycleService.uploadOwnAvatar(
+                principal.userId(),
+                file != null ? file.getBytes() : new byte[0],
+                file != null ? file.getContentType() : null
+        );
+        return ResponseEntity.ok(ApiResponse.success("Profile avatar updated successfully", updated));
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/account/avatar")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('STUDENT','TEACHER','MODERATOR','SUPPORT')")
+    @Operation(summary = "Remove own profile avatar (STUDENT, TEACHER, MODERATOR, SUPPORT only; SUPER_ADMIN forbidden)")
+    public ResponseEntity<ApiResponse<UserAccountView>> removeOwnAvatar(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        UserAccountView updated = userLifecycleService.removeOwnAvatar(principal.userId());
+        return ResponseEntity.ok(ApiResponse.success("Profile avatar removed successfully", updated));
+    }
+
     @PostMapping("/admin/users/{userId}/suspend")
     @SuperAdminOnly
     @Operation(summary = "Suspend a platform account (SUPER_ADMIN only; SUPPORT strictly forbidden)")

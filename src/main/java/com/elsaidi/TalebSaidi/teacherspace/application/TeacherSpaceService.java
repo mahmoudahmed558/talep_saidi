@@ -340,12 +340,14 @@ public class TeacherSpaceService {
         if (!profile.isActive()) {
             throw new BusinessException(ErrorCode.TEACHER_NOT_FOUND, "Teacher not found or space is inactive");
         }
+        String avatarKey = resolveUserAvatarKey(profile.getUserId());
         return new PublicTeacherProfileView(
                 profile.getUserId(),
                 profile.getDisplayName(),
                 profile.getSlug(),
                 profile.getSubject(),
-                profile.getBio()
+                profile.getBio(),
+                avatarKey
         );
     }
 
@@ -356,12 +358,14 @@ public class TeacherSpaceService {
         if (!profile.isActive()) {
             throw new BusinessException(ErrorCode.TEACHER_NOT_FOUND, "Teacher space is inactive: " + teacherId);
         }
+        String avatarKey = resolveUserAvatarKey(profile.getUserId());
         return new PublicTeacherProfileView(
                 profile.getUserId(),
                 profile.getDisplayName(),
                 profile.getSlug(),
                 profile.getSubject(),
-                profile.getBio()
+                profile.getBio(),
+                avatarKey
         );
     }
 
@@ -570,6 +574,14 @@ public class TeacherSpaceService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.STAFF_NOT_FOUND, "Staff member not found in this teacher space"));
     }
 
+    private String resolveUserAvatarKey(UUID userId) {
+        try {
+            return userLifecycleService.getById(userId).avatarKey();
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
     private TeacherProfileView toProfileView(TeacherProfile p) {
         return new TeacherProfileView(
                 p.getUserId(),
@@ -582,7 +594,8 @@ public class TeacherSpaceService {
                 p.getMaxStaff(),
                 p.getMaxVideoAssets(),
                 p.getMaxVideoMinutes(),
-                p.getCreatedAt()
+                p.getCreatedAt(),
+                resolveUserAvatarKey(p.getUserId())
         );
     }
 

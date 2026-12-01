@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -7,12 +7,16 @@ import {
   ArrowUp,
   BookOpen,
   CheckCircle2,
+  Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
   FolderKanban,
+  ImagePlus,
   Layers,
   Plus,
+  Rocket,
   RotateCcw,
   Send,
   Trash2,
@@ -21,14 +25,21 @@ import {
   XCircle,
 } from 'lucide-react'
 import { ApiClientError, getArabicErrorMessage } from '@/api/http'
+import { resolveSignedDownloadUrl } from '@/api/student-learning-api'
 import {
   teacherContentApi,
   type TeacherCourseDto,
   type TeacherLessonDto,
-  type VideoUploadTicketDto,
 } from '@/api/teacher-content-api'
-import { GRADE_LABELS, type GradeLevel, type PublishStatus } from '@/api/types'
+import {
+  GRADE_LABELS,
+  LESSON_DELIVERY_LABELS,
+  type GradeLevel,
+  type LessonDeliveryType,
+  type PublishStatus,
+} from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { VideoLibraryWorkspace } from '@/components/media/VideoLibraryWorkspace'
 import {
   Alert,
   Badge,
@@ -49,7 +60,24 @@ import {
   useToast,
 } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
-import { egpToMinor, formatDate, formatDuration, formatEGP, formatNumber, minorToEgp } from '@/lib/format'
+import { egpToMinor, formatDuration, formatEGP, formatNumber, minorToEgp } from '@/lib/format'
+import {
+  resolveMediaUrl,
+  validateImageFileClientSide,
+  validatePdfFileClientSide,
+} from '@/lib/media'
+
+function formatAttachmentBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return 'ملف PDF'
+  const kb = bytes / 1024
+  if (kb < 1024) return `${formatNumber(Math.max(1, Math.round(kb)))} كيلوبايت`
+  return `${formatNumber(Number((kb / 1024).toFixed(1)))} ميجابايت`
+}
+
+/* ==================== T-02V: STANDALONE TEACHER VIDEO LIBRARY (`/teacher/videos` — ISS-05B) ==================== */
+export function TeacherVideosPage() {
+  return <VideoLibraryWorkspace />
+}
 
 /* ==================== T-01: TEACHER DASHBOARD («ديوان الأستاذ» — TEN-008 / FE-008) ==================== */
 export function TeacherDashboardPage() {
@@ -82,6 +110,11 @@ export function TeacherDashboardPage() {
             <Link to="/teacher/courses">
               <Button variant="primary" size="sm">
                 <Plus className="size-4" /> {SAIDI_DICTIONARY.teacher.courses.navLabel}
+              </Button>
+            </Link>
+            <Link to="/teacher/videos">
+              <Button variant="outline" size="sm">
+                <Video className="size-4" /> {SAIDI_DICTIONARY.teacher.videos.navLabel}
               </Button>
             </Link>
             <Link to="/teacher/codes">
@@ -149,6 +182,11 @@ export function TeacherDashboardPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <Link to="/teacher/videos">
+              <Button size="sm" variant="outline">
+                {SAIDI_DICTIONARY.teacher.videos.navLabel}
+              </Button>
+            </Link>
             <Link to="/teacher/questions">
               <Button size="sm" variant="outline">
                 {SAIDI_DICTIONARY.teacher.questionBank.navLabel}
@@ -245,7 +283,7 @@ export function TeacherDashboardPage() {
   )
 }
 
-/* ==================== T-02A: TEACHER COURSES MANAGEMENT («إدارة الحصص» — CAT-001 / CAT-008) ==================== */
+/* ==================== T-02A: TEACHER COURSES MANAGEMENT («إدارة الحصص» — CAT-001 / ISS-08 / ISS-11.2) ==================== */
 export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMode?: boolean }) {
   const { user, hasPermission } = useAuth()
   const qc = useQueryClient()
@@ -267,6 +305,10 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
 
   const [rejectTarget, setRejectTarget] = useState<TeacherCourseDto | null>(null)
   const [rejectNote, setRejectNote] = useState('')
+
+  const coverInputRef = useRef<HTMLInputElement | null>(null)
+  const [coverTargetCourseId, setCoverTargetCourseId] = useState<string | null>(null)
+  const [uploadingCoverId, setUploadingCoverId] = useState<string | null>(null)
 
   const coursesQ = useQuery({
     queryKey: ['teacher-courses', statusFilter, gradeFilter, uiPage],
@@ -295,6 +337,7 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
           slug: editing.slug,
           description: description.trim() || undefined,
           gradeLevel,
+          coverKey: editing.coverKey ?? undefined,
           priceMinor: minor,
           version: editing.version,
         })
@@ -316,7 +359,10 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
   })
 
   const actionMut = useMutation({
-    mutationFn: async (params: { action: 'submit' | 'approve' | 'publish' | 'archive' | 'restore'; course: TeacherCourseDto }) => {
+    mutationFn: async (params: {
+      action: 'submit' | 'approve' | 'publish' | 'direct-publish' | 'archive' | 'restore'
+      course: TeacherCourseDto
+    }) => {
       switch (params.action) {
         case 'submit':
           return teacherContentApi.submitCourse(params.course.id)
@@ -324,14 +370,21 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
           return teacherContentApi.approveCourse(params.course.id)
         case 'publish':
           return teacherContentApi.publishCourse(params.course.id)
+        case 'direct-publish':
+          return teacherContentApi.directPublishCourse(params.course.id)
         case 'archive':
           return teacherContentApi.archiveCourse(params.course.id)
         case 'restore':
           return teacherContentApi.restoreCourse(params.course.id)
       }
     },
-    onSuccess: () => {
-      toast('تم تنفيذ الإجراء وتحديث حالة المقرر.', 'success')
+    onSuccess: (_, vars) => {
+      toast(
+        vars.action === 'direct-publish'
+          ? 'تم اعتماد المقرر ونشره للطلاب مباشرة وتوثيق سجل المراجعة!'
+          : 'تم تنفيذ الإجراء وتحديث حالة المقرر.',
+        'success',
+      )
       refreshCourses()
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
@@ -347,6 +400,30 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
+
+  const handleCourseCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    const targetId = coverTargetCourseId
+    setCoverTargetCourseId(null)
+    if (!file || !targetId) return
+
+    const invalidMsg = validateImageFileClientSide(file)
+    if (invalidMsg) {
+      toast(invalidMsg, 'danger')
+      return
+    }
+    setUploadingCoverId(targetId)
+    try {
+      await teacherContentApi.uploadCourseCover(targetId, file)
+      toast('تم رفع وتحديث غلاف المقرر بنجاح.', 'success')
+      refreshCourses()
+    } catch (err) {
+      toast(getArabicErrorMessage(err), 'danger')
+    } finally {
+      setUploadingCoverId(null)
+    }
+  }
 
   const openCreate = () => {
     setEditing(null)
@@ -376,6 +453,15 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
 
   return (
     <div className="space-y-6">
+      <input
+        ref={coverInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+        aria-label="رفع غلاف المقرر"
+        className="sr-only"
+        onChange={(e) => void handleCourseCoverFile(e)}
+      />
+
       <PageHeader
         title={isModeratorMode ? SAIDI_DICTIONARY.moderator.contentDrafts.title : SAIDI_DICTIONARY.teacher.courses.title}
         subtitle={
@@ -392,7 +478,7 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
 
       {isModeratorMode && (
         <Alert tone="info" title="ضابط المراجعة والنشر (BR-02)">
-          يمكنك إنشاء وتعديل مسودات المقررات والدروس وإرسالها للمراجعة، بينما يقتصر الاعتماد والنشر والحذف على الأستاذ المالك فقط.
+          يمكنك إنشاء وتعديل مسودات المقررات والدروس ورفع الأغلفة وإرسالها للمراجعة، بينما يقتصر الاعتماد والنشر والحذف على الأستاذ المالك فقط.
         </Alert>
       )}
 
@@ -449,19 +535,33 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
           <div className="grid gap-4 md:grid-cols-2">
             {coursesQ.data.items.map((c) => {
               const editable = c.status === 'DRAFT' || c.status === 'REJECTED'
+              const canUploadCover = editable || isOwner
               const builderPath = isModeratorMode
                 ? `/moderator/content/${c.id}/builder`
                 : `/teacher/courses/${c.id}/builder`
+              const coverSrc = resolveMediaUrl(c.coverKey, '/assets/eaddf.png') ?? '/assets/eaddf.png'
 
               return (
                 <Card key={c.id} className="flex flex-col justify-between gap-4">
                   <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h2 className="text-base sm:text-lg font-extrabold text-[var(--color-navy)]">{c.title}</h2>
-                        <p className="text-xs font-semibold text-[var(--color-muted)]">
-                          {GRADE_LABELS[c.gradeLevel]} • {formatEGP(minorToEgp(c.priceMinor))}
-                        </p>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <img
+                          src={coverSrc}
+                          alt=""
+                          onError={(e) => {
+                            if (!e.currentTarget.src.endsWith('/assets/eaddf.png')) {
+                              e.currentTarget.src = '/assets/eaddf.png'
+                            }
+                          }}
+                          className="size-15 rounded-xl object-cover border border-[var(--color-line)] bg-[var(--color-parchment)] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <h2 className="text-base sm:text-lg font-extrabold text-[var(--color-navy)]">{c.title}</h2>
+                          <p className="text-xs font-semibold text-[var(--color-muted)]">
+                            {GRADE_LABELS[c.gradeLevel]} • {formatEGP(minorToEgp(c.priceMinor))}
+                          </p>
+                        </div>
                       </div>
                       <PublishBadge status={c.status} />
                     </div>
@@ -484,43 +584,61 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
                       </Button>
                     </Link>
 
+                    {canUploadCover && c.status !== 'ARCHIVED' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        loading={uploadingCoverId === c.id}
+                        onClick={() => {
+                          setCoverTargetCourseId(c.id)
+                          coverInputRef.current?.click()
+                        }}
+                      >
+                        <ImagePlus className="size-3.5" /> غلاف المقرر
+                      </Button>
+                    )}
+
                     {editable && (
                       <>
                         <Button size="sm" variant="outline" onClick={() => openEdit(c)}>
                           تعديل
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="sage"
-                          loading={actionMut.isPending}
-                          onClick={() => actionMut.mutate({ action: 'submit', course: c })}
-                        >
-                          <Send className="size-3.5" /> إرسال للمراجعة
-                        </Button>
+                        {!isOwner && (
+                          <Button
+                            size="sm"
+                            variant="sage"
+                            loading={actionMut.isPending}
+                            onClick={() => actionMut.mutate({ action: 'submit', course: c })}
+                          >
+                            <Send className="size-3.5" /> إرسال للمراجعة
+                          </Button>
+                        )}
                       </>
                     )}
 
-                    {isOwner && c.status === 'PENDING_REVIEW' && (
-                      <>
+                    {isOwner &&
+                      (c.status === 'DRAFT' || c.status === 'REJECTED' || c.status === 'PENDING_REVIEW') && (
                         <Button
                           size="sm"
                           variant="sage"
                           loading={actionMut.isPending}
-                          onClick={() => actionMut.mutate({ action: 'approve', course: c })}
+                          onClick={() => actionMut.mutate({ action: 'direct-publish', course: c })}
                         >
-                          <CheckCircle2 className="size-3.5" /> اعتماد
+                          <Rocket className="size-3.5" /> اعتماد ونشر مباشر
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => {
-                            setRejectTarget(c)
-                            setRejectNote('')
-                          }}
-                        >
-                          <XCircle className="size-3.5" /> رد للتعديل
-                        </Button>
-                      </>
+                      )}
+
+                    {isOwner && c.status === 'PENDING_REVIEW' && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => {
+                          setRejectTarget(c)
+                          setRejectNote('')
+                        }}
+                      >
+                        <XCircle className="size-3.5" /> رد للتعديل
+                      </Button>
                     )}
 
                     {isOwner && c.status === 'APPROVED' && (
@@ -653,7 +771,7 @@ export function TeacherCoursesPage({ isModeratorMode = false }: { isModeratorMod
   )
 }
 
-/* ==================== T-02B: CURRICULUM BUILDER & DIRECT VIDEO UPLOAD («تحضير المنهج» — CAT-008 / MED-003) ==================== */
+/* ==================== T-02B: CURRICULUM BUILDER («تحضير المنهج» — ISS-05B / ISS-08 / ISS-11.2 / ISS-11.3) ==================== */
 export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode?: boolean }) {
   const { courseId = '' } = useParams()
   const { user, hasPermission } = useAuth()
@@ -663,24 +781,32 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
   const isOwner = !isModeratorMode && user?.role === 'TEACHER'
   const canWrite = isOwner || hasPermission('CONTENT_WRITE')
   const canUploadVideo = isOwner || hasPermission('VIDEO_UPLOAD')
+  const videoLibraryPath = isModeratorMode ? '/moderator/videos' : '/teacher/videos'
 
   const [newSectionTitle, setNewSectionTitle] = useState('')
+
+  // Add / Edit Lesson Modal State
   const [lessonModalSecId, setLessonModalSecId] = useState<string | null>(null)
+  const [editingLesson, setEditingLesson] = useState<TeacherLessonDto | null>(null)
   const [lessonTitle, setLessonTitle] = useState('')
   const [lessonDesc, setLessonDesc] = useState('')
+  const [lessonDeliveryType, setLessonDeliveryType] = useState<LessonDeliveryType>('VIDEO')
+  const [lessonContentText, setLessonContentText] = useState('')
   const [lessonFreePreview, setLessonFreePreview] = useState(false)
   const [lessonMaxViews, setLessonMaxViews] = useState('')
   const [lessonVideoAssetId, setLessonVideoAssetId] = useState('')
 
-  // Direct Video Upload Ticket (`MED-003`)
-  const [videoModalOpen, setVideoModalOpen] = useState(false)
-  const [videoTitle, setVideoTitle] = useState('')
-  const [mintedTicket, setMintedTicket] = useState<VideoUploadTicketDto | null>(null)
+  // Lesson Thumbnail Upload
+  const thumbInputRef = useRef<HTMLInputElement | null>(null)
+  const [thumbLessonId, setThumbLessonId] = useState<string | null>(null)
+  const [uploadingThumbId, setUploadingThumbId] = useState<string | null>(null)
 
-  // Attachment Modal
+  // Multipart PDF Attachment Modal (`ISS-05B`)
   const [attLesson, setAttLesson] = useState<TeacherLessonDto | null>(null)
-  const [attName, setAttName] = useState('')
-  const [attKey, setAttKey] = useState('')
+  const [attTitle, setAttTitle] = useState('')
+  const [attFile, setAttFile] = useState<File | null>(null)
+  const [attErr, setAttErr] = useState<string | null>(null)
+  const pdfInputRef = useRef<HTMLInputElement | null>(null)
 
   const courseQ = useQuery({
     queryKey: ['teacher-course-single', courseId],
@@ -707,6 +833,36 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
     void qc.invalidateQueries({ queryKey: ['teacher-course-sections', courseId] })
     void qc.invalidateQueries({ queryKey: ['teacher-course-lessons', courseId] })
     void qc.invalidateQueries({ queryKey: ['teacher-videos'] })
+    void qc.invalidateQueries({ queryKey: ['teacher-review-inbox'] })
+  }
+
+  const closeLessonModal = () => {
+    setLessonModalSecId(null)
+    setEditingLesson(null)
+    setLessonTitle('')
+    setLessonDesc('')
+    setLessonDeliveryType('VIDEO')
+    setLessonContentText('')
+    setLessonFreePreview(false)
+    setLessonMaxViews('')
+    setLessonVideoAssetId('')
+  }
+
+  const openAddLessonModal = (sectionId: string) => {
+    closeLessonModal()
+    setLessonModalSecId(sectionId)
+  }
+
+  const openEditLessonModal = (lesson: TeacherLessonDto) => {
+    setLessonModalSecId(lesson.sectionId)
+    setEditingLesson(lesson)
+    setLessonTitle(lesson.title)
+    setLessonDesc(lesson.description ?? '')
+    setLessonDeliveryType(lesson.deliveryType ?? 'VIDEO')
+    setLessonContentText(lesson.contentText ?? '')
+    setLessonFreePreview(lesson.freePreview)
+    setLessonMaxViews(lesson.maxViews ? String(lesson.maxViews) : '')
+    setLessonVideoAssetId(lesson.videoAssetId ?? '')
   }
 
   const createSectionMut = useMutation({
@@ -735,30 +891,57 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
 
-  const createLessonMut = useMutation({
-    mutationFn: () =>
-      teacherContentApi.createLesson(courseId, lessonModalSecId!, {
+  const saveLessonMut = useMutation({
+    mutationFn: () => {
+      const effectiveVideoId =
+        lessonDeliveryType === 'READING' ? null : lessonVideoAssetId.trim() || null
+      const effectiveContentText =
+        lessonDeliveryType === 'VIDEO' ? null : lessonContentText.trim() || null
+      const effectiveMaxViews =
+        lessonDeliveryType === 'READING' || !lessonMaxViews.trim()
+          ? null
+          : Number(lessonMaxViews)
+
+      if (editingLesson) {
+        return teacherContentApi.updateLesson(courseId, editingLesson.id, {
+          title: lessonTitle.trim(),
+          description: lessonDesc.trim() || undefined,
+          deliveryType: lessonDeliveryType,
+          contentText: effectiveContentText,
+          clearContentText: !effectiveContentText,
+          freePreview: lessonFreePreview,
+          maxViews: effectiveMaxViews,
+          clearMaxViews: effectiveMaxViews === null,
+          videoAssetId: effectiveVideoId,
+          clearVideoAsset: effectiveVideoId === null,
+          version: editingLesson.version,
+        })
+      }
+
+      return teacherContentApi.createLesson(courseId, lessonModalSecId!, {
         title: lessonTitle.trim(),
         description: lessonDesc.trim() || undefined,
+        deliveryType: lessonDeliveryType,
+        contentText: effectiveContentText,
         freePreview: lessonFreePreview,
-        maxViews: lessonMaxViews.trim() ? Number(lessonMaxViews) : null,
-        videoAssetId: lessonVideoAssetId || null,
-      }),
+        maxViews: effectiveMaxViews,
+        videoAssetId: effectiveVideoId,
+      })
+    },
     onSuccess: () => {
-      setLessonModalSecId(null)
-      setLessonTitle('')
-      setLessonDesc('')
-      setLessonFreePreview(false)
-      setLessonMaxViews('')
-      setLessonVideoAssetId('')
-      toast('تم إنشاء مسودة الحصة بنجاح.', 'success')
+      const wasEdit = Boolean(editingLesson)
+      closeLessonModal()
+      toast(wasEdit ? 'تم تحديث بيانات الحصة بنجاح.' : 'تم إنشاء مسودة الحصة بنجاح.', 'success')
       refreshBuilder()
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
 
   const lessonActionMut = useMutation({
-    mutationFn: (params: { action: 'submit' | 'approve' | 'publish' | 'delete'; lessonId: string }) => {
+    mutationFn: (params: {
+      action: 'submit' | 'approve' | 'publish' | 'direct-publish' | 'delete'
+      lessonId: string
+    }) => {
       switch (params.action) {
         case 'submit':
           return teacherContentApi.submitLesson(courseId, params.lessonId)
@@ -766,44 +949,105 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
           return teacherContentApi.approveLesson(courseId, params.lessonId)
         case 'publish':
           return teacherContentApi.publishLesson(courseId, params.lessonId)
+        case 'direct-publish':
+          return teacherContentApi.directPublishLesson(courseId, params.lessonId)
         case 'delete':
           return teacherContentApi.softDeleteLesson(courseId, params.lessonId)
       }
     },
-    onSuccess: () => {
-      toast('تم تحديث حالة الحصة بنجاح.', 'success')
+    onSuccess: (_, vars) => {
+      toast(
+        vars.action === 'direct-publish'
+          ? 'تم اعتماد الحصة ونشرها للطلاب مباشرة بعد التحقق من كافة المتطلبات!'
+          : 'تم تحديث حالة الحصة بنجاح.',
+        'success',
+      )
       refreshBuilder()
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
 
-  const videoTicketMut = useMutation({
-    mutationFn: () => teacherContentApi.requestVideoUploadTicket(videoTitle.trim(), 120_000_000),
-    onSuccess: (ticket) => {
-      setMintedTicket(ticket)
-      toast('تم إصدار تذكرة الرفع المباشر لمزود الفيديو بنجاح (MED-003).', 'success')
-      void qc.invalidateQueries({ queryKey: ['teacher-videos'] })
+  const uploadPdfMut = useMutation({
+    mutationFn: () => {
+      if (!attLesson || !attFile) throw new Error('اختر ملف PDF أولاً')
+      return teacherContentApi.uploadLessonPdfAttachment(
+        courseId,
+        attLesson.id,
+        attFile,
+        attTitle.trim() || undefined,
+      )
     },
-    onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
+    onSuccess: (created) => {
+      setAttFile(null)
+      setAttTitle('')
+      setAttErr(null)
+      setAttLesson((prev) =>
+        prev ? { ...prev, attachments: [...(prev.attachments ?? []), created] } : null,
+      )
+      toast('تم رفع ملف PDF والتحقق من توقيعه وحفظه في المساحة المحمية بنجاح.', 'success')
+      refreshBuilder()
+    },
+    onError: (err) => {
+      const msg = getArabicErrorMessage(err)
+      setAttErr(msg)
+      toast(msg, 'danger')
+    },
   })
 
-  const addAttMut = useMutation({
-    mutationFn: () =>
-      teacherContentApi.addLessonAttachment(courseId, attLesson!.id, {
-        fileKey: attKey.trim(),
-        fileName: attName.trim(),
-        contentType: 'application/pdf',
-        sizeBytes: 256_000,
-      }),
-    onSuccess: () => {
-      setAttLesson(null)
-      setAttName('')
-      setAttKey('')
-      toast('تم ربط الملزمة بالحصة بنجاح.', 'success')
+  const removePdfMut = useMutation({
+    mutationFn: ({ lessonId, attachmentId }: { lessonId: string; attachmentId: string }) =>
+      teacherContentApi.removeLessonAttachment(courseId, lessonId, attachmentId),
+    onSuccess: (_, vars) => {
+      setAttLesson((prev) =>
+        prev
+          ? {
+              ...prev,
+              attachments: (prev.attachments ?? []).filter((a) => a.id !== vars.attachmentId),
+            }
+          : null,
+      )
+      toast('تمت إزالة الملزمة من الحصة.', 'info')
       refreshBuilder()
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
+
+  const handlePreviewTeacherAttachment = async (lessonId: string, attachmentId: string) => {
+    try {
+      const ticket = await teacherContentApi.mintTeacherAttachmentTicket(
+        courseId,
+        lessonId,
+        attachmentId,
+      )
+      window.open(resolveSignedDownloadUrl(ticket.downloadUrl), '_blank', 'noopener,noreferrer')
+    } catch (err) {
+      toast(getArabicErrorMessage(err), 'danger')
+    }
+  }
+
+  const handleLessonThumbnailFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    const targetLessonId = thumbLessonId
+    setThumbLessonId(null)
+    if (!file || !targetLessonId) return
+
+    const invalid = validateImageFileClientSide(file)
+    if (invalid) {
+      toast(invalid, 'danger')
+      return
+    }
+    setUploadingThumbId(targetLessonId)
+    try {
+      await teacherContentApi.uploadLessonThumbnail(courseId, targetLessonId, file)
+      toast('تم رفع الصورة المصغرة للحصة بنجاح.', 'success')
+      refreshBuilder()
+    } catch (err) {
+      toast(getArabicErrorMessage(err), 'danger')
+    } finally {
+      setUploadingThumbId(null)
+    }
+  }
 
   const lessonsBySection = useMemo(() => {
     const map = new Map<string, TeacherLessonDto[]>()
@@ -848,6 +1092,15 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
 
   return (
     <div className="space-y-6">
+      <input
+        ref={thumbInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+        aria-label="رفع صورة مصغرة للحصة"
+        className="sr-only"
+        onChange={(e) => void handleLessonThumbnailFile(e)}
+      />
+
       <PageHeader
         title={`${SAIDI_DICTIONARY.teacher.curriculumBuilder.title}: ${course.title}`}
         subtitle={SAIDI_DICTIONARY.teacher.curriculumBuilder.subtitle}
@@ -860,17 +1113,11 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
         ]}
         actions={
           canUploadVideo ? (
-            <Button
-              variant="sage"
-              size="sm"
-              onClick={() => {
-                setVideoTitle('')
-                setMintedTicket(null)
-                setVideoModalOpen(true)
-              }}
-            >
-              <Upload className="size-4" /> طلب تذكرة رفع فيديو مباشر
-            </Button>
+            <Link to={videoLibraryPath}>
+              <Button variant="sage" size="sm">
+                <Video className="size-4" /> مكتبة الفيديوهات والرفع المباشر
+              </Button>
+            </Link>
           ) : undefined
         }
       />
@@ -939,7 +1186,7 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
                       {sec.hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
                       <span>{sec.hidden ? 'إظهار' : 'إخفاء'}</span>
                     </Button>
-                    <Button size="sm" variant="primary" onClick={() => setLessonModalSecId(sec.id)}>
+                    <Button size="sm" variant="primary" onClick={() => openAddLessonModal(sec.id)}>
                       <Plus className="size-3.5" /> إضافة حصة
                     </Button>
                   </div>
@@ -949,73 +1196,154 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
                   <p className="text-xs text-[var(--color-muted)]">لا توجد حصص داخل هذا الباب بعد.</p>
                 ) : (
                   <ul className="divide-y divide-[var(--color-line)]/55">
-                    {secLessons.map((lesson) => (
-                      <li key={lesson.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Video className="size-4 text-[var(--color-royal)] shrink-0" />
-                            <span className="font-bold text-sm text-[var(--color-navy)]">{lesson.title}</span>
-                            <PublishBadge status={lesson.status} />
-                            {lesson.freePreview && <Badge tone="sage">معاينة مجانية</Badge>}
-                            {lesson.videoStatus && (
-                              <Badge tone={lesson.videoStatus === 'READY' ? 'success' : lesson.videoStatus === 'FAILED' ? 'danger' : 'warning'}>
-                                فيديو: {lesson.videoStatus}
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap gap-3 text-xs text-[var(--color-muted)] ps-6">
-                            {lesson.videoDurationSec ? <span>المدة: {formatDuration(lesson.videoDurationSec)}</span> : null}
-                            <span>الملازم: {formatNumber(lesson.attachments?.length ?? 0)}</span>
-                            {lesson.maxViews ? <span>حد المشاهدات: {formatNumber(lesson.maxViews)}</span> : null}
-                          </div>
-                        </div>
+                    {secLessons.map((lesson) => {
+                      const lessonEditable = lesson.status === 'DRAFT' || lesson.status === 'REJECTED'
+                      const thumbUrl = resolveMediaUrl(lesson.thumbnailKey)
+                      const delivery = lesson.deliveryType ?? 'VIDEO'
 
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          {(lesson.status === 'DRAFT' || lesson.status === 'REJECTED') && (
-                            <>
-                              <Button size="sm" variant="outline" onClick={() => setAttLesson(lesson)}>
-                                <FileText className="size-3.5" /> إضافة ملزمة
-                              </Button>
+                      return (
+                        <li key={lesson.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            {thumbUrl ? (
+                              <img
+                                src={thumbUrl}
+                                alt=""
+                                className="size-12 rounded-xl object-cover border border-[var(--color-line)] bg-[var(--color-parchment)] shrink-0"
+                              />
+                            ) : null}
+
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {delivery === 'READING' ? (
+                                  <BookOpen className="size-4 text-[var(--color-sage-dark)] shrink-0" />
+                                ) : (
+                                  <Video className="size-4 text-[var(--color-royal)] shrink-0" />
+                                )}
+                                <span className="font-bold text-sm text-[var(--color-navy)]">{lesson.title}</span>
+                                <PublishBadge status={lesson.status} />
+                                {delivery !== 'VIDEO' && (
+                                  <Badge tone="info">{LESSON_DELIVERY_LABELS[delivery]}</Badge>
+                                )}
+                                {lesson.freePreview && <Badge tone="sage">معاينة مجانية</Badge>}
+                                {lesson.videoStatus && (
+                                  <Badge
+                                    tone={
+                                      lesson.videoStatus === 'READY'
+                                        ? 'success'
+                                        : lesson.videoStatus === 'FAILED'
+                                          ? 'danger'
+                                          : 'warning'
+                                    }
+                                  >
+                                    فيديو: {lesson.videoStatus}
+                                  </Badge>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap gap-3 text-xs text-[var(--color-muted)] ps-6">
+                                {lesson.videoDurationSec ? (
+                                  <span>المدة: {formatDuration(lesson.videoDurationSec)}</span>
+                                ) : null}
+                                <span>الملازم: {formatNumber(lesson.attachments?.length ?? 0)}</span>
+                                {lesson.maxViews ? (
+                                  <span>حد المشاهدات: {formatNumber(lesson.maxViews)}</span>
+                                ) : null}
+                              </div>
+
+                              {lesson.status === 'REJECTED' && lesson.reviewNote && (
+                                <p className="text-xs font-semibold text-[var(--color-danger)] ps-6">
+                                  سبب الرد: {lesson.reviewNote}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setAttLesson(lesson)
+                                setAttFile(null)
+                                setAttTitle('')
+                                setAttErr(null)
+                              }}
+                            >
+                              <FileText className="size-3.5" /> الملازم ({formatNumber(lesson.attachments?.length ?? 0)})
+                            </Button>
+
+                            {lessonEditable && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  loading={uploadingThumbId === lesson.id}
+                                  onClick={() => {
+                                    setThumbLessonId(lesson.id)
+                                    thumbInputRef.current?.click()
+                                  }}
+                                >
+                                  <ImagePlus className="size-3.5" /> صورة مصغرة
+                                </Button>
+
+                                <Button size="sm" variant="outline" onClick={() => openEditLessonModal(lesson)}>
+                                  <Edit3 className="size-3.5" /> تعديل
+                                </Button>
+
+                                {!isOwner && (
+                                  <Button
+                                    size="sm"
+                                    variant="sage"
+                                    loading={lessonActionMut.isPending}
+                                    onClick={() => lessonActionMut.mutate({ action: 'submit', lessonId: lesson.id })}
+                                  >
+                                    <Send className="size-3.5" /> إرسال للمراجعة
+                                  </Button>
+                                )}
+                              </>
+                            )}
+
+                            {isOwner &&
+                              (lesson.status === 'DRAFT' ||
+                                lesson.status === 'REJECTED' ||
+                                lesson.status === 'PENDING_REVIEW') && (
+                                <Button
+                                  size="sm"
+                                  variant="sage"
+                                  loading={lessonActionMut.isPending}
+                                  onClick={() =>
+                                    lessonActionMut.mutate({ action: 'direct-publish', lessonId: lesson.id })
+                                  }
+                                >
+                                  <Rocket className="size-3.5" /> اعتماد ونشر مباشر
+                                </Button>
+                              )}
+
+                            {isOwner && lesson.status === 'APPROVED' && (
                               <Button
                                 size="sm"
-                                variant="sage"
-                                onClick={() => lessonActionMut.mutate({ action: 'submit', lessonId: lesson.id })}
+                                variant="primary"
+                                loading={lessonActionMut.isPending}
+                                onClick={() => lessonActionMut.mutate({ action: 'publish', lessonId: lesson.id })}
                               >
-                                <Send className="size-3.5" /> إرسال للمراجعة
+                                نشر الحصة
                               </Button>
-                            </>
-                          )}
-                          {isOwner && lesson.status === 'PENDING_REVIEW' && (
-                            <Button
-                              size="sm"
-                              variant="sage"
-                              onClick={() => lessonActionMut.mutate({ action: 'approve', lessonId: lesson.id })}
-                            >
-                              اعتماد
-                            </Button>
-                          )}
-                          {isOwner && lesson.status === 'APPROVED' && (
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              onClick={() => lessonActionMut.mutate({ action: 'publish', lessonId: lesson.id })}
-                            >
-                              نشر الحصة
-                            </Button>
-                          )}
-                          {isOwner && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              aria-label="أرشفة الحصة"
-                              onClick={() => lessonActionMut.mutate({ action: 'delete', lessonId: lesson.id })}
-                            >
-                              <Trash2 className="size-3.5 text-[var(--color-danger)]" />
-                            </Button>
-                          )}
-                        </div>
-                      </li>
-                    ))}
+                            )}
+
+                            {isOwner && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label="أرشفة الحصة"
+                                onClick={() => lessonActionMut.mutate({ action: 'delete', lessonId: lesson.id })}
+                              >
+                                <Trash2 className="size-3.5 text-[var(--color-danger)]" />
+                              </Button>
+                            )}
+                          </div>
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </Card>
@@ -1024,23 +1352,24 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
         </div>
       )}
 
-      {/* Add Lesson Modal */}
+      {/* Add / Edit Lesson Modal (`LessonDeliveryType`: VIDEO | READING | MIXED) */}
       <Modal
         open={Boolean(lessonModalSecId)}
-        onClose={() => setLessonModalSecId(null)}
-        title="إضافة حصة جديدة للمنهج"
+        onClose={closeLessonModal}
+        title={editingLesson ? `تعديل الحصة: ${editingLesson.title}` : 'إضافة حصة جديدة للمنهج'}
+        maxWidthClass="sm:max-w-2xl"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setLessonModalSecId(null)}>
+            <Button variant="ghost" onClick={closeLessonModal}>
               إلغاء
             </Button>
             <Button
               variant="primary"
-              loading={createLessonMut.isPending}
+              loading={saveLessonMut.isPending}
               disabled={!lessonTitle.trim()}
-              onClick={() => createLessonMut.mutate()}
+              onClick={() => saveLessonMut.mutate()}
             >
-              إنشاء الحصة
+              {editingLesson ? 'حفظ التعديلات' : 'إنشاء الحصة'}
             </Button>
           </>
         }
@@ -1053,33 +1382,76 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
             onChange={(e) => setLessonTitle(e.target.value)}
             placeholder="مثال: شرح قانون كيرشوف الثاني مع حل مسائل"
           />
+
+          <Select
+            label="نوع تقديم الحصة (Lesson Delivery Type)"
+            value={lessonDeliveryType}
+            onChange={(e) => setLessonDeliveryType(e.target.value as LessonDeliveryType)}
+          >
+            <option value="VIDEO">{LESSON_DELIVERY_LABELS.VIDEO}</option>
+            <option value="READING">{LESSON_DELIVERY_LABELS.READING}</option>
+            <option value="MIXED">{LESSON_DELIVERY_LABELS.MIXED}</option>
+          </Select>
+
           <Textarea
-            label="ملخص الحصة"
+            label="ملخص الحصة القصير"
             value={lessonDesc}
             onChange={(e) => setLessonDesc(e.target.value)}
+            rows={2}
           />
-          <Select
-            label="ربط بفيديو من مكتبة الديوان (اختياري)"
-            value={lessonVideoAssetId}
-            onChange={(e) => setLessonVideoAssetId(e.target.value)}
-          >
-            <option value="">بدون فيديو (درس ملازم فقط)</option>
-            {(videosQ.data?.items ?? []).map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.title} ({v.status})
-              </option>
-            ))}
-          </Select>
-          <div className="grid gap-3 sm:grid-cols-2 items-center">
-            <Input
-              label="حد المشاهدات (اختياري)"
-              type="number"
-              min={1}
-              value={lessonMaxViews}
-              onChange={(e) => setLessonMaxViews(e.target.value)}
-              placeholder="مثال: 5"
+
+          {lessonDeliveryType !== 'READING' && (
+            <div className="space-y-2">
+              <Select
+                label="ربط بفيديو من مكتبة الديوان (يجب أن يكون READY قبل النشر)"
+                value={lessonVideoAssetId}
+                onChange={(e) => setLessonVideoAssetId(e.target.value)}
+              >
+                <option value="">اختر فيديو من مكتبة الديوان...</option>
+                {(videosQ.data?.items ?? []).map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.title} ({v.status === 'READY' ? `جاهز • ${formatDuration(v.durationSec)}` : v.status})
+                  </option>
+                ))}
+              </Select>
+              {canUploadVideo && (
+                <p className="text-xs text-[var(--color-muted)]">
+                  لم ترفع الفيديو بعد؟ افتح{' '}
+                  <Link to={videoLibraryPath} className="font-bold text-[var(--color-royal)] hover:underline">
+                    مكتبة الفيديوهات
+                  </Link>{' '}
+                  لرفع ملف MP4 أو WebM وفحصه خادميًا.
+                </p>
+              )}
+            </div>
+          )}
+
+          {(lessonDeliveryType === 'READING' || lessonDeliveryType === 'MIXED') && (
+            <Textarea
+              label={
+                lessonDeliveryType === 'READING'
+                  ? 'النص التعليمي لدرس القراءة (يتطلب نصًا هنا أو رفع ملزمة PDF واحدة على الأقل قبل النشر)'
+                  : 'المحتوى النصي المصاحب للفيديو (إلزامي للحصة المدمجة أو أرفق ملزمة PDF)'
+              }
+              rows={5}
+              value={lessonContentText}
+              onChange={(e) => setLessonContentText(e.target.value)}
+              placeholder="اكتب الشرح النصي، القوانين، أو خطوات المراجعة لدرس القراءة..."
             />
-            <label className="flex items-center gap-2 pt-5 text-sm font-bold text-[var(--color-navy)] cursor-pointer">
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2 items-center">
+            {lessonDeliveryType !== 'READING' && (
+              <Input
+                label="حد المشاهدات للفيديو (اختياري)"
+                type="number"
+                min={1}
+                value={lessonMaxViews}
+                onChange={(e) => setLessonMaxViews(e.target.value)}
+                placeholder="مثال: 5"
+              />
+            )}
+            <label className="flex items-center gap-2 pt-3 text-sm font-bold text-[var(--color-navy)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={lessonFreePreview}
@@ -1091,92 +1463,136 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
         </div>
       </Modal>
 
-      {/* Direct Video Upload Ticket Modal (`MED-003`) */}
-      <Modal
-        open={videoModalOpen}
-        onClose={() => setVideoModalOpen(false)}
-        title="تذكرة رفع فيديو مباشر لمزود البث (MED-003)"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setVideoModalOpen(false)}>
-              إغلاق
-            </Button>
-            <Button
-              variant="sage"
-              loading={videoTicketMut.isPending}
-              disabled={!videoTitle.trim()}
-              onClick={() => videoTicketMut.mutate()}
-            >
-              <Upload className="size-4" /> إصدار تذكرة الرفع المباشر
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <p className="text-xs text-[var(--color-muted)] leading-relaxed">
-            يتم رفع ملفات الفيديو مباشرة من المتصفح إلى مزود البث المعتمد (Bunny Stream) دون المرور بخادم Spring Boot لحماية الأداء والكوتة.
-          </p>
-          <Input
-            label="اسم ملف المحاضرة"
-            required
-            value={videoTitle}
-            onChange={(e) => setVideoTitle(e.target.value)}
-            placeholder="مثال: المحاضرة الرابعة — توصيل المقاومات"
-          />
-          {mintedTicket && (
-            <Alert tone="success" title={`تذكرة الرفع جاهزة (${mintedTicket.provider})`}>
-              <p className="text-xs">معرّف الأصل: <code className="ltr font-bold">{mintedTicket.assetId}</code></p>
-              <p className="text-xs break-all mt-1">رابط الرفع المباشر: <code className="ltr">{mintedTicket.uploadUrl}</code></p>
-              <p className="text-xs mt-1">تنتهي الصلاحية: {formatDate(mintedTicket.expiresAt, true)}</p>
-            </Alert>
-          )}
-        </div>
-      </Modal>
-
-      {/* Add Attachment Modal */}
+      {/* Multipart PDF Attachment Modal (`ISS-05B` — Replaces manual `fileKey` input) */}
       <Modal
         open={Boolean(attLesson)}
         onClose={() => setAttLesson(null)}
-        title={`إضافة ملزمة إلى: ${attLesson?.title ?? ''}`}
+        title={`ملازم وملفات PDF الخاصة بالحصة: ${attLesson?.title ?? ''}`}
+        maxWidthClass="sm:max-w-xl"
         footer={
           <>
             <Button variant="ghost" onClick={() => setAttLesson(null)}>
-              إلغاء
+              إغلاق
             </Button>
-            <Button
-              variant="primary"
-              loading={addAttMut.isPending}
-              disabled={!attName.trim() || !attKey.trim()}
-              onClick={() => addAttMut.mutate()}
-            >
-              ربط الملزمة
-            </Button>
+            {(attLesson?.status === 'DRAFT' || attLesson?.status === 'REJECTED') && (
+              <Button
+                variant="primary"
+                loading={uploadPdfMut.isPending}
+                disabled={!attFile}
+                onClick={() => uploadPdfMut.mutate()}
+              >
+                <Upload className="size-4" /> رفع وحفظ الملزمة (PDF)
+              </Button>
+            )}
           </>
         }
       >
         <div className="space-y-4">
-          <Input
-            label="اسم الملزمة الظاهر للطلاب"
-            required
-            value={attName}
-            onChange={(e) => setAttName(e.target.value)}
-            placeholder="مثال: ملزمة_قانون_أوم_2026.pdf"
-          />
-          <Input
-            label="مفتاح الملف المخزّن (fileKey)"
-            required
-            value={attKey}
-            onChange={(e) => setAttKey(e.target.value)}
-            placeholder="مثال: attachments/physics/ohm-2026.pdf"
-            className="ltr"
-          />
+          {/* Existing Attachments List */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-extrabold text-[var(--color-navy)]">
+              الملازم المرفقة حاليًا ({formatNumber(attLesson?.attachments?.length ?? 0)})
+            </h3>
+            {(attLesson?.attachments?.length ?? 0) === 0 ? (
+              <p className="text-xs text-[var(--color-muted)]">لا توجد ملازم مرفوعة لهذه الحصة بعد.</p>
+            ) : (
+              <ul className="space-y-2">
+                {attLesson!.attachments.map((att) => (
+                  <li
+                    key={att.id}
+                    className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-warm)] px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-[var(--color-navy)] truncate">{att.fileName}</p>
+                      <p className="text-[var(--color-muted)]">{formatAttachmentBytes(att.sizeBytes)}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handlePreviewTeacherAttachment(attLesson!.id, att.id)}
+                      >
+                        <ExternalLink className="size-3.5" /> معاينة
+                      </Button>
+                      {(attLesson!.status === 'DRAFT' || attLesson!.status === 'REJECTED') && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={removePdfMut.isPending}
+                          onClick={() =>
+                            removePdfMut.mutate({ lessonId: attLesson!.id, attachmentId: att.id })
+                          }
+                        >
+                          <Trash2 className="size-3.5 text-[var(--color-danger)]" />
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Upload New PDF (allowed on DRAFT or REJECTED lessons) */}
+          {(attLesson?.status === 'DRAFT' || attLesson?.status === 'REJECTED') && (
+            <div className="border-t border-[var(--color-line)] pt-4 space-y-3">
+              <Input
+                label="عنوان الملزمة الظاهر للطلاب (اختياري — يُؤخذ اسم الملف تلقائيًا عند تركه فارغًا)"
+                value={attTitle}
+                onChange={(e) => setAttTitle(e.target.value)}
+                placeholder="مثال: ملزمة قانون أوم المسائل المحلولة"
+              />
+
+              <div className="rounded-xl border-2 border-dashed border-[var(--color-line)] bg-[var(--color-parchment)]/40 p-4 text-center space-y-2">
+                <input
+                  ref={pdfInputRef}
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  aria-label="اختيار ملف ملزمة PDF"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const picked = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!picked) return
+                    const invalid = validatePdfFileClientSide(picked)
+                    if (invalid) {
+                      setAttFile(null)
+                      setAttErr(invalid)
+                      return
+                    }
+                    setAttErr(null)
+                    setAttFile(picked)
+                  }}
+                />
+                <FileText className="size-7 mx-auto text-[var(--color-navy)]" />
+                <p className="text-xs font-bold text-[var(--color-navy)]">
+                  اختر ملف PDF من جهازك (حتى ٢٥ ميجابايت — يتم فحص توقيع PDF والتخزين الخاص خادميًا)
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => pdfInputRef.current?.click()}
+                >
+                  اختيار ملف PDF
+                </Button>
+                {attFile && (
+                  <p className="text-xs font-semibold text-[var(--color-sage-dark)] pt-1">
+                    الملف المختار: {attFile.name} ({formatAttachmentBytes(attFile.size)})
+                  </p>
+                )}
+              </div>
+
+              {attErr && <Alert tone="danger">{attErr}</Alert>}
+            </div>
+          )}
         </div>
       </Modal>
     </div>
   )
 }
 
-/* ==================== T-03: LEARNING PATHS («المسارات التعليمية» — CAT-004) ==================== */
+/* ==================== T-03: LEARNING PATHS («المسارات التعليمية» — CAT-004 / ISS-11.2) ==================== */
 export function TeacherPathsPage({ isModeratorMode = false }: { isModeratorMode?: boolean }) {
   const { user, hasPermission } = useAuth()
   const qc = useQueryClient()
@@ -1239,14 +1655,26 @@ export function TeacherPathsPage({ isModeratorMode = false }: { isModeratorMode?
   })
 
   const workflowMut = useMutation({
-    mutationFn: ({ pathId, action }: { pathId: string; action: 'submit' | 'approve' | 'publish' | 'archive' }) => {
+    mutationFn: ({
+      pathId,
+      action,
+    }: {
+      pathId: string
+      action: 'submit' | 'approve' | 'publish' | 'direct-publish' | 'archive'
+    }) => {
       if (action === 'submit') return teacherContentApi.submitLearningPath(pathId)
       if (action === 'approve') return teacherContentApi.approveLearningPath(pathId)
       if (action === 'publish') return teacherContentApi.publishLearningPath(pathId)
+      if (action === 'direct-publish') return teacherContentApi.directPublishLearningPath(pathId)
       return teacherContentApi.archiveLearningPath(pathId)
     },
-    onSuccess: () => {
-      toast('تم تحديث حالة المسار التعليمي.', 'success')
+    onSuccess: (_, vars) => {
+      toast(
+        vars.action === 'direct-publish'
+          ? 'تم اعتماد المسار التعليمي ونشره للطلاب مباشرة!'
+          : 'تم تحديث حالة المسار التعليمي.',
+        'success',
+      )
       refresh()
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
@@ -1307,16 +1735,22 @@ export function TeacherPathsPage({ isModeratorMode = false }: { isModeratorMode?
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  {(p.status === 'DRAFT' || p.status === 'REJECTED') && (
+                  {(p.status === 'DRAFT' || p.status === 'REJECTED') && !isOwner && (
                     <Button size="sm" variant="sage" onClick={() => workflowMut.mutate({ pathId: p.id, action: 'submit' })}>
                       إرسال للمراجعة
                     </Button>
                   )}
-                  {isOwner && p.status === 'PENDING_REVIEW' && (
-                    <Button size="sm" variant="sage" onClick={() => workflowMut.mutate({ pathId: p.id, action: 'approve' })}>
-                      اعتماد المسار
-                    </Button>
-                  )}
+                  {isOwner &&
+                    (p.status === 'DRAFT' || p.status === 'REJECTED' || p.status === 'PENDING_REVIEW') && (
+                      <Button
+                        size="sm"
+                        variant="sage"
+                        loading={workflowMut.isPending}
+                        onClick={() => workflowMut.mutate({ pathId: p.id, action: 'direct-publish' })}
+                      >
+                        <CheckCircle2 className="size-3.5" /> اعتماد ونشر مباشر
+                      </Button>
+                    )}
                   {isOwner && p.status === 'APPROVED' && (
                     <Button size="sm" variant="primary" onClick={() => workflowMut.mutate({ pathId: p.id, action: 'publish' })}>
                       نشر المسار

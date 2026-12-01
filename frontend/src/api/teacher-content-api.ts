@@ -1,11 +1,17 @@
 import { http } from './http'
 import type { QuestionType } from './student-assessments-api'
-import type { AssessmentKind, ExamResultPolicy, ExamWindowState } from './student-learning-api'
+import type {
+  AssessmentKind,
+  AttachmentDownloadTicketDto,
+  ExamResultPolicy,
+  ExamWindowState,
+} from './student-learning-api'
 import {
   normalizePage,
   toBackendPageParams,
   type BackendPageResponse,
   type GradeLevel,
+  type LessonDeliveryType,
   type NormalizedPage,
   type PublishStatus,
   type SpringDataPage,
@@ -139,11 +145,14 @@ export interface TeacherLessonDto {
   sectionId: string
   title: string
   description: string | null
+  deliveryType?: LessonDeliveryType
+  contentText?: string | null
+  thumbnailKey?: string | null
   sortOrder: number
   freePreview: boolean
   maxViews: number | null
   videoAssetId: string | null
-  videoStatus: 'UPLOADING' | 'PROCESSING' | 'READY' | 'FAILED' | string | null
+  videoStatus: 'UPLOADING' | 'PROCESSING' | 'READY' | 'FAILED' | 'CANCELED' | string | null
   videoDurationSec: number | null
   status: PublishStatus
   reviewNote: string | null
@@ -156,6 +165,8 @@ export interface TeacherLessonDto {
 export interface CreateLessonPayload {
   title: string
   description?: string
+  deliveryType?: LessonDeliveryType
+  contentText?: string | null
   sortOrder?: number
   freePreview?: boolean
   maxViews?: number | null
@@ -165,6 +176,9 @@ export interface CreateLessonPayload {
 export interface UpdateLessonPayload {
   title?: string
   description?: string
+  deliveryType?: LessonDeliveryType
+  contentText?: string | null
+  clearContentText?: boolean
   freePreview?: boolean
   maxViews?: number | null
   clearMaxViews?: boolean
@@ -178,8 +192,17 @@ export interface VideoUploadTicketDto {
   provider: string
   providerVideoId: string
   uploadUrl: string
+  protocol?: 'TUS' | 'DIRECT_PUT' | string
   expiresAt: string
   uploadHeaders: Record<string, string> | null
+}
+
+export interface TeacherVideoPreviewDto {
+  assetId: string
+  provider: string
+  playbackUrl: string
+  expiresAt: string
+  durationSec: number | null
 }
 
 export interface VideoAssetDto {
@@ -188,8 +211,10 @@ export interface VideoAssetDto {
   provider: string
   providerVideoId: string
   title: string
-  status: 'UPLOADING' | 'PROCESSING' | 'READY' | 'FAILED' | string
+  status: 'UPLOADING' | 'PROCESSING' | 'READY' | 'FAILED' | 'CANCELED' | string
   durationSec: number | null
+  codec?: string | null
+  sizeBytes?: number | null
   failureReason: string | null
   uploadedBy: string
   createdAt: string
@@ -268,12 +293,22 @@ export interface QuestionOptionDto {
   sortOrder: number
 }
 
+export interface QuestionImageUploadDto {
+  imageKey: string
+  imageUrl: string
+  contentType: string
+  width: number
+  height: number
+  sizeBytes: number
+}
+
 export interface TeacherQuestionDto {
   id: string
   teacherId: string
   type: QuestionType
   prompt: string
   imageKey: string | null
+  imageUrl?: string | null
   marks: number
   explanation: string | null
   explanationPolicy: ExplanationPolicy
@@ -336,6 +371,7 @@ export interface TeacherExamQuestionDto {
   type: QuestionType
   text: string
   imageKey: string | null
+  imageUrl?: string | null
   marks: number
   explanation: string | null
   sortOrder: number
@@ -417,6 +453,19 @@ export const teacherContentApi = {
     return http.post<TeacherCourseDto>(`/teacher/courses/${courseId}/publish`, {})
   },
 
+  directPublishCourse(courseId: string, note?: string) {
+    return http.post<TeacherCourseDto>(
+      `/teacher/courses/${courseId}/direct-publish`,
+      note ? { note } : {},
+    )
+  },
+
+  uploadCourseCover(courseId: string, file: File) {
+    const fd = new FormData()
+    fd.append('file', file)
+    return http.post<TeacherCourseDto>(`/teacher/courses/${courseId}/cover`, fd)
+  },
+
   archiveCourse(courseId: string) {
     return http.patch<TeacherCourseDto>(`/teacher/courses/${courseId}/archive`, {})
   },
@@ -485,6 +534,32 @@ export const teacherContentApi = {
     )
   },
 
+  uploadLessonPdfAttachment(courseId: string, lessonId: string, file: File, title?: string) {
+    const fd = new FormData()
+    fd.append('file', file)
+    return http.post<LessonAttachmentDto>(
+      `/teacher/courses/${courseId}/lessons/${lessonId}/attachments/upload`,
+      fd,
+      { query: { title: title?.trim() || undefined } },
+    )
+  },
+
+  mintTeacherAttachmentTicket(courseId: string, lessonId: string, attachmentId: string) {
+    return http.post<AttachmentDownloadTicketDto>(
+      `/teacher/courses/${courseId}/lessons/${lessonId}/attachments/${attachmentId}/ticket`,
+      {},
+    )
+  },
+
+  uploadLessonThumbnail(courseId: string, lessonId: string, file: File) {
+    const fd = new FormData()
+    fd.append('file', file)
+    return http.post<TeacherLessonDto>(
+      `/teacher/courses/${courseId}/lessons/${lessonId}/thumbnail`,
+      fd,
+    )
+  },
+
   removeLessonAttachment(courseId: string, lessonId: string, attachmentId: string) {
     return http.del<void>(`/teacher/courses/${courseId}/lessons/${lessonId}/attachments/${attachmentId}`)
   },
@@ -513,16 +588,39 @@ export const teacherContentApi = {
     return http.post<TeacherLessonDto>(`/teacher/courses/${courseId}/lessons/${lessonId}/publish`, {})
   },
 
+  directPublishLesson(courseId: string, lessonId: string, note?: string) {
+    return http.post<TeacherLessonDto>(
+      `/teacher/courses/${courseId}/lessons/${lessonId}/direct-publish`,
+      note ? { note } : {},
+    )
+  },
+
   softDeleteLesson(courseId: string, lessonId: string) {
     return http.del<TeacherLessonDto>(`/teacher/courses/${courseId}/lessons/${lessonId}`)
   },
 
-  /* Direct Video Upload (`MED-003`) */
+  /* Direct Video Upload (`MED-003` / Wave 04 `ISS-05B`) */
   requestVideoUploadTicket(title: string, expectedSizeBytes?: number) {
     return http.post<VideoUploadTicketDto>('/teacher/videos/uploads', {
       title,
       expectedSizeBytes: expectedSizeBytes || 50_000_000,
     })
+  },
+
+  retryVideoUpload(assetId: string, expectedSizeBytes?: number) {
+    return http.post<VideoUploadTicketDto>(
+      `/teacher/videos/${assetId}/retry-upload`,
+      {},
+      { query: { expectedSizeBytes } },
+    )
+  },
+
+  cancelVideoUpload(assetId: string) {
+    return http.post<VideoAssetDto>(`/teacher/videos/${assetId}/cancel-upload`, {})
+  },
+
+  previewVideo(assetId: string) {
+    return http.post<TeacherVideoPreviewDto>(`/teacher/videos/${assetId}/preview-playback`, {})
   },
 
   async listVideos(uiPage = 1, pageSize = 30): Promise<NormalizedPage<VideoAssetDto>> {
@@ -582,6 +680,13 @@ export const teacherContentApi = {
     return http.patch<TeacherLearningPathDto>(`/teacher/learning-paths/${pathId}/publish`, {})
   },
 
+  directPublishLearningPath(pathId: string, note?: string) {
+    return http.post<TeacherLearningPathDto>(
+      `/teacher/learning-paths/${pathId}/direct-publish`,
+      note ? { note } : {},
+    )
+  },
+
   archiveLearningPath(pathId: string) {
     return http.patch<TeacherLearningPathDto>(`/teacher/learning-paths/${pathId}/archive`, {})
   },
@@ -628,6 +733,12 @@ export const teacherContentApi = {
 
   createQuestion(payload: CreateQuestionPayload) {
     return http.post<TeacherQuestionDto>('/teacher/questions', payload)
+  },
+
+  uploadQuestionImage(file: File) {
+    const fd = new FormData()
+    fd.append('file', file)
+    return http.post<QuestionImageUploadDto>('/teacher/questions/images', fd)
   },
 
   archiveQuestion(questionId: string) {

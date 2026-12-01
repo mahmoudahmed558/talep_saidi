@@ -34,6 +34,7 @@ public class UserLifecycleService {
     private final UserRepository userRepository;
     private final ActiveSessionStore activeSessionStore;
     private final AuditTrailPublisher auditTrailPublisher;
+    private final com.elsaidi.TalebSaidi.media.application.MediaImageStorageService mediaImageStorageService;
 
     @Transactional
     public UserAccountView createPendingAccount(
@@ -117,7 +118,8 @@ public class UserLifecycleService {
                         u.getFullName(),
                         PhoneNormalizer.maskSafe(u.getPhone()),
                         u.getRole(),
-                        u.getStatus()))
+                        u.getStatus(),
+                        u.getAvatarKey()))
                 .collect(Collectors.toMap(UserSummaryView::id, Function.identity()));
     }
 
@@ -227,6 +229,72 @@ public class UserLifecycleService {
         return toView(saved);
     }
 
+    /**
+     * Uploads and replaces the authenticated user's profile avatar (Wave 04 — ISS-08).
+     * Allowed strictly for {@code STUDENT}, {@code TEACHER}, {@code MODERATOR}, and {@code SUPPORT};
+     * {@code SUPER_ADMIN} is explicitly forbidden (403 SEC-002).
+     */
+    @Transactional
+    public UserAccountView uploadOwnAvatar(UUID userId, byte[] rawBytes, String declaredContentType) {
+        User user = findUserOrThrow(userId);
+        if (user.getRole() != UserRole.STUDENT
+                && user.getRole() != UserRole.TEACHER
+                && user.getRole() != UserRole.MODERATOR
+                && user.getRole() != UserRole.SUPPORT) {
+            throw new BusinessException(
+                    ErrorCode.ACCESS_DENIED,
+                    "Avatar upload is strictly restricted to STUDENT, TEACHER, MODERATOR, and SUPPORT roles"
+            );
+        }
+        String previousKey = user.getAvatarKey();
+        com.elsaidi.TalebSaidi.media.application.MediaImageStorageService.StoredImageInfo stored =
+                mediaImageStorageService.storePublicImage(
+                        com.elsaidi.TalebSaidi.media.application.MediaImageStorageService.PublicImageCategory.AVATARS,
+                        user.getId(),
+                        rawBytes,
+                        declaredContentType
+                );
+        user.updateAvatarKey(stored.storageKey());
+        User saved = userRepository.saveAndFlush(user);
+        if (previousKey != null && !previousKey.equals(stored.storageKey())) {
+            mediaImageStorageService.deleteByKeyIfExists(previousKey);
+        }
+        auditTrailPublisher.publish(
+                "USER_AVATAR_UPDATED",
+                "USER",
+                saved.getId().toString(),
+                Map.of("role", saved.getRole().name(), "sizeBytes", stored.sizeBytes())
+        );
+        return toView(saved);
+    }
+
+    @Transactional
+    public UserAccountView removeOwnAvatar(UUID userId) {
+        User user = findUserOrThrow(userId);
+        if (user.getRole() != UserRole.STUDENT
+                && user.getRole() != UserRole.TEACHER
+                && user.getRole() != UserRole.MODERATOR
+                && user.getRole() != UserRole.SUPPORT) {
+            throw new BusinessException(
+                    ErrorCode.ACCESS_DENIED,
+                    "Avatar management is strictly restricted to STUDENT, TEACHER, MODERATOR, and SUPPORT roles"
+            );
+        }
+        String previousKey = user.getAvatarKey();
+        user.updateAvatarKey(null);
+        User saved = userRepository.saveAndFlush(user);
+        if (previousKey != null) {
+            mediaImageStorageService.deleteByKeyIfExists(previousKey);
+        }
+        auditTrailPublisher.publish(
+                "USER_AVATAR_REMOVED",
+                "USER",
+                saved.getId().toString(),
+                Map.of("role", saved.getRole().name())
+        );
+        return toView(saved);
+    }
+
     private User findUserOrThrow(UUID userId) {
         return userRepository.findWithProfileById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
@@ -260,7 +328,8 @@ public class UserLifecycleService {
                 user.getPhoneVerifiedAt(),
                 user.getCreatedAt(),
                 user.getUpdatedAt(),
-                profileView
+                profileView,
+                user.getAvatarKey()
         );
     }
 }

@@ -59,6 +59,7 @@ public class QuestionBankService {
     private final TeacherScope teacherScope;
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
     private final AuditTrailPublisher auditTrailPublisher;
+    private final com.elsaidi.TalebSaidi.media.application.MediaImageStorageService mediaImageStorageService;
 
     @Transactional
     public QuestionView createQuestion(CreateQuestionRequest request) {
@@ -66,6 +67,7 @@ public class QuestionBankService {
         UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.QUESTION_WRITE);
         AuthenticatedUser actor = requireAuthenticatedActor();
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+        validateQuestionImageKeyOwnership(effectiveTeacherId, request.imageKey());
 
         Question question = Question.create(
                 effectiveTeacherId,
@@ -167,6 +169,7 @@ public class QuestionBankService {
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
 
         Question question = findScopedOrThrow(questionId, effectiveTeacherId);
+        validateQuestionImageKeyOwnership(effectiveTeacherId, request.imageKey());
         if (request.expectedVersion() != null && !Objects.equals(question.getVersion(), request.expectedVersion())) {
             throw new BusinessException(
                     ErrorCode.CONCURRENCY_CONFLICT,
@@ -275,6 +278,51 @@ public class QuestionBankService {
                 .toList();
     }
 
+    @Transactional
+    public com.elsaidi.TalebSaidi.assessment.api.QuestionImageUploadView uploadQuestionImage(
+            byte[] rawBytes,
+            String declaredContentType) {
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.QUESTION_WRITE);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        com.elsaidi.TalebSaidi.media.application.MediaImageStorageService.StoredImageInfo stored =
+                mediaImageStorageService.storeRestrictedQuestionImage(effectiveTeacherId, rawBytes, declaredContentType);
+
+        auditTrailPublisher.publish(
+                "QUESTION_IMAGE_UPLOADED",
+                "QUESTION_IMAGE",
+                stored.storageKey(),
+                Map.of("teacherId", effectiveTeacherId.toString(), "sizeBytes", stored.sizeBytes())
+        );
+
+        return new com.elsaidi.TalebSaidi.assessment.api.QuestionImageUploadView(
+                stored.storageKey(),
+                stored.url(),
+                stored.contentType(),
+                stored.width(),
+                stored.height(),
+                stored.sizeBytes()
+        );
+    }
+
+    private void validateQuestionImageKeyOwnership(UUID effectiveTeacherId, String imageKey) {
+        if (imageKey == null || imageKey.isBlank()) {
+            return;
+        }
+        String trimmed = imageKey.trim();
+        if (trimmed.contains("..") || trimmed.contains("\\")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Question image key contains illegal path characters");
+        }
+        if (trimmed.startsWith("private/")) {
+            String requiredPrefix = "private/questions/" + effectiveTeacherId + "/";
+            if (!trimmed.startsWith(requiredPrefix)) {
+                throw new BusinessException(
+                        ErrorCode.TENANT_ACCESS_DENIED,
+                        "Question image key does not belong to the authenticated teacher space");
+            }
+        }
+    }
+
     private QuestionView toView(Question q) {
         List<QuestionOptionView> optionViews = q.getOptions().stream()
                 .map(o -> new QuestionOptionView(o.getId(), o.getText(), o.isCorrect(), o.getSortOrder()))
@@ -285,6 +333,7 @@ public class QuestionBankService {
                 q.getType(),
                 q.getText(),
                 q.getImageKey(),
+                mediaImageStorageService.resolveImageUrl(q.getImageKey()),
                 q.getMarks(),
                 q.getExplanation(),
                 q.getExplanationPolicy(),

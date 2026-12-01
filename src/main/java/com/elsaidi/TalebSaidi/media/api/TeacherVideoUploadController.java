@@ -18,21 +18,18 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
 /**
- * Tenant-scoped video management API for teachers and assistants (MED-003).
- *
- * <p>Restricted strictly to authenticated teachers and authorized moderators holding {@code VIDEO_UPLOAD}.
- * Direct upload tickets permit the browser to upload directly to the video infrastructure without
- * passing video payloads through the application server.</p>
+ * Tenant-scoped video management API for teachers and assistants (MED-003, Wave 04 ISS-05B).
  */
 @RestController
 @RequestMapping("/api/v1/teacher/videos")
 @RequiredArgsConstructor
-@Tag(name = "Teacher Video Assets", description = "Direct upload tickets and video asset management for teacher space")
+@Tag(name = "Teacher Video Assets", description = "Direct upload tickets, retry/cancel, preview, and video asset management")
 public class TeacherVideoUploadController {
 
     private final MediaUploadService mediaUploadService;
@@ -45,6 +42,32 @@ public class TeacherVideoUploadController {
         VideoUploadTicketView ticketView = mediaUploadService.requestDirectUpload(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Direct video upload ticket created successfully", ticketView));
+    }
+
+    @PostMapping("/{assetId}/retry-upload")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('VIDEO_UPLOAD')")
+    @Operation(summary = "Re-issue upload ticket for a FAILED, CANCELED, or stalled UPLOADING video asset without duplicating the asset")
+    public ResponseEntity<ApiResponse<VideoUploadTicketView>> retryDirectUpload(
+            @PathVariable UUID assetId,
+            @RequestParam(value = "expectedSizeBytes", required = false) Long expectedSizeBytes) {
+        VideoUploadTicketView ticket = mediaUploadService.retryDirectUpload(assetId, expectedSizeBytes);
+        return ResponseEntity.ok(ApiResponse.success("Video upload retry ticket issued successfully", ticket));
+    }
+
+    @PostMapping("/{assetId}/cancel-upload")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('VIDEO_UPLOAD')")
+    @Operation(summary = "Cancel an in-flight video upload and clean partial storage")
+    public ResponseEntity<ApiResponse<VideoAssetView>> cancelDirectUpload(@PathVariable UUID assetId) {
+        VideoAssetView canceled = mediaUploadService.cancelDirectUpload(assetId);
+        return ResponseEntity.ok(ApiResponse.success("Video upload canceled successfully", canceled));
+    }
+
+    @PostMapping("/{assetId}/preview-playback")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and (@scope.canManageCurrentSpace('VIDEO_UPLOAD') or @scope.canManageCurrentSpace('CONTENT_WRITE'))")
+    @Operation(summary = "Mint short-lived preview playback URL for a READY video asset in the teacher's library")
+    public ResponseEntity<ApiResponse<TeacherVideoPreviewView>> previewVideo(@PathVariable UUID assetId) {
+        TeacherVideoPreviewView preview = mediaUploadService.mintTeacherPreview(assetId);
+        return ResponseEntity.ok(ApiResponse.success("Video preview playback authorized", preview));
     }
 
     @GetMapping

@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * Spring configuration selecting the active {@link VideoProvider} adapter based on {@code app.video.provider}
- * with fail-fast secret validation (MED-002, ADR-006).
+ * ({@code local}, {@code bunny}, or {@code mock}) with fail-fast secret validation (MED-002, ADR-006, Wave 04).
  */
 @Slf4j
 @Configuration
@@ -22,10 +22,17 @@ public class VideoProviderConfig {
     @Primary
     public VideoProvider primaryVideoProvider(
             AppProperties appProperties,
+            LocalVideoProvider localVideoProvider,
             MockVideoProvider mockVideoProvider,
             BunnyStreamVideoProvider bunnyStreamVideoProvider
     ) {
         String configured = appProperties.getVideo().getProvider();
+        if (LocalVideoProvider.PROVIDER_NAME.equalsIgnoreCase(configured)) {
+            log.info("[VIDEO_CONFIG] Active VideoProvider resolved to: local (storagePath={}, baseUrl={})",
+                    appProperties.getVideo().getLocalStoragePath(),
+                    appProperties.getVideo().getLocalBaseUrl());
+            return localVideoProvider;
+        }
         if (BunnyStreamVideoProvider.PROVIDER_NAME.equalsIgnoreCase(configured)) {
             validateBunnyConfiguration(appProperties.getVideo().getBunny());
             log.info("[VIDEO_CONFIG] Active VideoProvider resolved to: bunny (libraryId={}, cdnHost={})",
@@ -38,7 +45,23 @@ public class VideoProviderConfig {
             return mockVideoProvider;
         }
         throw new IllegalStateException("Unsupported app.video.provider value: '" + configured
-                + "'. Supported values are 'bunny' and 'mock'.");
+                + "'. Supported values are 'local', 'bunny', and 'mock'.");
+    }
+
+    /**
+     * Backwards-compatible overload preserved for existing unit tests.
+     */
+    public VideoProvider primaryVideoProvider(
+            AppProperties appProperties,
+            MockVideoProvider mockVideoProvider,
+            BunnyStreamVideoProvider bunnyStreamVideoProvider
+    ) {
+        return primaryVideoProvider(
+                appProperties,
+                new LocalVideoProvider(appProperties),
+                mockVideoProvider,
+                bunnyStreamVideoProvider
+        );
     }
 
     static void validateBunnyConfiguration(AppProperties.VideoProperties.BunnyProperties bunny) {

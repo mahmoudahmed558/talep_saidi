@@ -23,11 +23,24 @@ public record UserAccountView(
         Instant phoneVerifiedAt,
         Instant createdAt,
         Instant updatedAt,
-        StudentProfileView studentProfile
+        StudentProfileView studentProfile,
+        String avatarKey
 ) {
-    /**
-     * Returns the PII-masked phone number for safe rendering in public UI or logging (D-012, D-018).
-     */
+    public UserAccountView(
+            UUID id,
+            String phone,
+            String email,
+            String fullName,
+            UserRole role,
+            UserStatus status,
+            Instant phoneVerifiedAt,
+            Instant createdAt,
+            Instant updatedAt,
+            StudentProfileView studentProfile
+    ) {
+        this(id, phone, email, fullName, role, status, phoneVerifiedAt, createdAt, updatedAt, studentProfile, null);
+    }
+
     public String maskedPhone() {
         return PhoneNormalizer.maskSafe(phone);
     }

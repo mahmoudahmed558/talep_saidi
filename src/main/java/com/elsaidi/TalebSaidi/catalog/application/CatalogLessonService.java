@@ -57,6 +57,11 @@ public class CatalogLessonService {
     private final LessonRepository lessonRepository;
     private final LessonAttachmentRepository attachmentRepository;
     private final VideoAssetCatalogGateway videoAssetCatalogGateway;
+    private final PrivateAttachmentStorage privateAttachmentStorage;
+    private final AttachmentMagicValidator attachmentMagicValidator;
+    private final SignedAttachmentService signedAttachmentService;
+    private final com.elsaidi.TalebSaidi.common.config.AppProperties appProperties;
+    private final com.elsaidi.TalebSaidi.media.application.MediaImageStorageService mediaImageStorageService;
     private final TeacherScope teacherScope;
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
     private final AuditTrailPublisher auditTrailPublisher;
@@ -95,6 +100,9 @@ public class CatalogLessonService {
                 actorUserId,
                 request.title(),
                 request.description(),
+                request.deliveryType(),
+                request.contentText(),
+                request.thumbnailKey(),
                 targetOrder,
                 isFreePreview,
                 request.maxViews(),
@@ -195,6 +203,10 @@ public class CatalogLessonService {
         lesson.updateDraftDetails(
                 request.title(),
                 request.description(),
+                request.deliveryType(),
+                request.contentText(),
+                request.thumbnailKey(),
+                Boolean.TRUE.equals(request.clearThumbnail()),
                 request.freePreview(),
                 request.maxViews(),
                 Boolean.TRUE.equals(request.clearMaxViews()),
@@ -316,6 +328,128 @@ public class CatalogLessonService {
         return toAttachmentView(saved);
     }
 
+    /**
+     * Uploads a real PDF study attachment via multipart stream, enforcing server-side size limits,
+     * magic-byte + trailer verification, safe display filename sanitization, and server-generated private storage key
+     * (Wave 04 — ISS-05B / Section B).
+     */
+    @Transactional
+    public LessonAttachmentView uploadPdfAttachment(
+            UUID courseId,
+            UUID lessonId,
+            byte[] pdfBytes,
+            String originalFileName,
+            String displayTitle) {
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.CONTENT_WRITE);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        lockNonArchivedCourseOrThrow(courseId, effectiveTeacherId);
+        Lesson lesson = lessonRepository.findByIdAndCourseIdForUpdate(lessonId, courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_NOT_FOUND));
+        lesson.requireEditableState();
+
+        if (pdfBytes == null || pdfBytes.length == 0) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Uploaded PDF file must not be empty");
+        }
+        long maxBytes = appProperties.getAttachment().getMaxSizeBytes();
+        if (pdfBytes.length > maxBytes) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "PDF attachment exceeds maximum allowed size (" + maxBytes + " bytes)"
+            );
+        }
+
+        // Verify %PDF- magic header + %%EOF trailer
+        attachmentMagicValidator.validateMagicBytes(pdfBytes, "application/pdf");
+        int tailStart = Math.max(0, pdfBytes.length - 1024);
+        String tailAscii = new String(pdfBytes, tailStart, pdfBytes.length - tailStart, java.nio.charset.StandardCharsets.ISO_8859_1);
+        if (!tailAscii.contains("%%EOF")) {
+            throw new BusinessException(
+                    ErrorCode.ATTACHMENT_MIME_SPOOFED,
+                    "Uploaded PDF file is truncated or missing valid %%EOF structure"
+            );
+        }
+
+        String safeName = sanitizePdfDisplayName(displayTitle != null && !displayTitle.isBlank() ? displayTitle : originalFileName);
+        String serverFileKey = "attachments/" + effectiveTeacherId + "/" + courseId + "/" + lessonId + "/" + UUID.randomUUID() + ".pdf";
+
+        privateAttachmentStorage.store(serverFileKey, pdfBytes, "application/pdf");
+
+        LessonAttachment attachment = LessonAttachment.create(
+                lesson.getId(),
+                serverFileKey,
+                safeName,
+                "application/pdf",
+                pdfBytes.length
+        );
+        LessonAttachment saved = attachmentRepository.saveAndFlush(attachment);
+
+        auditTrailPublisher.publish(
+                "LESSON_ATTACHMENT_UPLOADED",
+                "LESSON",
+                lesson.getId().toString(),
+                Map.of(
+                        "teacherId", effectiveTeacherId.toString(),
+                        "attachmentId", saved.getId().toString(),
+                        "contentType", "application/pdf",
+                        "sizeBytes", saved.getSizeBytes()
+                )
+        );
+        return toAttachmentView(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public com.elsaidi.TalebSaidi.catalog.api.AttachmentDownloadTicketView createTeacherAttachmentDownloadTicket(
+            UUID courseId,
+            UUID lessonId,
+            UUID attachmentId) {
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.CONTENT_WRITE);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        courseRepository.findByIdAndTeacherId(courseId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
+        Lesson lesson = lessonRepository.findByIdAndCourseId(lessonId, courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_NOT_FOUND));
+        LessonAttachment attachment = attachmentRepository.findByIdAndLessonId(attachmentId, lesson.getId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_ATTACHMENT_NOT_FOUND));
+
+        String viewerRef = requireActorUserId().toString();
+        return signedAttachmentService.mintDownloadTicket(courseId, attachment, viewerRef);
+    }
+
+    @Transactional
+    public LessonView uploadLessonThumbnail(UUID courseId, UUID lessonId, byte[] rawBytes, String declaredContentType) {
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.CONTENT_WRITE);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        lockNonArchivedCourseOrThrow(courseId, effectiveTeacherId);
+        Lesson lesson = lessonRepository.findByIdAndCourseIdForUpdate(lessonId, courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_NOT_FOUND));
+
+        String previousKey = lesson.getThumbnailKey();
+        com.elsaidi.TalebSaidi.media.application.MediaImageStorageService.StoredImageInfo stored =
+                mediaImageStorageService.storePublicImage(
+                        com.elsaidi.TalebSaidi.media.application.MediaImageStorageService.PublicImageCategory.LESSON_THUMBNAILS,
+                        lesson.getId(),
+                        rawBytes,
+                        declaredContentType
+                );
+        lesson.updateThumbnailKey(stored.storageKey());
+        Lesson saved = lessonRepository.saveAndFlush(lesson);
+        if (previousKey != null && !previousKey.equals(stored.storageKey())) {
+            mediaImageStorageService.deleteByKeyIfExists(previousKey);
+        }
+
+        auditTrailPublisher.publish(
+                "LESSON_THUMBNAIL_UPDATED",
+                "LESSON",
+                saved.getId().toString(),
+                Map.of("teacherId", effectiveTeacherId.toString(), "courseId", courseId.toString(), "sizeBytes", stored.sizeBytes())
+        );
+
+        return loadFullView(saved, effectiveTeacherId);
+    }
+
     @Transactional(readOnly = true)
     public List<LessonAttachmentView> listAttachments(UUID courseId, UUID lessonId) {
         UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.CONTENT_WRITE);
@@ -394,15 +528,15 @@ public class CatalogLessonService {
         Lesson lesson = lessonRepository.findByIdAndCourseIdForUpdate(lessonId, courseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_NOT_FOUND));
 
-        // Enforce media readiness policy (CAT-003 DoD)
-        requireReadyVideoAsset(lesson.getVideoAssetId(), effectiveTeacherId);
+        List<LessonAttachment> attachments = attachmentRepository.findAllByLessonIdOrderByCreatedAtAsc(lesson.getId());
+        validateLessonPublishReadiness(lesson, attachments, effectiveTeacherId);
 
         String note = request != null ? request.note() : null;
         ContentTransitionResult transition = lesson.approve(actor.userId(), isOwner, note, Instant.now());
         Lesson saved = lessonRepository.saveAndFlush(lesson);
         recordTransition("LESSON", saved.getId(), effectiveTeacherId, courseId, transition);
 
-        return loadFullView(saved, effectiveTeacherId);
+        return toView(saved, attachments, resolveVideoSummaryOrNull(saved.getVideoAssetId(), effectiveTeacherId));
     }
 
     @Transactional
@@ -439,14 +573,62 @@ public class CatalogLessonService {
         Lesson lesson = lessonRepository.findByIdAndCourseIdForUpdate(lessonId, courseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_NOT_FOUND));
 
-        // Re-verify video readiness live at publication time (CAT-003 DoD)
-        requireReadyVideoAsset(lesson.getVideoAssetId(), effectiveTeacherId);
+        List<LessonAttachment> attachments = attachmentRepository.findAllByLessonIdOrderByCreatedAtAsc(lesson.getId());
+        validateLessonPublishReadiness(lesson, attachments, effectiveTeacherId);
 
         ContentTransitionResult transition = lesson.publish(actor.userId(), isOwner, Instant.now());
         Lesson saved = lessonRepository.saveAndFlush(lesson);
         recordTransition("LESSON", saved.getId(), effectiveTeacherId, courseId, transition);
 
-        return loadFullView(saved, effectiveTeacherId);
+        return toView(saved, attachments, resolveVideoSummaryOrNull(saved.getVideoAssetId(), effectiveTeacherId));
+    }
+
+    /**
+     * Teacher-owner single-action direct publish for a lesson (DRAFT/REJECTED/PENDING_REVIEW/APPROVED -> PUBLISHED)
+     * after enforcing all delivery-mode & media readiness invariants and recording full review + audit history
+     * (Wave 04 — ISS-11.2, ISS-11.3, BR-02).
+     */
+    @Transactional
+    public LessonView directPublishLesson(UUID courseId, UUID lessonId, ContentWorkflowActionRequest request) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        if (!isOwner) {
+            throw new BusinessException(ErrorCode.MODERATOR_CANNOT_PUBLISH, "Only the owning TEACHER can direct-publish a lesson (BR-02)");
+        }
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        lockNonArchivedCourseOrThrow(courseId, effectiveTeacherId);
+        Lesson lesson = lessonRepository.findByIdAndCourseIdForUpdate(lessonId, courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LESSON_NOT_FOUND));
+
+        List<LessonAttachment> attachments = attachmentRepository.findAllByLessonIdOrderByCreatedAtAsc(lesson.getId());
+        validateLessonPublishReadiness(lesson, attachments, effectiveTeacherId);
+
+        String note = (request != null && request.note() != null && !request.note().isBlank())
+                ? request.note().trim()
+                : "اعتماد ونشر مباشر بواسطة الأستاذ المالك";
+        Instant now = Instant.now();
+
+        if (lesson.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.DRAFT
+                || lesson.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.REJECTED) {
+            ContentTransitionResult tSubmit = lesson.submitForReview(actor.userId(), note, now);
+            recordTransition("LESSON", lesson.getId(), effectiveTeacherId, courseId, tSubmit);
+        }
+        if (lesson.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PENDING_REVIEW) {
+            ContentTransitionResult tApprove = lesson.approve(actor.userId(), true, note, now);
+            recordTransition("LESSON", lesson.getId(), effectiveTeacherId, courseId, tApprove);
+        }
+        if (lesson.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.APPROVED) {
+            ContentTransitionResult tPublish = lesson.publish(actor.userId(), true, now);
+            Lesson saved = lessonRepository.saveAndFlush(lesson);
+            recordTransition("LESSON", saved.getId(), effectiveTeacherId, courseId, tPublish);
+            return toView(saved, attachments, resolveVideoSummaryOrNull(saved.getVideoAssetId(), effectiveTeacherId));
+        }
+        if (lesson.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PUBLISHED) {
+            return toView(lesson, attachments, resolveVideoSummaryOrNull(lesson.getVideoAssetId(), effectiveTeacherId));
+        }
+        throw new BusinessException(ErrorCode.LESSON_STATE_INVALID, "Cannot direct-publish lesson in status " + lesson.getStatus());
     }
 
     /**
@@ -515,6 +697,63 @@ public class CatalogLessonService {
             );
         }
         return summary;
+    }
+
+    private void validateLessonPublishReadiness(
+            Lesson lesson,
+            List<LessonAttachment> attachments,
+            UUID teacherId) {
+        // 1. Any attached video asset MUST exist in tenant and be READY (UPLOADING/PROCESSING/FAILED/CANCELED always blocks publish!)
+        if (lesson.getVideoAssetId() != null) {
+            requireReadyVideoAsset(lesson.getVideoAssetId(), teacherId);
+        }
+
+        com.elsaidi.TalebSaidi.catalog.domain.LessonDeliveryType mode =
+                lesson.getDeliveryType() != null
+                        ? lesson.getDeliveryType()
+                        : com.elsaidi.TalebSaidi.catalog.domain.LessonDeliveryType.VIDEO;
+
+        boolean hasReadingContent = (lesson.getContentText() != null && !lesson.getContentText().isBlank())
+                || (attachments != null && !attachments.isEmpty());
+
+        switch (mode) {
+            case VIDEO -> requireReadyVideoAsset(lesson.getVideoAssetId(), teacherId);
+            case READING -> {
+                if (!hasReadingContent) {
+                    throw new BusinessException(
+                            ErrorCode.LESSON_MEDIA_NOT_READY,
+                            "Reading lesson requires approved reading text (contentText) or at least one valid study attachment before approval or publication"
+                    );
+                }
+            }
+            case MIXED -> {
+                requireReadyVideoAsset(lesson.getVideoAssetId(), teacherId);
+                if (!hasReadingContent) {
+                    throw new BusinessException(
+                            ErrorCode.LESSON_MEDIA_NOT_READY,
+                            "Mixed lesson requires BOTH a READY video asset AND reading text or at least one valid study attachment"
+                    );
+                }
+            }
+        }
+    }
+
+    private static String sanitizePdfDisplayName(String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Attachment filename must not be blank");
+        }
+        String trimmed = rawName.trim();
+        if (trimmed.contains("..") || trimmed.contains("/") || trimmed.contains("\\") || trimmed.indexOf('\0') >= 0) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Attachment filename contains illegal path characters");
+        }
+        String cleaned = trimmed.replaceAll("[\\r\\n\"]", "_");
+        if (!cleaned.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
+            cleaned = cleaned + ".pdf";
+        }
+        if (cleaned.length() > 200) {
+            cleaned = cleaned.substring(0, 196) + ".pdf";
+        }
+        return cleaned;
     }
 
     private void requireReadyVideoAsset(UUID videoAssetId, UUID teacherId) {
@@ -600,6 +839,9 @@ public class CatalogLessonService {
                 l.getSectionId(),
                 l.getTitle(),
                 l.getDescription(),
+                l.getDeliveryType(),
+                l.getContentText(),
+                l.getThumbnailKey(),
                 l.getSortOrder(),
                 l.isFreePreview(),
                 l.getMaxViews(),

@@ -75,8 +75,10 @@ public class JdbcPublicTeacherDirectoryQueryRepository implements PublicTeacherD
                     tp.slug AS slug,
                     tp.subject AS subject,
                     tp.bio AS bio,
+                    u.avatar_key AS avatar_key,
                     COALESCE(pc.published_count, 0) AS published_courses_count
                 FROM teacher_profiles tp
+                JOIN users u ON u.id = tp.user_id
                 LEFT JOIN (
                     SELECT c.teacher_id, COUNT(*) AS published_count
                     FROM courses c
@@ -103,6 +105,7 @@ public class JdbcPublicTeacherDirectoryQueryRepository implements PublicTeacherD
                     tp.slug AS slug,
                     tp.subject AS subject,
                     tp.bio AS bio,
+                    u.avatar_key AS avatar_key,
                     (
                         SELECT COUNT(*)
                         FROM courses c
@@ -110,6 +113,7 @@ public class JdbcPublicTeacherDirectoryQueryRepository implements PublicTeacherD
                           AND c.status = 'PUBLISHED'
                     ) AS published_courses_count
                 FROM teacher_profiles tp
+                JOIN users u ON u.id = tp.user_id
                 WHERE tp.slug = :slug
                   AND tp.status = 'ACTIVE'
                 """;
@@ -128,7 +132,8 @@ public class JdbcPublicTeacherDirectoryQueryRepository implements PublicTeacherD
                 rs.getString("slug"),
                 rs.getString("subject"),
                 rs.getString("bio"),
-                rs.getLong("published_courses_count")
+                rs.getLong("published_courses_count"),
+                rs.getString("avatar_key")
         );
     }
 }

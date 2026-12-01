@@ -96,11 +96,12 @@ public class MockVideoProvider implements VideoProvider {
         log.info("[VIDEO_MOCK] Created mock direct upload ticket: providerVideoId={} expiresAt={}",
                 providerVideoId, expiresAt);
 
+        String baseUrl = trimTrailingSlash(appProperties.getVideo().getMockBaseUrl());
         return new UploadTicket(
                 PROVIDER_NAME,
                 providerVideoId,
                 UploadProtocol.TUS,
-                "https://mock-video.local/tus/" + providerVideoId,
+                baseUrl + "/tus/" + providerVideoId,
                 expiresAt,
                 headers
         );
@@ -151,7 +152,8 @@ public class MockVideoProvider implements VideoProvider {
                 : vp.getDefaultAllowedCountries();
         String normalizedCountry = (country != null && !country.isBlank()) ? country.trim().toUpperCase() : "";
         String token = signMockPlayback(id, expiresUnix, normalizedCountry);
-        String hlsUrl = "https://mock-cdn.local/signed/" + id + "/playlist.m3u8"
+        String baseUrl = trimTrailingSlash(vp.getMockBaseUrl());
+        String hlsUrl = baseUrl + "/signed/" + id + "/playlist.m3u8"
                 + "?token=" + token
                 + "&expires=" + expiresUnix
                 + (!normalizedCountry.isEmpty() ? "&country=" + normalizedCountry : "");
@@ -171,11 +173,16 @@ public class MockVideoProvider implements VideoProvider {
             return false;
         }
         try {
+            java.net.URI baseUri = java.net.URI.create(trimTrailingSlash(appProperties.getVideo().getMockBaseUrl()));
             java.net.URI uri = java.net.URI.create(hlsUrl.trim());
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || !"mock-cdn.local".equalsIgnoreCase(uri.getHost())) {
+            if (baseUri.getScheme() != null && !baseUri.getScheme().equalsIgnoreCase(uri.getScheme())) {
                 return false;
             }
-            String expectedPath = "/signed/" + expectedProviderVideoId.trim() + "/playlist.m3u8";
+            if (baseUri.getHost() != null && !baseUri.getHost().equalsIgnoreCase(uri.getHost())) {
+                return false;
+            }
+            String basePath = baseUri.getPath() != null ? baseUri.getPath() : "";
+            String expectedPath = basePath + "/signed/" + expectedProviderVideoId.trim() + "/playlist.m3u8";
             if (!expectedPath.equals(uri.getPath())) {
                 return false;
             }
@@ -249,6 +256,17 @@ public class MockVideoProvider implements VideoProvider {
 
     private static String viewerVideoKey(String viewerRef, String providerVideoId) {
         return viewerRef + "|" + providerVideoId;
+    }
+
+    private static String trimTrailingSlash(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "https://localhost:8443/api/v1/media/mock";
+        }
+        String t = raw.trim();
+        while (t.endsWith("/")) {
+            t = t.substring(0, t.length() - 1);
+        }
+        return t;
     }
 
     private static String signMockPlayback(String providerVideoId, long expiresUnix, String country) {

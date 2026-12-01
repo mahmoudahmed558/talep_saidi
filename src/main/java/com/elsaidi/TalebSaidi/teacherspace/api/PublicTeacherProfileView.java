@@ -11,6 +11,16 @@ public record PublicTeacherProfileView(
         String displayName,
         String slug,
         String subject,
-        String bio
+        String bio,
+        String avatarKey
 ) {
+    public PublicTeacherProfileView(
+            UUID teacherId,
+            String displayName,
+            String slug,
+            String subject,
+            String bio
+    ) {
+        this(teacherId, displayName, slug, subject, bio, null);
+    }
 }

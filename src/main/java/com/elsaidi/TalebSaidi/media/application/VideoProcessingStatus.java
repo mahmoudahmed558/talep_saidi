@@ -9,5 +9,6 @@ public enum VideoProcessingStatus {
     PROCESSING,
     READY,
     FAILED,
+    CANCELED,
     ARCHIVED
 }

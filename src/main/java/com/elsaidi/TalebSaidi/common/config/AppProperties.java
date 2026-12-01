@@ -23,6 +23,7 @@ public class AppProperties {
     private SecurityProperties security = new SecurityProperties();
     private OtpProperties otp = new OtpProperties();
     private VideoProperties video = new VideoProperties();
+    private MediaProperties media = new MediaProperties();
     private EnrollmentProperties enrollment = new EnrollmentProperties();
     private AttachmentProperties attachment = new AttachmentProperties();
     private RateLimitProperties rateLimit = new RateLimitProperties();
@@ -149,6 +150,12 @@ public class AppProperties {
         private long staleCutoffMinutes = 30;
         private int watermarkIntervalSeconds = 25;
         private String watermarkHmacSecret = "taleb_saidi_watermark_hmac_secret_2026_v1";
+        private String localBaseUrl = "http://localhost:8080";
+        private String mockBaseUrl = "https://localhost:8443/api/v1/media/mock";
+        private String localStoragePath = "./data/videos";
+        private long localMaxSizeBytes = 1_073_741_824L;
+        @NotBlank
+        private String localHmacSecret = "taleb_saidi_local_video_hmac_secret_2026_v1";
         private BunnyProperties bunny = new BunnyProperties();
 
         @Getter
@@ -184,6 +191,28 @@ public class AppProperties {
                         + ", retryBackoffMs=" + retryBackoffMs
                         + '}';
             }
+        }
+    }
+
+    @Getter
+    @Setter
+    public static class MediaProperties {
+        private String storagePath = "./data/media";
+        private long maxImageSizeBytes = 5_242_880L; // 5 MB
+        private int maxImageDimension = 4096;
+        private long restrictedImageTtlMinutes = 30;
+        @NotBlank
+        private String hmacSecret = "taleb_saidi_media_image_hmac_secret_2026_v1";
+
+        @Override
+        public String toString() {
+            return "MediaProperties{"
+                    + "storagePath='" + storagePath + '\''
+                    + ", maxImageSizeBytes=" + maxImageSizeBytes
+                    + ", maxImageDimension=" + maxImageDimension
+                    + ", restrictedImageTtlMinutes=" + restrictedImageTtlMinutes
+                    + ", hmacSecret='[REDACTED]'"
+                    + '}';
         }
     }
 

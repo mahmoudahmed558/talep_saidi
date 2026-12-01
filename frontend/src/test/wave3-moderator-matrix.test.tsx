@@ -244,7 +244,7 @@ describe('Wave 03 (ISS-09B): Complete 7-Permission Moderator Matrix & Live Scope
     const { unmount } = renderModeratorRouter('/moderator/videos')
 
     expect(await screen.findByText('شرح قانون أوم — مسودة')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /طلب تذكرة رفع فيديو مباشر/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /رفع محاضرة مصوّرة جديدة/ })).toBeInTheDocument()
     unmount()
 
     renderModeratorRouter('/moderator/content')

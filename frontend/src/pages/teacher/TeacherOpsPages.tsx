@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Ban,
+  Camera,
   CheckCircle2,
   Copy,
   Download,
@@ -12,11 +13,14 @@ import {
   Plus,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   UserCheck,
   UserPlus,
   UserX,
 } from 'lucide-react'
+import { authSessionApi } from '@/api/auth-api'
 import { getArabicErrorMessage } from '@/api/http'
+import { resolveMediaUrl, validateImageFileClientSide } from '@/lib/media'
 import type { EnrollmentStatus } from '@/api/student-learning-api'
 import { teacherContentApi } from '@/api/teacher-content-api'
 import {
@@ -1107,10 +1111,14 @@ export function TeacherReportsPage({ isModeratorMode = false }: { isModeratorMod
   )
 }
 
-/* ==================== T-12: TEACHER SPACE SETTINGS («إعدادات الديوان» — TEN-001 / TEN-006) ==================== */
+/* ==================== T-12: TEACHER SPACE SETTINGS («إعدادات الديوان» — TEN-001 / TEN-006 / ISS-08) ==================== */
 export function TeacherSettingsPage() {
+  const { user, refreshUser } = useAuth()
   const qc = useQueryClient()
   const toast = useToast()
+  const avatarInputRef = useRef<HTMLInputElement | null>(null)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [removingAvatar, setRemovingAvatar] = useState(false)
 
   const profileQ = useQuery({ queryKey: ['teacher-profile'], queryFn: teacherOpsApi.getMyProfile })
   const quotasQ = useQuery({ queryKey: ['teacher-quotas'], queryFn: teacherOpsApi.getMyQuotas })
@@ -1126,6 +1134,42 @@ export function TeacherSettingsPage() {
       setBio(profileQ.data.bio ?? '')
     }
   }, [profileQ.data])
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const invalidMsg = validateImageFileClientSide(file)
+    if (invalidMsg) {
+      toast(invalidMsg, 'danger')
+      return
+    }
+    setUploadingAvatar(true)
+    try {
+      await authSessionApi.uploadAvatar(file)
+      await refreshUser()
+      await qc.invalidateQueries({ queryKey: ['teacher-profile'] })
+      toast('تم تحديث صورة الأستاذ الشخصية في الديوان ودليل أهل العلم.', 'success')
+    } catch (err) {
+      toast(getArabicErrorMessage(err), 'danger')
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
+
+  const handleAvatarRemove = async () => {
+    setRemovingAvatar(true)
+    try {
+      await authSessionApi.removeAvatar()
+      await refreshUser()
+      await qc.invalidateQueries({ queryKey: ['teacher-profile'] })
+      toast('تمت إزالة الصورة الشخصية والعودة للشعار التراثي.', 'info')
+    } catch (err) {
+      toast(getArabicErrorMessage(err), 'danger')
+    } finally {
+      setRemovingAvatar(false)
+    }
+  }
 
   const saveMut = useMutation({
     mutationFn: () =>
@@ -1148,6 +1192,7 @@ export function TeacherSettingsPage() {
   }
 
   const p = profileQ.data
+  const activeAvatarKey = p.avatarKey ?? user?.avatarKey ?? null
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -1164,6 +1209,60 @@ export function TeacherSettingsPage() {
       />
 
       <Card className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[var(--color-line)]">
+          <div className="flex items-center gap-4">
+            <img
+              src={resolveMediaUrl(activeAvatarKey, '/assets/7048c.png') ?? '/assets/7048c.png'}
+              alt={p.displayName}
+              onError={(e) => {
+                if (!e.currentTarget.src.endsWith('/assets/7048c.png')) {
+                  e.currentTarget.src = '/assets/7048c.png'
+                }
+              }}
+              className="size-20 rounded-2xl object-cover border-2 border-[var(--color-sage)] bg-[var(--color-parchment)] shrink-0"
+            />
+            <div>
+              <h2 className="text-base sm:text-lg font-extrabold text-[var(--color-navy)]">
+                صورة الأستاذ في دليل «أهل العلم»
+              </h2>
+              <p className="text-xs text-[var(--color-muted)]">
+                تظهر صورتك الشخصية في بطاقات العرض وصفحة سيرتك العامة (JPEG / PNG / WebP حتى ٥ ميجابايت).
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              aria-label="رفع صورة الأستاذ الشخصية"
+              className="sr-only"
+              onChange={(e) => void handleAvatarUpload(e)}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              loading={uploadingAvatar}
+              onClick={() => avatarInputRef.current?.click()}
+            >
+              <Camera className="size-4" /> {activeAvatarKey ? 'تغيير صورة الأستاذ' : 'رفع صورة الأستاذ'}
+            </Button>
+            {activeAvatarKey && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                loading={removingAvatar}
+                onClick={() => void handleAvatarRemove()}
+              >
+                <Trash2 className="size-4 text-[var(--color-danger)]" /> حذف الصورة
+              </Button>
+            )}
+          </div>
+        </div>
+
         <h2 className="text-lg font-extrabold text-[var(--color-navy)]">بيانات سيرة الأستاذ العامة</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="الاسم المعروض للطلاب" required value={displayName} onChange={(e) => setDisplayName(e.target.value)} />

@@ -41,6 +41,16 @@ public class Lesson extends BaseEntity {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_type", nullable = false, length = 20)
+    private LessonDeliveryType deliveryType = LessonDeliveryType.VIDEO;
+
+    @Column(name = "content_text", columnDefinition = "TEXT")
+    private String contentText;
+
+    @Column(name = "thumbnail_key", length = 300)
+    private String thumbnailKey;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder = 0;
 
@@ -102,6 +112,9 @@ public class Lesson extends BaseEntity {
             UUID createdBy,
             String title,
             String description,
+            LessonDeliveryType deliveryType,
+            String contentText,
+            String thumbnailKey,
             int sortOrder,
             boolean freePreview,
             Integer maxViews,
@@ -111,6 +124,9 @@ public class Lesson extends BaseEntity {
         this.createdBy = Objects.requireNonNull(createdBy, "createdBy must not be null");
         this.title = validateTitle(title);
         this.description = trimNullable(description);
+        this.deliveryType = deliveryType != null ? deliveryType : LessonDeliveryType.VIDEO;
+        this.contentText = trimNullable(contentText);
+        this.thumbnailKey = validateThumbnailKey(thumbnailKey);
         this.sortOrder = validateSortOrder(sortOrder);
         this.freePreview = freePreview;
         this.maxViews = validateMaxViews(maxViews);
@@ -128,12 +144,32 @@ public class Lesson extends BaseEntity {
             boolean freePreview,
             Integer maxViews,
             UUID videoAssetId) {
+        return createDraft(courseId, sectionId, createdBy, title, description,
+                LessonDeliveryType.VIDEO, null, null, sortOrder, freePreview, maxViews, videoAssetId);
+    }
+
+    public static Lesson createDraft(
+            UUID courseId,
+            UUID sectionId,
+            UUID createdBy,
+            String title,
+            String description,
+            LessonDeliveryType deliveryType,
+            String contentText,
+            String thumbnailKey,
+            int sortOrder,
+            boolean freePreview,
+            Integer maxViews,
+            UUID videoAssetId) {
         return new Lesson(
                 courseId,
                 sectionId,
                 createdBy,
                 title,
                 description,
+                deliveryType,
+                contentText,
+                thumbnailKey,
                 sortOrder,
                 freePreview,
                 maxViews,
@@ -152,12 +188,38 @@ public class Lesson extends BaseEntity {
             boolean clearMaxViews,
             UUID videoAssetId,
             boolean clearVideoAsset) {
+        updateDraftDetails(title, description, null, null, null, false, freePreview, maxViews, clearMaxViews, videoAssetId, clearVideoAsset);
+    }
+
+    public void updateDraftDetails(
+            String title,
+            String description,
+            LessonDeliveryType deliveryType,
+            String contentText,
+            String thumbnailKey,
+            boolean clearThumbnail,
+            Boolean freePreview,
+            Integer maxViews,
+            boolean clearMaxViews,
+            UUID videoAssetId,
+            boolean clearVideoAsset) {
         requireEditableState();
         if (title != null) {
             this.title = validateTitle(title);
         }
         if (description != null) {
             this.description = trimNullable(description);
+        }
+        if (deliveryType != null) {
+            this.deliveryType = deliveryType;
+        }
+        if (contentText != null) {
+            this.contentText = trimNullable(contentText);
+        }
+        if (clearThumbnail) {
+            this.thumbnailKey = null;
+        } else if (thumbnailKey != null) {
+            this.thumbnailKey = validateThumbnailKey(thumbnailKey);
         }
         if (freePreview != null) {
             this.freePreview = freePreview;
@@ -172,6 +234,13 @@ public class Lesson extends BaseEntity {
         } else if (videoAssetId != null) {
             this.videoAssetId = videoAssetId;
         }
+    }
+
+    public void updateThumbnailKey(String newThumbnailKey) {
+        if (isArchived()) {
+            throw new BusinessException(ErrorCode.LESSON_STATE_INVALID, "Cannot update thumbnail of an ARCHIVED lesson");
+        }
+        this.thumbnailKey = validateThumbnailKey(newThumbnailKey);
     }
 
     public void updateSortOrder(int newSortOrder) {
@@ -202,10 +271,10 @@ public class Lesson extends BaseEntity {
      * Strictly separated from {@link #publish(UUID, boolean, Instant)} per CAT-006.
      */
     public ContentTransitionResult approve(UUID actorId, boolean actorIsTeacherOwner, String note, Instant now) {
-        if (this.videoAssetId == null) {
+        if (this.deliveryType != LessonDeliveryType.READING && this.videoAssetId == null) {
             throw new BusinessException(
                     ErrorCode.LESSON_MEDIA_NOT_READY,
-                    "Lesson cannot be approved without an attached valid READY video asset"
+                    "Video/mixed lesson cannot be approved without an attached valid READY video asset"
             );
         }
         ContentTransitionResult result = ContentPublishingStateMachine.transition(
@@ -248,10 +317,10 @@ public class Lesson extends BaseEntity {
      * Requires a linked video asset (validated as READY by application service).
      */
     public ContentTransitionResult publish(UUID actorId, boolean actorIsTeacherOwner, Instant now) {
-        if (this.videoAssetId == null) {
+        if (this.deliveryType != LessonDeliveryType.READING && this.videoAssetId == null) {
             throw new BusinessException(
                     ErrorCode.LESSON_MEDIA_NOT_READY,
-                    "Lesson cannot be published without an attached valid READY video asset"
+                    "Video/mixed lesson cannot be published without an attached valid READY video asset"
             );
         }
         ContentTransitionResult result = ContentPublishingStateMachine.transition(
@@ -360,6 +429,20 @@ public class Lesson extends BaseEntity {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Lesson maxViews must be positive or null for unlimited");
         }
         return maxViews;
+    }
+
+    private static String validateThumbnailKey(String rawKey) {
+        if (rawKey == null || rawKey.isBlank()) {
+            return null;
+        }
+        String trimmed = rawKey.trim();
+        if (trimmed.length() > 300) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Lesson thumbnailKey cannot exceed 300 characters");
+        }
+        if (trimmed.contains("..") || trimmed.contains("\\")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Lesson thumbnailKey must be a safe storage key");
+        }
+        return trimmed;
     }
 
     private static String trimNullable(String value) {

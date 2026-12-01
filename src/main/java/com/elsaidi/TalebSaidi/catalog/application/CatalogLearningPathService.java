@@ -372,6 +372,45 @@ public class CatalogLearningPathService {
         return toTeacherView(saved, loadCourseItemViews(pathId));
     }
 
+    @Transactional
+    public TeacherLearningPathView directPublishLearningPath(UUID pathId, ContentWorkflowActionRequest request) {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        AuthenticatedUser actor = requireAuthenticatedUser();
+        boolean isOwner = isTeacherOwner(actor, effectiveTeacherId);
+        if (!isOwner) {
+            throw new BusinessException(ErrorCode.MODERATOR_CANNOT_PUBLISH, "Only the owning TEACHER can direct-publish a learning path (BR-02)");
+        }
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        LearningPath path = learningPathRepository.findByIdAndTeacherIdForUpdate(pathId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LEARNING_PATH_NOT_FOUND));
+
+        String note = (request != null && request.note() != null && !request.note().isBlank())
+                ? request.note().trim()
+                : "اعتماد ونشر مباشر بواسطة الأستاذ المالك";
+        Instant now = Instant.now();
+
+        if (path.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.DRAFT
+                || path.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.REJECTED) {
+            ContentTransitionResult tSubmit = path.submitForReview(actor.userId(), note, now);
+            recordPathTransition(path.getId(), effectiveTeacherId, tSubmit);
+        }
+        if (path.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PENDING_REVIEW) {
+            ContentTransitionResult tApprove = path.approve(actor.userId(), true, note, now);
+            recordPathTransition(path.getId(), effectiveTeacherId, tApprove);
+        }
+        if (path.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.APPROVED) {
+            ContentTransitionResult tPublish = path.publish(actor.userId(), true, now);
+            LearningPath saved = learningPathRepository.saveAndFlush(path);
+            recordPathTransition(saved.getId(), effectiveTeacherId, tPublish);
+            return toTeacherView(saved, loadCourseItemViews(pathId));
+        }
+        if (path.getStatus() == com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PUBLISHED) {
+            return toTeacherView(path, loadCourseItemViews(pathId));
+        }
+        throw new BusinessException(ErrorCode.LEARNING_PATH_STATE_INVALID, "Cannot direct-publish learning path in status " + path.getStatus());
+    }
+
     /**
      * Soft-archives a learning path (Space owner TEACHER only, BR-13).
      */

@@ -4,6 +4,7 @@ import {
   toBackendPageParams,
   type BackendPageResponse,
   type GradeLevel,
+  type LessonDeliveryType,
   type NormalizedPage,
   type SpringDataPage,
 } from './types'
@@ -28,6 +29,8 @@ export interface PublicCourseSummaryDto {
 export interface PublicLessonSummaryDto {
   id: string
   title: string
+  deliveryType?: LessonDeliveryType
+  thumbnailKey?: string | null
   durationSec: number | null
   freePreview: boolean
   sortOrder: number
@@ -65,6 +68,7 @@ export interface PublicTeacherDirectoryItemDto {
   slug: string
   subject: string
   bio: string | null
+  avatarKey?: string | null
   publishedCoursesCount: number
 }
 

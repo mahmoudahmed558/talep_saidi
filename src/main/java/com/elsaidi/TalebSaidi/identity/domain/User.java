@@ -63,6 +63,9 @@ public class User extends BaseEntity {
     @Column(name = "active_session_id")
     private UUID activeSessionId;
 
+    @Column(name = "avatar_key", length = 300)
+    private String avatarKey;
+
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private StudentProfile studentProfile;
 
@@ -182,7 +185,32 @@ public class User extends BaseEntity {
         this.failedLoginCount = 0;
         this.lockedUntil = null;
         this.activeSessionId = null;
+        this.avatarKey = null;
         this.studentProfile = null; // triggers orphanRemoval delete on student_profiles
+    }
+
+    public void updateAvatarKey(String newAvatarKey) {
+        if (this.status == UserStatus.DELETED) {
+            throw new BusinessException(ErrorCode.ACCOUNT_STATE_INVALID, "Cannot update avatar on deleted account");
+        }
+        if (this.role != UserRole.STUDENT
+                && this.role != UserRole.TEACHER
+                && this.role != UserRole.MODERATOR
+                && this.role != UserRole.SUPPORT) {
+            throw new BusinessException(
+                    ErrorCode.ACCESS_DENIED,
+                    "Profile avatar is only permitted for STUDENT, TEACHER, MODERATOR, and SUPPORT roles"
+            );
+        }
+        if (newAvatarKey == null || newAvatarKey.isBlank()) {
+            this.avatarKey = null;
+            return;
+        }
+        String trimmed = newAvatarKey.trim();
+        if (trimmed.length() > 300) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "avatarKey cannot exceed 300 characters");
+        }
+        this.avatarKey = trimmed;
     }
 
     public void updatePhone(String rawPhone) {

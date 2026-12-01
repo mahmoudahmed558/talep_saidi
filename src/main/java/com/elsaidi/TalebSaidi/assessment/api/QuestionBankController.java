@@ -43,6 +43,19 @@ public class QuestionBankController {
 
     private final QuestionBankService questionBankService;
 
+    @PostMapping(value = "/images", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload a tenant-restricted question image (JPEG/PNG/WebP only; SVG rejected)")
+    public ResponseEntity<ApiResponse<QuestionImageUploadView>> uploadQuestionImage(
+            @org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file)
+            throws java.io.IOException {
+        QuestionImageUploadView uploaded = questionBankService.uploadQuestionImage(
+                file != null ? file.getBytes() : new byte[0],
+                file != null ? file.getContentType() : null
+        );
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Question image uploaded successfully", uploaded));
+    }
+
     @PostMapping
     @Operation(summary = "Create a new Question Bank item (MCQ_SINGLE, MCQ_MULTI, TRUE_FALSE, or ESSAY)")
     public ResponseEntity<ApiResponse<QuestionView>> createQuestion(

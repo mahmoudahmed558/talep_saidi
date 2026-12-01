@@ -116,6 +116,31 @@ public class CatalogCourseController {
         return ResponseEntity.ok(ApiResponse.success("Course published successfully", view));
     }
 
+    @PostMapping("/{courseId}/direct-publish")
+    @TeacherOnly
+    @Operation(summary = "Approve and publish a course directly as TEACHER owner while preserving full review & audit trail")
+    public ResponseEntity<ApiResponse<CourseView>> directPublishCourse(
+            @PathVariable UUID courseId,
+            @Valid @RequestBody(required = false) ContentWorkflowActionRequest request) {
+        CourseView view = catalogCourseService.directPublishCourse(courseId, request);
+        return ResponseEntity.ok(ApiResponse.success("Course approved and published directly", view));
+    }
+
+    @PostMapping(value = "/{courseId}/cover", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('CONTENT_WRITE')")
+    @Operation(summary = "Upload and sanitize a course cover image (JPEG/PNG/WebP only; SVG forbidden)")
+    public ResponseEntity<ApiResponse<CourseView>> uploadCourseCover(
+            @PathVariable UUID courseId,
+            @org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file)
+            throws java.io.IOException {
+        CourseView view = catalogCourseService.uploadCourseCover(
+                courseId,
+                file != null ? file.getBytes() : new byte[0],
+                file != null ? file.getContentType() : null
+        );
+        return ResponseEntity.ok(ApiResponse.success("Course cover uploaded successfully", view));
+    }
+
     @PatchMapping("/{courseId}/archive")
     @TeacherOnly
     @Operation(summary = "Hide/archive a course logically (TEACHER owner only, BR-13)")

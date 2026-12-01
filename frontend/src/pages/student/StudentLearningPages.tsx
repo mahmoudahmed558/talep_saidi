@@ -46,6 +46,7 @@ import {
 } from '@/components/ui'
 import { SAIDI_DICTIONARY } from '@/constants/saidi-dictionary'
 import { formatDate, formatDuration, formatNumber, maskPhone } from '@/lib/format'
+import { resolveMediaUrl } from '@/lib/media'
 
 function resolveGovernorateLabel(codeOrName?: string | null): string | null {
   if (!codeOrName) return null
@@ -564,12 +565,24 @@ export function MyCoursesPage() {
             return (
               <Card key={enr.id} className="flex flex-col justify-between gap-4">
                 <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="text-lg font-extrabold text-[var(--color-navy)]">{enr.courseTitle}</h3>
-                      <p className="text-xs font-semibold text-[var(--color-muted)]">
-                        {enr.teacherName} • {resolveGradeLabel(enr.courseGradeLevel)}
-                      </p>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <img
+                        src={resolveMediaUrl(enr.courseCoverKey, '/assets/eaddf.png') ?? '/assets/eaddf.png'}
+                        alt=""
+                        onError={(e) => {
+                          if (!e.currentTarget.src.endsWith('/assets/eaddf.png')) {
+                            e.currentTarget.src = '/assets/eaddf.png'
+                          }
+                        }}
+                        className="size-14 rounded-xl object-cover border border-[var(--color-line)] bg-[var(--color-parchment)] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <h3 className="text-lg font-extrabold text-[var(--color-navy)]">{enr.courseTitle}</h3>
+                        <p className="text-xs font-semibold text-[var(--color-muted)]">
+                          {enr.teacherName} • {resolveGradeLabel(enr.courseGradeLevel)}
+                        </p>
+                      </div>
                     </div>
                     <Badge tone={badge.tone} className="shrink-0">
                       {badge.label}
@@ -742,6 +755,8 @@ export function StudentCourseCurriculumPage() {
                     const isCompleted = Boolean(lp?.completed)
                     const isLocked = Boolean(lesson.locked)
                     const lessonHomeworks = homeworksByLessonId.get(lesson.id) ?? []
+                    const thumbUrl = resolveMediaUrl(lesson.thumbnailKey)
+                    const isReading = lesson.deliveryType === 'READING'
 
                     return (
                       <li
@@ -750,10 +765,18 @@ export function StudentCourseCurriculumPage() {
                       >
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            {isCompleted ? (
+                            {thumbUrl ? (
+                              <img
+                                src={thumbUrl}
+                                alt=""
+                                className="size-9 rounded-lg object-cover border border-[var(--color-line)] shrink-0"
+                              />
+                            ) : isCompleted ? (
                               <CheckCircle2 className="size-5 text-[var(--color-success)] shrink-0" />
                             ) : isLocked ? (
                               <Lock className="size-4 text-[var(--color-muted)] shrink-0" />
+                            ) : isReading ? (
+                              <BookOpen className="size-4 text-[var(--color-sage-dark)] shrink-0" />
                             ) : (
                               <Play className="size-4 text-[var(--color-royal)] shrink-0" />
                             )}
@@ -761,6 +784,8 @@ export function StudentCourseCurriculumPage() {
                             <span className="font-bold text-sm sm:text-base text-[var(--color-ink)]">
                               {lesson.title}
                             </span>
+
+                            {isReading && <Badge tone="sage">درس قراءة وملازم</Badge>}
 
                             <Badge tone={isCompleted ? 'success' : isLocked ? 'neutral' : 'info'}>
                               {isCompleted
@@ -900,7 +925,8 @@ export function LessonViewerPage() {
     enabled: Boolean(courseId && lessonId),
   })
 
-  const hasVideoAsset = Boolean(lessonQ.data?.videoAssetId)
+  const isReadingOnly = lessonQ.data?.deliveryType === 'READING' || !lessonQ.data?.videoAssetId
+  const hasVideoAsset = Boolean(lessonQ.data && !isReadingOnly && lessonQ.data.videoAssetId)
 
   const playbackQ = useQuery({
     queryKey: ['student-lesson-playback', courseId, lessonId],
@@ -1012,11 +1038,17 @@ export function LessonViewerPage() {
   const progress = progressQ.data
   const activeWatermark = playbackQ.data?.watermark ?? watermarkFallbackQ.data ?? null
   const fallbackViewerLabel = user ? `${user.fullName} • ${maskPhone(user.phone)}` : undefined
-  const computedPct = Math.max(
-    progress?.completionPercent ?? 0,
-    Math.min(100, Math.round((livePosSec / Math.max(1, liveDurationSec)) * 100)),
-  )
-  const isCompleted = Boolean(progress?.completed || computedPct >= 60)
+  const computedPct = hasVideoAsset
+    ? Math.max(
+        progress?.completionPercent ?? 0,
+        Math.min(100, Math.round((livePosSec / Math.max(1, liveDurationSec)) * 100)),
+      )
+    : progress?.completed
+      ? 100
+      : 0
+  const isCompleted = hasVideoAsset
+    ? Boolean(progress?.completed || computedPct >= 60)
+    : Boolean(progress?.completed || progress?.status === 'COMPLETED')
 
   return (
     <div className="space-y-6">
@@ -1040,24 +1072,39 @@ export function LessonViewerPage() {
         }
       />
 
-      {/* Protected Video Player Surface */}
+      {/* Protected Video Player OR Reading Lesson Surface (ISS-11.3) */}
       {!hasVideoAsset ? (
-        <Card tone="parchment" className="space-y-3 text-center py-8">
-          <Sparkles className="size-9 mx-auto text-[var(--color-sage-dark)]" />
-          <h2 className="text-lg font-extrabold text-[var(--color-navy)]">درس قراءة وملازم تطبيقية</h2>
-          <p className="text-sm text-[var(--color-muted)] max-w-lg mx-auto">
-            تعتمد هذه الحصة على الزاد العلمي والملازم المرفقة بالأسفل والتكليفات التطبيقية دون مقطع فيديو.
-          </p>
-          {!progress?.completed && (
-            <div className="pt-1">
+        <Card tone="parchment" className="space-y-4 p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Sparkles className="size-6 text-[var(--color-sage-dark)] shrink-0" />
+              <div>
+                <h2 className="text-lg font-extrabold text-[var(--color-navy)]">درس قراءة وملازم علمية</h2>
+                <p className="text-xs sm:text-sm text-[var(--color-muted)]">
+                  لا يتطلب هذا الدرس مشاهدة فيديو أو شرط ٦٠٪؛ اقرأ المحتوى المعتمد والملازم المرفقة ثم أكّد إتمام الدرس.
+                </p>
+              </div>
+            </div>
+            {isCompleted ? (
+              <Badge tone="success">تم إتمام درس القراءة بنجاح ✓</Badge>
+            ) : (
               <Button
                 variant="sage"
                 size="sm"
                 loading={saveProgressMut.isPending}
                 onClick={() => saveProgressMut.mutate({ positionSec: 0, markCompleted: true })}
               >
-                <CheckCircle2 className="size-4" /> تأكيد إتمام مراجعة الدرس
+                <CheckCircle2 className="size-4" /> تأكيد إتمام قراءة الدرس
               </Button>
+            )}
+          </div>
+
+          {lesson.contentText && (
+            <div
+              data-testid="reading-lesson-content"
+              className="rounded-2xl bg-white border border-[var(--color-line)] p-4 sm:p-6 text-sm sm:text-base text-[var(--color-charcoal)] leading-relaxed whitespace-pre-wrap"
+            >
+              {lesson.contentText}
             </div>
           )}
         </Card>
@@ -1095,11 +1142,28 @@ export function LessonViewerPage() {
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-extrabold text-[var(--color-navy)]">تفاصيل الحصة وميزان المشاهدة</h2>
+            <h2 className="text-lg font-extrabold text-[var(--color-navy)]">
+              {hasVideoAsset ? 'تفاصيل الحصة وميزان المشاهدة' : 'تفاصيل درس القراءة وحالة الإتمام'}
+            </h2>
             <Badge tone={isCompleted ? 'success' : 'info'}>
-              {isCompleted ? 'تم اجتياز شرط الـ ٦٠٪' : 'شاهد ٦٠٪ لفتح الحصة التالية'}
+              {hasVideoAsset
+                ? isCompleted
+                  ? 'تم اجتياز شرط الـ ٦٠٪'
+                  : 'شاهد ٦٠٪ لفتح الحصة التالية'
+                : isCompleted
+                  ? 'درس قراءة مكتمل ١٠٠٪'
+                  : 'اقرأ النص أو الملزمة ثم اضغط تأكيد الإتمام'}
             </Badge>
           </div>
+
+          {lesson.deliveryType === 'MIXED' && lesson.contentText && (
+            <div
+              data-testid="mixed-lesson-content"
+              className="rounded-xl bg-[var(--color-surface-warm)] border border-[var(--color-line)] p-4 text-sm text-[var(--color-charcoal)] leading-relaxed whitespace-pre-wrap"
+            >
+              {lesson.contentText}
+            </div>
+          )}
 
           {lesson.description && (
             <p className="text-sm text-[var(--color-muted)] leading-relaxed">{lesson.description}</p>

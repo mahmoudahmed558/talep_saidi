@@ -9,6 +9,7 @@ import com.elsaidi.TalebSaidi.common.security.TeacherQuotaGuard;
 import com.elsaidi.TalebSaidi.common.security.TeacherScope;
 import com.elsaidi.TalebSaidi.common.security.TenantDatabaseSessionHelper;
 import com.elsaidi.TalebSaidi.media.api.CreateVideoUploadRequest;
+import com.elsaidi.TalebSaidi.media.api.TeacherVideoPreviewView;
 import com.elsaidi.TalebSaidi.media.api.VideoAssetView;
 import com.elsaidi.TalebSaidi.media.api.VideoUploadTicketView;
 import com.elsaidi.TalebSaidi.media.domain.VideoAsset;
@@ -20,17 +21,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Orchestrates direct browser-to-provider video uploads, video metadata persistence,
- * tenant quota enforcement, and teacher space scoping (MED-003, PRD-005, D-005, ADR-006).
- *
- * <p><strong>Architectural Guarantee (DoD):</strong> Video file payloads never traverse the Spring Boot
- * application layer. The platform coordinates upload authorization, tracks metadata in {@code video_assets},
- * and verifies quota consumption prior to issuing tickets.</p>
+ * Orchestrates direct browser-to-provider video uploads, retry/cancel lifecycle without row duplication,
+ * teacher preview playback, video metadata persistence, tenant quota enforcement, and teacher space scoping
+ * (MED-003, PRD-005, D-005, ADR-006, Wave 04 ISS-05B).
  */
 @Slf4j
 @Service
@@ -38,21 +37,17 @@ import java.util.UUID;
 public class MediaUploadService {
 
     private final VideoProvider videoProvider;
+    private final LocalVideoBinaryGateway localVideoBinaryGateway;
     private final VideoAssetRepository videoAssetRepository;
     private final TeacherScope teacherScope;
     private final TeacherQuotaGuard teacherQuotaGuard;
     private final AuditTrailPublisher auditTrailPublisher;
     private final TenantDatabaseSessionHelper tenantDbSessionHelper;
 
-    /**
-     * Issues a direct-to-provider upload ticket after enforcing teacher tenant bounds,
-     * {@link StaffPermission#VIDEO_UPLOAD} permissions, and server-side quota ceilings.
-     */
     @Transactional
     public VideoUploadTicketView requestDirectUpload(CreateVideoUploadRequest request) {
         Objects.requireNonNull(request, "request must not be null");
 
-        // 1. Resolve and verify effective teacher space context and RBAC permissions
         UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.VIDEO_UPLOAD);
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
 
@@ -60,10 +55,8 @@ public class MediaUploadService {
                 .map(AuthenticatedUser::userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
 
-        // 2. Server-side quota guard (checks maxVideoAssets and duration ceiling under pessimistic lock)
         teacherQuotaGuard.assertCanUploadVideo(effectiveTeacherId, 0);
 
-        // 3. Delegate to active video provider for presigned direct-upload ticket
         UUID internalAssetId = UUID.randomUUID();
         CreateUploadCommand command = new CreateUploadCommand(
                 request.title(),
@@ -73,7 +66,6 @@ public class MediaUploadService {
         );
         UploadTicket ticket = videoProvider.createUpload(command);
 
-        // 4. Persist pending video asset row in database
         VideoAsset asset = VideoAsset.createPendingUpload(
                 internalAssetId,
                 effectiveTeacherId,
@@ -84,7 +76,6 @@ public class MediaUploadService {
         );
         videoAssetRepository.save(asset);
 
-        // 5. Emit security and lifecycle audit record
         auditTrailPublisher.publish(
                 "VIDEO_UPLOAD_REQUESTED",
                 "VIDEO_ASSET",
@@ -112,37 +103,152 @@ public class MediaUploadService {
     }
 
     /**
-     * Lists video assets owned by the caller's effective teacher space with pagination.
+     * Re-issues an upload ticket on an existing {@code FAILED}, {@code CANCELED}, or stalled {@code UPLOADING}
+     * {@link VideoAsset} without creating a duplicate row in {@code video_assets}.
      */
-    @Transactional(readOnly = true)
-    public Page<VideoAssetView> listTeacherVideos(Pageable pageable) {
-        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
-        if (!teacherScope.canManageCurrentSpace(StaffPermission.VIDEO_UPLOAD.name())
-                && !teacherScope.canManageCurrentSpace(StaffPermission.CONTENT_WRITE.name())) {
+    @Transactional
+    public VideoUploadTicketView retryDirectUpload(UUID assetId, Long expectedSizeBytes) {
+        Objects.requireNonNull(assetId, "assetId must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.VIDEO_UPLOAD);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        VideoAsset asset = videoAssetRepository.findByIdAndTeacherId(assetId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.VIDEO_ASSET_NOT_FOUND,
+                        "Video asset not found or does not belong to your teacher space: " + assetId
+                ));
+
+        if (asset.getStatus() == VideoProcessingStatus.READY || asset.getStatus() == VideoProcessingStatus.ARCHIVED) {
             throw new BusinessException(
-                    ErrorCode.STAFF_PERMISSION_DENIED,
-                    "Missing required permission: VIDEO_UPLOAD or CONTENT_WRITE"
+                    ErrorCode.CONCURRENCY_CONFLICT,
+                    "Cannot retry upload for a video asset already in " + asset.getStatus() + " state"
             );
         }
+
+        String oldProviderId = asset.getProviderVideoId();
+        UploadTicket ticket = videoProvider.createUpload(new CreateUploadCommand(
+                asset.getTitle() != null ? asset.getTitle() : "إعادة رفع فيديو",
+                asset.getId(),
+                null,
+                expectedSizeBytes
+        ));
+
+        if ("local".equalsIgnoreCase(asset.getProvider()) && oldProviderId != null && oldProviderId.startsWith("loc-vid-")) {
+            localVideoBinaryGateway.deleteStoredBinary(oldProviderId);
+        }
+
+        asset.resetForRetry(ticket.providerVideoId());
+        videoAssetRepository.saveAndFlush(asset);
+
+        auditTrailPublisher.publish(
+                "VIDEO_UPLOAD_RETRIED",
+                "VIDEO_ASSET",
+                asset.getId().toString(),
+                Map.of(
+                        "teacherId", effectiveTeacherId.toString(),
+                        "provider", ticket.providerName(),
+                        "providerVideoId", ticket.providerVideoId()
+                )
+        );
+
+        return new VideoUploadTicketView(
+                asset.getId(),
+                ticket.providerName(),
+                ticket.providerVideoId(),
+                ticket.uploadUrl(),
+                ticket.protocol(),
+                ticket.expiresAt(),
+                ticket.uploadHeaders()
+        );
+    }
+
+    /**
+     * Cancels an in-flight {@code UPLOADING} video asset and cleans up any partial local binary.
+     */
+    @Transactional
+    public VideoAssetView cancelDirectUpload(UUID assetId) {
+        Objects.requireNonNull(assetId, "assetId must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.VIDEO_UPLOAD);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        VideoAsset asset = videoAssetRepository.findByIdAndTeacherId(assetId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.VIDEO_ASSET_NOT_FOUND,
+                        "Video asset not found or does not belong to your teacher space: " + assetId
+                ));
+
+        if (asset.getStatus() == VideoProcessingStatus.READY || asset.getStatus() == VideoProcessingStatus.ARCHIVED) {
+            throw new BusinessException(
+                    ErrorCode.CONCURRENCY_CONFLICT,
+                    "Cannot cancel a video asset that is already " + asset.getStatus()
+            );
+        }
+
+        if ("local".equalsIgnoreCase(asset.getProvider()) && asset.getProviderVideoId().startsWith("loc-vid-")) {
+            localVideoBinaryGateway.deleteStoredBinary(asset.getProviderVideoId());
+        }
+
+        asset.markCanceled("تم إلغاء الرفع بواسطة المستخدم");
+        VideoAsset saved = videoAssetRepository.saveAndFlush(asset);
+
+        auditTrailPublisher.publish(
+                "VIDEO_UPLOAD_CANCELED",
+                "VIDEO_ASSET",
+                saved.getId().toString(),
+                Map.of("teacherId", effectiveTeacherId.toString(), "providerVideoId", saved.getProviderVideoId())
+        );
+
+        return VideoAssetView.fromEntity(saved);
+    }
+
+    /**
+     * Mints a short-lived signed preview playback URL for a {@code READY} video inside the owning teacher's library.
+     */
+    @Transactional(readOnly = true)
+    public TeacherVideoPreviewView mintTeacherPreview(UUID assetId) {
+        Objects.requireNonNull(assetId, "assetId must not be null");
+        UUID effectiveTeacherId = requireVideoLibraryReadAccess();
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        VideoAsset asset = videoAssetRepository.findByIdAndTeacherId(assetId, effectiveTeacherId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.VIDEO_ASSET_NOT_FOUND,
+                        "Video asset not found or does not belong to your teacher space: " + assetId
+                ));
+
+        if (asset.getStatus() != VideoProcessingStatus.READY) {
+            throw new BusinessException(ErrorCode.VIDEO_PLAYBACK_NOT_READY, "Video is not READY for preview yet");
+        }
+
+        String viewerRef = teacherScope.currentAuthenticatedUser()
+                .map(u -> u.userId().toString())
+                .orElse("staff-preview");
+
+        PlaybackInfo playback = videoProvider.createPlayback(
+                CreatePlaybackCommand.of(asset.getProviderVideoId(), Duration.ofMinutes(30), viewerRef)
+        );
+
+        return new TeacherVideoPreviewView(
+                asset.getId(),
+                playback.providerName(),
+                playback.hlsUrl(),
+                playback.expiresAt(),
+                asset.getDurationSec()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public Page<VideoAssetView> listTeacherVideos(Pageable pageable) {
+        UUID effectiveTeacherId = requireVideoLibraryReadAccess();
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
         return videoAssetRepository.findByTeacherIdOrderByCreatedAtDesc(effectiveTeacherId, pageable)
                 .map(VideoAssetView::fromEntity);
     }
 
-    /**
-     * Retrieves a single video asset strictly scoped to the caller's teacher space.
-     */
     @Transactional(readOnly = true)
     public VideoAssetView getTeacherVideo(UUID assetId) {
         Objects.requireNonNull(assetId, "assetId must not be null");
-        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
-        if (!teacherScope.canManageCurrentSpace(StaffPermission.VIDEO_UPLOAD.name())
-                && !teacherScope.canManageCurrentSpace(StaffPermission.CONTENT_WRITE.name())) {
-            throw new BusinessException(
-                    ErrorCode.STAFF_PERMISSION_DENIED,
-                    "Missing required permission: VIDEO_UPLOAD or CONTENT_WRITE"
-            );
-        }
+        UUID effectiveTeacherId = requireVideoLibraryReadAccess();
         tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
 
         VideoAsset asset = videoAssetRepository.findByIdAndTeacherId(assetId, effectiveTeacherId)
@@ -151,5 +257,17 @@ public class MediaUploadService {
                         "Video asset not found or does not belong to your teacher space: " + assetId
                 ));
         return VideoAssetView.fromEntity(asset);
+    }
+
+    private UUID requireVideoLibraryReadAccess() {
+        UUID effectiveTeacherId = teacherScope.requireEffectiveTeacherId();
+        if (!teacherScope.canManageCurrentSpace(StaffPermission.VIDEO_UPLOAD.name())
+                && !teacherScope.canManageCurrentSpace(StaffPermission.CONTENT_WRITE.name())) {
+            throw new BusinessException(
+                    ErrorCode.STAFF_PERMISSION_DENIED,
+                    "Missing required permission: VIDEO_UPLOAD or CONTENT_WRITE"
+            );
+        }
+        return effectiveTeacherId;
     }
 }

@@ -38,6 +38,7 @@ export async function assembleSessionUser(me: UserAccountViewDto): Promise<Authe
     phone: me.phone,
     email: me.email,
     fullName: me.fullName,
+    avatarKey: me.avatarKey ?? null,
     role: me.role,
     status: me.status,
     gradeLevel: me.studentProfile?.gradeLevel,
@@ -92,5 +93,15 @@ export const authSessionApi = {
 
   async logout(): Promise<void> {
     await http.post<void>('/auth/logout', {}, { auth: true })
+  },
+
+  async uploadAvatar(file: File): Promise<UserAccountViewDto> {
+    const fd = new FormData()
+    fd.append('file', file)
+    return http.post<UserAccountViewDto>('/account/avatar', fd)
+  },
+
+  async removeAvatar(): Promise<UserAccountViewDto> {
+    return http.del<UserAccountViewDto>('/account/avatar')
   },
 }

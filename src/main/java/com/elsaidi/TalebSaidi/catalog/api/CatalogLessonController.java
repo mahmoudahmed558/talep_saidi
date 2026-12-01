@@ -106,6 +106,55 @@ public class CatalogLessonController {
                 .body(ApiResponse.success("Lesson attachment added successfully", view));
     }
 
+    @PostMapping(value = "/lessons/{lessonId}/attachments/upload", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('CONTENT_WRITE')")
+    @Operation(summary = "Upload a validated private PDF attachment onto a DRAFT or REJECTED lesson")
+    public ResponseEntity<ApiResponse<LessonAttachmentView>> uploadPdfAttachment(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(value = "title", required = false) String title)
+            throws java.io.IOException {
+        LessonAttachmentView view = lessonService.uploadPdfAttachment(
+                courseId,
+                lessonId,
+                file != null ? file.getBytes() : new byte[0],
+                file != null ? file.getOriginalFilename() : null,
+                title
+        );
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("PDF attachment uploaded and verified successfully", view));
+    }
+
+    @PostMapping("/lessons/{lessonId}/attachments/{attachmentId}/ticket")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('CONTENT_WRITE')")
+    @Operation(summary = "Mint short-lived signed download ticket for teacher/moderator verification of a private attachment")
+    public ResponseEntity<ApiResponse<AttachmentDownloadTicketView>> createTeacherAttachmentTicket(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @PathVariable UUID attachmentId) {
+        AttachmentDownloadTicketView ticket =
+                lessonService.createTeacherAttachmentDownloadTicket(courseId, lessonId, attachmentId);
+        return ResponseEntity.ok(ApiResponse.success("Attachment download ticket minted successfully", ticket));
+    }
+
+    @PostMapping(value = "/lessons/{lessonId}/thumbnail", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('CONTENT_WRITE')")
+    @Operation(summary = "Upload and sanitize a lesson thumbnail image (JPEG/PNG/WebP only; SVG forbidden)")
+    public ResponseEntity<ApiResponse<LessonView>> uploadLessonThumbnail(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file)
+            throws java.io.IOException {
+        LessonView view = lessonService.uploadLessonThumbnail(
+                courseId,
+                lessonId,
+                file != null ? file.getBytes() : new byte[0],
+                file != null ? file.getContentType() : null
+        );
+        return ResponseEntity.ok(ApiResponse.success("Lesson thumbnail uploaded successfully", view));
+    }
+
     @GetMapping("/lessons/{lessonId}/attachments")
     @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('CONTENT_WRITE')")
     @Operation(summary = "List study attachments linked to a lesson")
@@ -170,6 +219,17 @@ public class CatalogLessonController {
             @PathVariable UUID lessonId) {
         LessonView view = lessonService.publishLesson(courseId, lessonId);
         return ResponseEntity.ok(ApiResponse.success("Lesson published successfully", view));
+    }
+
+    @PostMapping("/lessons/{lessonId}/direct-publish")
+    @TeacherOnly
+    @Operation(summary = "Approve and publish a lesson directly as TEACHER owner after all delivery & media checks")
+    public ResponseEntity<ApiResponse<LessonView>> directPublishLesson(
+            @PathVariable UUID courseId,
+            @PathVariable UUID lessonId,
+            @Valid @RequestBody(required = false) ContentWorkflowActionRequest request) {
+        LessonView view = lessonService.directPublishLesson(courseId, lessonId, request);
+        return ResponseEntity.ok(ApiResponse.success("Lesson approved and published directly", view));
     }
 
     @DeleteMapping("/lessons/{lessonId}")
