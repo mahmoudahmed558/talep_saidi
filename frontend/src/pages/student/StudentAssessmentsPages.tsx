@@ -22,9 +22,19 @@ import {
   type LocalAnswerValue,
   type QuestionType,
   type StudentExamAttemptDto,
+  type StudentExamAttemptSummaryDto,
   type StudentExamResultDto,
 } from '@/api/student-assessments-api'
-import { studentLearningApi, type RecentAttemptResultCardDto } from '@/api/student-learning-api'
+import {
+  ANSWER_REVEAL_POLICY_LABELS,
+  EXAM_RESULT_POLICY_LABELS,
+  SCORE_AGGREGATION_POLICY_LABELS,
+  studentLearningApi,
+  type AnswerRevealPolicy,
+  type ExamResultPolicy,
+  type RecentAttemptResultCardDto,
+  type ScoreAggregationPolicy,
+} from '@/api/student-learning-api'
 import {
   Alert,
   Badge,
@@ -56,6 +66,73 @@ function renderAttemptResultBadge(attempt: RecentAttemptResultCardDto) {
     return <Badge tone="warning">بانتظار الجرد المقالي</Badge>
   }
   return <Badge tone="info">محجوبة وفق سياسة اللجنة</Badge>
+}
+
+interface GroupedAssessmentAttempts {
+  examId: string
+  examTitle: string
+  kind: 'EXAM' | 'HOMEWORK'
+  courseId: string
+  courseTitle: string
+  totalMarks: number
+  maxAttempts?: number
+  scoreAggregationPolicy: ScoreAggregationPolicy
+  officialAttempt: RecentAttemptResultCardDto
+  attempts: RecentAttemptResultCardDto[]
+}
+
+/**
+ * Groups flat recent attempts by `examId` and selects the canonical official attempt
+ * matching backend `ScoreAggregationPolicy` (`FIRST_ATTEMPT` / `HIGHEST_SCORE` / `LATEST_ATTEMPT`).
+ */
+function groupAttemptsByAssessment(items: RecentAttemptResultCardDto[]): GroupedAssessmentAttempts[] {
+  const map = new Map<string, RecentAttemptResultCardDto[]>()
+  for (const item of items) {
+    const list = map.get(item.examId) ?? []
+    list.push(item)
+    map.set(item.examId, list)
+  }
+
+  const groups: GroupedAssessmentAttempts[] = []
+  for (const [examId, list] of map.entries()) {
+    const ordered = list.slice().sort((a, b) => a.attemptNo - b.attemptNo)
+    const sample = ordered[ordered.length - 1]
+    const policy = (sample.scoreAggregationPolicy as ScoreAggregationPolicy | undefined) ??
+      (sample.kind === 'EXAM' ? 'FIRST_ATTEMPT' : 'HIGHEST_SCORE')
+
+    const graded = ordered.filter((a) => a.status === 'GRADED')
+    const pool = graded.length > 0 ? graded : ordered
+    let officialAttempt = pool[pool.length - 1]
+
+    if (policy === 'FIRST_ATTEMPT') {
+      officialAttempt = pool[0]
+    } else if (policy === 'HIGHEST_SCORE') {
+      officialAttempt = pool.reduce((best, cur) => {
+        const bestScore = best.finalScore ?? -1
+        const curScore = cur.finalScore ?? -1
+        if (curScore > bestScore) return cur
+        if (curScore === bestScore && cur.attemptNo > best.attemptNo) return cur
+        return best
+      }, pool[0])
+    } else {
+      officialAttempt = pool[pool.length - 1]
+    }
+
+    groups.push({
+      examId,
+      examTitle: sample.examTitle,
+      kind: sample.kind,
+      courseId: sample.courseId,
+      courseTitle: sample.courseTitle,
+      totalMarks: sample.totalMarks,
+      maxAttempts: sample.maxAttempts,
+      scoreAggregationPolicy: policy,
+      officialAttempt,
+      attempts: ordered,
+    })
+  }
+
+  return groups
 }
 
 /* ==================== S-05B: STUDENT EXAM CENTER («بندر الامتحانات» — /student/exams) ==================== */
@@ -215,25 +292,53 @@ export function StudentExamCenterPage() {
           <EmptyState title="لم تسلم أي محاولة امتحان أو تكليف بعد" />
         ) : (
           <div className="space-y-3">
-            {d.recentAttempts.map((r) => (
-              <Card
-                key={r.attemptId}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-extrabold text-[var(--color-navy)]">{r.examTitle}</h2>
-                    {renderAttemptResultBadge(r)}
+            {groupAttemptsByAssessment(d.recentAttempts).map((group) => (
+              <Card key={group.examId} className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-extrabold text-[var(--color-navy)]">{group.examTitle}</h2>
+                      <Badge tone={group.kind === 'HOMEWORK' ? 'sage' : 'info'}>
+                        {group.kind === 'HOMEWORK' ? 'واجب حصة' : 'لجنة امتحان'}
+                      </Badge>
+                      {renderAttemptResultBadge(group.officialAttempt)}
+                    </div>
+                    <p className="text-xs text-[var(--color-muted)]">
+                      {group.courseTitle} • المحاولات المسلمة: {formatNumber(group.attempts.length)}
+                      {group.maxAttempts ? ` / ${formatNumber(group.maxAttempts)}` : ''} •{' '}
+                      الدرجة الرسمية: {SCORE_AGGREGATION_POLICY_LABELS[group.scoreAggregationPolicy]}
+                    </p>
                   </div>
-                  <p className="text-xs text-[var(--color-muted)]">
-                    {r.courseTitle} • تسليم: {formatDate(r.submittedAt, true)}
-                  </p>
+                  <Link
+                    to={`/student/results/${group.officialAttempt.attemptId}?courseId=${group.courseId}&examId=${group.examId}`}
+                  >
+                    <Button size="sm" variant="outline">
+                      عرض كشف الدرجة الرسمية
+                    </Button>
+                  </Link>
                 </div>
-                <Link to={`/student/results/${r.attemptId}?courseId=${r.courseId}&examId=${r.examId}`}>
-                  <Button size="sm" variant="outline">
-                    عرض كشف الدرجة
-                  </Button>
-                </Link>
+
+                {group.attempts.length > 1 && (
+                  <div className="flex flex-wrap gap-2 border-t border-[var(--color-line)]/50 pt-2">
+                    {group.attempts.map((a) => (
+                      <Link
+                        key={a.attemptId}
+                        to={`/student/results/${a.attemptId}?courseId=${a.courseId}&examId=${a.examId}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-warm)] px-2.5 py-1 text-xs font-bold text-[var(--color-navy)] hover:bg-[var(--color-parchment)]"
+                      >
+                        <span>محاولة {formatNumber(a.attemptNo)}</span>
+                        {a.scoreReleased && a.finalScore !== null && a.finalScore !== undefined && (
+                          <span className="text-[var(--color-sage-dark)]">
+                            ({formatNumber(a.finalScore)})
+                          </span>
+                        )}
+                        {a.attemptId === group.officialAttempt.attemptId && (
+                          <Badge tone="success">الرسمية</Badge>
+                        )}
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </Card>
             ))}
           </div>
@@ -250,6 +355,8 @@ export function HomeworkPage() {
 
   const [attempt, setAttempt] = useState<StudentExamAttemptDto | null>(null)
   const [result, setResult] = useState<StudentExamResultDto | null>(null)
+  const [attemptHistory, setAttemptHistory] = useState<StudentExamAttemptSummaryDto[]>([])
+  const [maxAllowedAttempts, setMaxAllowedAttempts] = useState<number>(1)
   const [answers, setAnswers] = useState<Record<number, LocalAnswerValue>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -265,6 +372,15 @@ export function HomeworkPage() {
     return map
   }, [attempt?.questions])
 
+  const viewSpecificAttemptResult = async (attemptId: string) => {
+    try {
+      const res = await studentAssessmentsApi.getAttemptResult(courseId, homeworkId, attemptId)
+      setResult(res)
+    } catch (err) {
+      toast(getArabicErrorMessage(err), 'danger')
+    }
+  }
+
   const loadHomework = useCallback(
     async (forceNewAttempt = false) => {
       if (!courseId || !homeworkId) return
@@ -273,24 +389,34 @@ export function HomeworkPage() {
       try {
         if (!forceNewAttempt) {
           const existing = await studentAssessmentsApi.listAttempts(courseId, homeworkId)
-          const active = existing.find((a) => a.status === 'IN_PROGRESS')
+          const sortedHistory = existing.slice().sort((a, b) => a.attemptNo - b.attemptNo)
+          setAttemptHistory(sortedHistory)
+          const active = sortedHistory.find((a) => a.status === 'IN_PROGRESS')
           if (active) {
             const full = await studentAssessmentsApi.getAttempt(courseId, homeworkId, active.attemptId)
             const { answers: hydrated, maxSeq } = hydrateDraftAnswers(full.answersDraft)
             seqRef.current = maxSeq + 1
             setAttempt(full)
+            setMaxAllowedAttempts(full.maxAttempts)
             setAnswers(hydrated)
             setResult(null)
             return
           }
 
-          if (existing.length > 0) {
-            const latest = existing[existing.length - 1]
-            const entry = await studentAssessmentsApi.enterAssessment(courseId, homeworkId)
+          if (sortedHistory.length > 0) {
+            const latest = sortedHistory[sortedHistory.length - 1]
+            let maxAttempts = sortedHistory.length
+            try {
+              const entry = await studentAssessmentsApi.enterAssessment(courseId, homeworkId)
+              maxAttempts = entry.maxAttempts
+            } catch {
+              // Window might be closed while results remain reviewable
+            }
             const res = await studentAssessmentsApi.getAttemptResult(courseId, homeworkId, latest.attemptId)
             setResult(res)
             setAttempt(null)
-            setCanRetry(existing.length < entry.maxAttempts)
+            setMaxAllowedAttempts(maxAttempts)
+            setCanRetry(sortedHistory.length < maxAttempts)
             return
           }
         }
@@ -300,6 +426,7 @@ export function HomeworkPage() {
         const { answers: hydrated, maxSeq } = hydrateDraftAnswers(started.answersDraft)
         seqRef.current = maxSeq + 1
         setAttempt(started)
+        setMaxAllowedAttempts(started.maxAttempts)
         setAnswers(hydrated)
         setResult(null)
       } catch (err) {
@@ -333,10 +460,13 @@ export function HomeworkPage() {
       )
       setConfirmOpen(false)
       const res = await studentAssessmentsApi.getAttemptResult(courseId, homeworkId, submitted.attemptId)
+      const updatedHistory = await studentAssessmentsApi.listAttempts(courseId, homeworkId).catch(() => [])
+      setAttemptHistory(updatedHistory.slice().sort((a, b) => a.attemptNo - b.attemptNo))
       setResult(res)
       setAttempt(null)
+      setMaxAllowedAttempts(attempt.maxAttempts)
       setCanRetry(submitted.attemptNo < attempt.maxAttempts)
-      toast('تم تسليم التكليف بنجاح وإظهار النتيجة والشرح وفق سياسة الواجب.', 'success')
+      toast('تم تسليم التكليف بنجاح وتحديث سجل محاولاتك.', 'success')
       void qc.invalidateQueries({ queryKey: ['student-dashboard'] })
     } catch (err) {
       toast(getArabicErrorMessage(err), 'danger')
@@ -369,12 +499,53 @@ export function HomeworkPage() {
           }
         />
 
+        {/* Grouped Attempt History Bar & Policy Badges */}
+        <Card tone="parchment" className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone="neutral">
+                المحاولات المستخدمة: {formatNumber(Math.max(attemptHistory.length, result.attemptNo))} /{' '}
+                {formatNumber(Math.max(maxAllowedAttempts, result.attemptNo))}
+              </Badge>
+              {result.scoreAggregationPolicy && (
+                <Badge tone="info">
+                  الدرجة الرسمية: {SCORE_AGGREGATION_POLICY_LABELS[result.scoreAggregationPolicy]}
+                </Badge>
+              )}
+              {result.answerRevealPolicy && (
+                <Badge tone="neutral">
+                  نموذج الإجابة: {ANSWER_REVEAL_POLICY_LABELS[result.answerRevealPolicy]}
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          {attemptHistory.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--color-line)]/60">
+              <span className="text-xs font-extrabold text-[var(--color-navy)]">سجل محاولاتك:</span>
+              {attemptHistory.map((h) => (
+                <Button
+                  key={h.attemptId}
+                  size="sm"
+                  variant={h.attemptId === result.attemptId ? 'primary' : 'outline'}
+                  onClick={() => void viewSpecificAttemptResult(h.attemptId)}
+                >
+                  محاولة {formatNumber(h.attemptNo)}
+                  {h.finalScore !== null ? ` (${formatNumber(h.finalScore)})` : ''}
+                </Button>
+              ))}
+            </div>
+          )}
+        </Card>
+
         {result.resultsAvailable && result.finalScore !== null ? (
           <Alert
             tone="success"
-            title={`نتيجة التكليف: ${formatNumber(result.finalScore)} من ${formatNumber(result.totalMarks)}`}
+            title={`نتيجة التكليف: ${formatNumber(result.finalScore)} من ${formatNumber(result.totalMarks)} (المحاولة #${formatNumber(result.attemptNo)})`}
           >
-            تم حفظ تسليمك وإتاحة الإجابات النموذجية والشرح التربوي وفق سياسة الواجب التدريبي.
+            {result.solutionsAvailable
+              ? 'تم حفظ تسليمك وإتاحة الإجابات النموذجية والشرح التربوي وفق سياسة الواجب.'
+              : 'تم رصد درجتك بنجاح — يظل نموذج الإجابة والشرح محجوبًا وفق سياسة كشف الحلول حتى استنفاد المحاولات أو إغلاق الواجب.'}
           </Alert>
         ) : (
           <Alert tone="info" title="تم استلام تسليمك بنجاح">
@@ -511,11 +682,16 @@ export function ResultsListPage() {
     queryFn: () => studentLearningApi.getDashboard(50),
   })
 
-  const filtered = useMemo(() => {
+  const grouped = useMemo(() => {
     const items = q.data?.recentAttempts ?? []
-    if (kindTab === 'ALL') return items
-    return items.filter((item) => item.kind === kindTab)
+    const scoped = kindTab === 'ALL' ? items : items.filter((item) => item.kind === kindTab)
+    return groupAttemptsByAssessment(scoped)
   }, [q.data?.recentAttempts, kindTab])
+
+  const allGroupsCount = useMemo(
+    () => groupAttemptsByAssessment(q.data?.recentAttempts ?? []).length,
+    [q.data?.recentAttempts],
+  )
 
   return (
     <div className="space-y-6">
@@ -532,9 +708,9 @@ export function ResultsListPage() {
         active={kindTab}
         onChange={setKindTab}
         tabs={[
-          { key: 'ALL', label: 'كل المحاولات', badge: q.data?.recentAttempts.length },
-          { key: 'EXAM', label: 'الامتحانات المؤقتة' },
-          { key: 'HOMEWORK', label: 'التكليفات التطبيقية' },
+          { key: 'ALL', label: 'كل التقييمات', badge: allGroupsCount },
+          { key: 'EXAM', label: 'لجان الامتحانات' },
+          { key: 'HOMEWORK', label: 'واجبات الحصص' },
         ]}
       />
 
@@ -542,7 +718,7 @@ export function ResultsListPage() {
         <SkeletonBlocks rows={3} />
       ) : q.isError ? (
         <ErrorState message={getArabicErrorMessage(q.error)} onRetry={() => q.refetch()} />
-      ) : filtered.length === 0 ? (
+      ) : grouped.length === 0 ? (
         <EmptyState
           title="لا توجد محاولات مسجلة في هذا القسم بعد"
           description="بعد تسليم أي امتحان أو تكليف ستظهر نتيجتك وملاحظات أستاذك هنا مباشرة."
@@ -556,37 +732,77 @@ export function ResultsListPage() {
         />
       ) : (
         <div className="space-y-3">
-          {filtered.map((r) => (
-            <Card
-              key={r.attemptId}
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-            >
-              <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Award className="size-5 text-[var(--color-sage)] shrink-0" />
-                  <h2 className="font-extrabold text-[var(--color-navy)]">{r.examTitle}</h2>
-                  {renderAttemptResultBadge(r)}
-                </div>
-                <p className="text-xs text-[var(--color-muted)]">
-                  {r.courseTitle} • محاولة {formatNumber(r.attemptNo)} • تاريخ التسليم:{' '}
-                  {formatDate(r.submittedAt, true)}
-                </p>
-              </div>
+          {grouped.map((group) => {
+            const official = group.officialAttempt
+            return (
+              <Card key={group.examId} className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Award className="size-5 text-[var(--color-sage)] shrink-0" />
+                      <h2 className="font-extrabold text-[var(--color-navy)]">{group.examTitle}</h2>
+                      <Badge tone={group.kind === 'HOMEWORK' ? 'sage' : 'info'}>
+                        {group.kind === 'HOMEWORK' ? 'واجب حصة' : 'لجنة امتحان'}
+                      </Badge>
+                      {renderAttemptResultBadge(official)}
+                    </div>
+                    <p className="text-xs text-[var(--color-muted)]">
+                      {group.courseTitle} • المحاولات: {formatNumber(group.attempts.length)}
+                      {group.maxAttempts ? ` / ${formatNumber(group.maxAttempts)}` : ''} •{' '}
+                      الدرجة الرسمية: {SCORE_AGGREGATION_POLICY_LABELS[group.scoreAggregationPolicy]} • آخر تسليم:{' '}
+                      {formatDate(group.attempts[group.attempts.length - 1].submittedAt, true)}
+                    </p>
+                  </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                {r.scoreReleased && r.finalScore !== null && r.finalScore !== undefined && (
-                  <span className="text-xl font-extrabold text-[var(--color-navy)]">
-                    {formatNumber(r.finalScore)} / {formatNumber(r.totalMarks)}
-                  </span>
+                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                    {official.scoreReleased && official.finalScore !== null && official.finalScore !== undefined && (
+                      <div className="text-left">
+                        <span className="block text-[11px] font-bold text-[var(--color-muted)]">الدرجة الرسمية</span>
+                        <span className="text-xl font-extrabold text-[var(--color-navy)]">
+                          {formatNumber(official.finalScore)} / {formatNumber(group.totalMarks)}
+                        </span>
+                      </div>
+                    )}
+                    <Link
+                      to={`/student/results/${official.attemptId}?courseId=${group.courseId}&examId=${group.examId}`}
+                    >
+                      <Button size="sm" variant="outline">
+                        مراجعة المحاولة الرسمية
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+
+                {group.attempts.length > 1 && (
+                  <div className="border-t border-[var(--color-line)]/55 pt-2.5 space-y-1.5">
+                    <p className="text-xs font-extrabold text-[var(--color-navy)]">
+                      تفاصيل جميع محاولاتك ({formatNumber(group.attempts.length)}):
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {group.attempts.map((a) => (
+                        <Link
+                          key={a.attemptId}
+                          to={`/student/results/${a.attemptId}?courseId=${a.courseId}&examId=${a.examId}`}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-warm)] px-3 py-1.5 text-xs font-bold text-[var(--color-navy)] hover:bg-[var(--color-parchment)]"
+                        >
+                          <span>محاولة {formatNumber(a.attemptNo)}</span>
+                          <span>•</span>
+                          <span>
+                            {a.scoreReleased && a.finalScore !== null && a.finalScore !== undefined
+                              ? `${formatNumber(a.finalScore)} / ${formatNumber(a.totalMarks)}`
+                              : a.status === 'PENDING_MANUAL'
+                                ? 'مقالي معلق'
+                                : 'محجوبة'}
+                          </span>
+                          {a.attemptId === official.attemptId && <Badge tone="success">الرسمية</Badge>}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
                 )}
-                <Link to={`/student/results/${r.attemptId}?courseId=${r.courseId}&examId=${r.examId}`}>
-                  <Button size="sm" variant="outline">
-                    مراجعة المحاولة
-                  </Button>
-                </Link>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            )
+          })}
         </div>
       )}
     </div>
@@ -744,6 +960,23 @@ export function ResultDetailPage() {
           { label: r.title },
         ]}
       />
+
+      {/* Separated Policies Transparency Strip */}
+      <div className="flex flex-wrap gap-2">
+        <Badge tone="neutral">
+          ظهور الدرجة: {EXAM_RESULT_POLICY_LABELS[r.resultPolicy as ExamResultPolicy] ?? r.resultPolicy}
+        </Badge>
+        {r.answerRevealPolicy && (
+          <Badge tone="neutral">
+            كشف الحلول: {ANSWER_REVEAL_POLICY_LABELS[r.answerRevealPolicy as AnswerRevealPolicy] ?? r.answerRevealPolicy}
+          </Badge>
+        )}
+        {r.scoreAggregationPolicy && (
+          <Badge tone="info">
+            الدرجة الرسمية: {SCORE_AGGREGATION_POLICY_LABELS[r.scoreAggregationPolicy as ScoreAggregationPolicy] ?? r.scoreAggregationPolicy}
+          </Badge>
+        )}
+      </div>
 
       {/* Strict ASM-014 Score Disclosure KPIs */}
       <div className="grid gap-3.5 sm:grid-cols-3">

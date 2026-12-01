@@ -1,6 +1,8 @@
 package com.elsaidi.TalebSaidi.assessment.api;
 
+import com.elsaidi.TalebSaidi.assessment.domain.AnswerRevealPolicy;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamResultPolicy;
+import com.elsaidi.TalebSaidi.assessment.domain.ScoreAggregationPolicy;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -14,7 +16,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Request payload for creating a scheduled timed EXAM enforcing BR-06 timing window & duration (ASM-004).
+ * Request payload for creating a scheduled timed EXAM enforcing BR-06 timing window & duration (ASM-004, Wave 05).
  */
 public record CreateExamRequest(
         @NotNull(message = "courseId is required")
@@ -46,10 +48,32 @@ public record CreateExamRequest(
 
         ExamResultPolicy resultPolicy,
 
+        AnswerRevealPolicy answerRevealPolicy,
+
+        ScoreAggregationPolicy scoreAggregationPolicy,
+
         Boolean shuffleQuestions,
+
+        Boolean shuffleOptions,
 
         @DecimalMin(value = "0.00", message = "totalMarks cannot be negative")
         @DecimalMax(value = "99999.99", message = "totalMarks must not exceed 99999.99")
         BigDecimal totalMarks
 ) {
+    /** Backward-compatible 11-arg constructor for pre-Wave-05 callers and tests. */
+    public CreateExamRequest(
+            UUID courseId,
+            UUID lessonId,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant endsAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            Boolean shuffleQuestions,
+            BigDecimal totalMarks) {
+        this(courseId, lessonId, title, instructions, startsAt, endsAt, durationMin, maxAttempts,
+                resultPolicy, null, null, shuffleQuestions, false, totalMarks);
+    }
 }

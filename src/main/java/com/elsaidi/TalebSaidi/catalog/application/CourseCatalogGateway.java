@@ -67,6 +67,19 @@ public class CourseCatalogGateway {
     }
 
     /**
+     * Batch-resolves lesson titles by IDs for cross-module authoring projections (e.g., TeacherAssessmentView)
+     * without N+1 queries or direct entity coupling.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> findLessonTitlesByIds(Collection<UUID> lessonIds) {
+        if (lessonIds == null || lessonIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return lessonRepository.findAllById(lessonIds).stream()
+                .collect(Collectors.toMap(Lesson::getId, Lesson::getTitle, (a, b) -> a));
+    }
+
+    /**
      * Looks up a lesson inside a course (regardless of publication status) for authoring modules
      * such as {@code assessment} to verify strict lesson-to-course and course-to-teacher ownership (ASM-003, ASM-004).
      */

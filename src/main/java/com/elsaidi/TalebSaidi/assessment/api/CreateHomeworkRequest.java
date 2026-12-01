@@ -1,6 +1,8 @@
 package com.elsaidi.TalebSaidi.assessment.api;
 
+import com.elsaidi.TalebSaidi.assessment.domain.AnswerRevealPolicy;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamResultPolicy;
+import com.elsaidi.TalebSaidi.assessment.domain.ScoreAggregationPolicy;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -14,7 +16,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Request payload for creating a lesson-linked practice HOMEWORK (ASM-003).
+ * Request payload for creating a lesson-linked practice HOMEWORK (ASM-003, Wave 05).
  */
 public record CreateHomeworkRequest(
         @NotNull(message = "courseId is required")
@@ -44,10 +46,32 @@ public record CreateHomeworkRequest(
 
         ExamResultPolicy resultPolicy,
 
+        AnswerRevealPolicy answerRevealPolicy,
+
+        ScoreAggregationPolicy scoreAggregationPolicy,
+
         Boolean shuffleQuestions,
+
+        Boolean shuffleOptions,
 
         @DecimalMin(value = "0.00", message = "totalMarks cannot be negative")
         @DecimalMax(value = "99999.99", message = "totalMarks must not exceed 99999.99")
         BigDecimal totalMarks
 ) {
+    /** Backward-compatible 11-arg constructor for pre-Wave-05 callers and tests. */
+    public CreateHomeworkRequest(
+            UUID courseId,
+            UUID lessonId,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant dueAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            Boolean shuffleQuestions,
+            BigDecimal totalMarks) {
+        this(courseId, lessonId, title, instructions, startsAt, dueAt, durationMin, maxAttempts,
+                resultPolicy, null, null, shuffleQuestions, false, totalMarks);
+    }
 }

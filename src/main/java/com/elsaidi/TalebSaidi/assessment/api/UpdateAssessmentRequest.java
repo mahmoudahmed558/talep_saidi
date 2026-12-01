@@ -1,6 +1,8 @@
 package com.elsaidi.TalebSaidi.assessment.api;
 
+import com.elsaidi.TalebSaidi.assessment.domain.AnswerRevealPolicy;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamResultPolicy;
+import com.elsaidi.TalebSaidi.assessment.domain.ScoreAggregationPolicy;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -13,7 +15,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Request payload for updating configuration of a DRAFT/REJECTED homework or exam (ASM-003, ASM-004).
+ * Request payload for updating configuration of a DRAFT/REJECTED homework or exam (ASM-003, ASM-004, Wave 05).
  */
 public record UpdateAssessmentRequest(
         UUID lessonId,
@@ -39,7 +41,13 @@ public record UpdateAssessmentRequest(
 
         ExamResultPolicy resultPolicy,
 
+        AnswerRevealPolicy answerRevealPolicy,
+
+        ScoreAggregationPolicy scoreAggregationPolicy,
+
         Boolean shuffleQuestions,
+
+        Boolean shuffleOptions,
 
         @DecimalMin(value = "0.00", message = "totalMarks cannot be negative")
         @DecimalMax(value = "99999.99", message = "totalMarks must not exceed 99999.99")
@@ -48,4 +56,20 @@ public record UpdateAssessmentRequest(
         @Min(value = 0, message = "expectedVersion cannot be negative")
         Long expectedVersion
 ) {
+    /** Backward-compatible 11-arg constructor for pre-Wave-05 callers and tests. */
+    public UpdateAssessmentRequest(
+            UUID lessonId,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant endsAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            Boolean shuffleQuestions,
+            BigDecimal totalMarks,
+            Long expectedVersion) {
+        this(lessonId, title, instructions, startsAt, endsAt, durationMin, maxAttempts,
+                resultPolicy, null, null, shuffleQuestions, null, totalMarks, expectedVersion);
+    }
 }

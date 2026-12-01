@@ -21,12 +21,17 @@ import {
 import { authSessionApi } from '@/api/auth-api'
 import { getArabicErrorMessage } from '@/api/http'
 import { resolveMediaUrl, validateImageFileClientSide } from '@/lib/media'
-import type { EnrollmentStatus } from '@/api/student-learning-api'
+import {
+  SCORE_AGGREGATION_POLICY_LABELS,
+  type EnrollmentStatus,
+  type ScoreAggregationPolicy,
+} from '@/api/student-learning-api'
 import { teacherContentApi } from '@/api/teacher-content-api'
 import {
   teacherOpsApi,
   triggerBlobDownload,
   type CreatedActivationCodeBatchDto,
+  type StudentExamScoreReportItemDto,
   type TeacherCourseEnrollmentDto,
   type TeamMemberDto,
 } from '@/api/teacher-ops-api'
@@ -902,6 +907,7 @@ export function TeacherReportsPage({ isModeratorMode = false }: { isModeratorMod
   const [selectedExamId, setSelectedExamId] = useState('')
   const [studentQuery, setStudentQuery] = useState('')
   const [uiPage, setUiPage] = useState(1)
+  const [detailStudent, setDetailStudent] = useState<StudentExamScoreReportItemDto | null>(null)
 
   const examsQ = useQuery({
     queryKey: ['teacher-assessments', '', 1],
@@ -932,6 +938,16 @@ export function TeacherReportsPage({ isModeratorMode = false }: { isModeratorMod
     queryFn: () => teacherOpsApi.getExamStudentScores(selectedExamId, { studentQuery, uiPage, size: 15 }),
     enabled: canView && Boolean(selectedExamId),
   })
+
+  const studentAttemptsQ = useQuery({
+    queryKey: ['teacher-report-student-attempts', selectedExamId, detailStudent?.studentId],
+    queryFn: () => teacherOpsApi.getExamStudentAttempts(selectedExamId, detailStudent!.studentId),
+    enabled: canView && Boolean(selectedExamId && detailStudent?.studentId),
+  })
+
+  const policyLabel = (raw: string | undefined) =>
+    SCORE_AGGREGATION_POLICY_LABELS[(raw as ScoreAggregationPolicy) || 'HIGHEST_SCORE'] ??
+    SCORE_AGGREGATION_POLICY_LABELS.HIGHEST_SCORE
 
   if (!canView) {
     return (
@@ -986,10 +1002,15 @@ export function TeacherReportsPage({ isModeratorMode = false }: { isModeratorMod
         <ErrorState message={getArabicErrorMessage(summaryQ.error)} onRetry={() => summaryQ.refetch()} />
       ) : (
         <div className="space-y-6">
+          {/* Canonical Official Score Aggregation Policy Banner */}
+          <Alert tone="info" title={`سياسة الدرجة الرسمية المعتمدة: ${policyLabel(summaryQ.data.scoreAggregationPolicy)}`}>
+            يظهر كل طالب <strong>مرة واحدة فقط</strong> في متوسط اللجنة ونسبة النجاح وكشف الدرجات وفق الدرجة الرسمية، ولا تُحتسب المحاولات المقالية المعلقة كرسوب.
+          </Alert>
+
           {/* Summary KPIs */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <StatCard
-              label="متوسط الدرجات"
+              label="متوسط الدرجة الرسمية"
               value={summaryQ.data.averageScore !== null ? `${formatNumber(summaryQ.data.averageScore)} / ${formatNumber(summaryQ.data.totalMarks)}` : '—'}
               accent="navy"
             />
@@ -1000,13 +1021,13 @@ export function TeacherReportsPage({ isModeratorMode = false }: { isModeratorMod
               accent="sage"
             />
             <StatCard
-              label="أعلى / أقل درجة"
+              label="أعلى / أقل درجة رسمية"
               value={`${summaryQ.data.maxScore !== null ? formatNumber(summaryQ.data.maxScore) : '—'} / ${summaryQ.data.minScore !== null ? formatNumber(summaryQ.data.minScore) : '—'}`}
               accent="parchment"
             />
             <StatCard
-              label="إجمالي المحاولات"
-              value={summaryQ.data.totalAttempts}
+              label="الطلاب / إجمالي المحاولات"
+              value={`${formatNumber(summaryQ.data.uniqueStudentsCount ?? summaryQ.data.completedAttempts)} / ${formatNumber(summaryQ.data.totalAttempts)}`}
               sub={`مكتمل: ${formatNumber(summaryQ.data.completedAttempts)} • مقالي معلق: ${formatNumber(summaryQ.data.pendingManualAttempts)}`}
               accent="charcoal"
             />
@@ -1067,34 +1088,80 @@ export function TeacherReportsPage({ isModeratorMode = false }: { isModeratorMod
                     },
                     {
                       key: 'score',
-                      header: 'الدرجة النهائية',
+                      header: 'الدرجة الرسمية',
+                      render: (r) => {
+                        const official = r.officialScore ?? r.finalScore
+                        return (
+                          <div>
+                            <span className="font-extrabold text-[var(--color-navy)]">
+                              {official !== null && official !== undefined
+                                ? `${formatNumber(official)} / ${formatNumber(r.totalMarks)}`
+                                : 'قيد الجرد'}
+                            </span>
+                            <p className="text-[11px] text-[var(--color-muted)]">
+                              محاولة #{formatNumber(r.attemptNo)}
+                            </p>
+                          </div>
+                        )
+                      },
+                    },
+                    {
+                      key: 'breakdown',
+                      header: 'الأولى / الأعلى / المحاولات',
                       render: (r) => (
-                        <span className="font-extrabold">
-                          {r.finalScore !== null ? `${formatNumber(r.finalScore)} / ${formatNumber(r.totalMarks)}` : 'قيد الجرد'}
-                        </span>
+                        <div className="text-xs text-[var(--color-muted)] space-y-0.5">
+                          <div>
+                            الأولى: <strong>{r.firstScore !== null && r.firstScore !== undefined ? formatNumber(r.firstScore) : '—'}</strong>
+                            {' • '}
+                            الأعلى: <strong>{r.highestScore !== null && r.highestScore !== undefined ? formatNumber(r.highestScore) : '—'}</strong>
+                          </div>
+                          <div>عدد المحاولات: {formatNumber(r.attemptsCount ?? 1)}</div>
+                        </div>
                       ),
                     },
                     {
                       key: 'status',
                       header: 'النتيجة',
                       render: (r) => (
-                        <Badge tone={r.passed ? 'success' : r.status === 'PENDING_MANUAL' ? 'warning' : 'danger'}>
-                          {r.status === 'PENDING_MANUAL' ? 'بانتظار المقالي' : r.passed ? 'ناجح' : 'يحتاج متابعة'}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge tone={r.passed ? 'success' : r.status === 'PENDING_MANUAL' ? 'warning' : 'danger'}>
+                            {r.status === 'PENDING_MANUAL' ? 'بانتظار المقالي' : r.passed ? 'ناجح' : 'يحتاج متابعة'}
+                          </Badge>
+                          <Button size="sm" variant="ghost" onClick={() => setDetailStudent(r)}>
+                            تفاصيل المحاولات
+                          </Button>
+                        </div>
                       ),
                     },
                   ]}
-                  renderMobileCard={(r) => (
-                    <Card className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="font-extrabold text-[var(--color-navy)]">{r.studentName}</p>
-                        <p className="text-xs text-[var(--color-muted)] ltr text-right">{r.studentMaskedPhone}</p>
-                      </div>
-                      <Badge tone={r.passed ? 'success' : 'warning'}>
-                        {r.finalScore !== null ? `${formatNumber(r.finalScore)} / ${formatNumber(r.totalMarks)}` : 'قيد الجرد'}
-                      </Badge>
-                    </Card>
-                  )}
+                  renderMobileCard={(r) => {
+                    const official = r.officialScore ?? r.finalScore
+                    return (
+                      <Card className="space-y-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className="font-extrabold text-[var(--color-navy)]">{r.studentName}</p>
+                            <p className="text-xs text-[var(--color-muted)] ltr text-right">{r.studentMaskedPhone}</p>
+                          </div>
+                          <Badge tone={r.passed ? 'success' : r.status === 'PENDING_MANUAL' ? 'warning' : 'danger'}>
+                            {official !== null && official !== undefined
+                              ? `${formatNumber(official)} / ${formatNumber(r.totalMarks)}`
+                              : 'قيد الجرد'}
+                          </Badge>
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-[var(--color-muted)] pt-1 border-t border-[var(--color-line)]/50">
+                          <span>
+                            المحاولات: {formatNumber(r.attemptsCount ?? 1)} • الأولى:{' '}
+                            {r.firstScore !== null && r.firstScore !== undefined ? formatNumber(r.firstScore) : '—'} • الأعلى:{' '}
+                            {r.highestScore !== null && r.highestScore !== undefined ? formatNumber(r.highestScore) : '—'}
+                          </span>
+                          <Button size="sm" variant="ghost" onClick={() => setDetailStudent(r)}>
+                            التفاصيل
+                          </Button>
+                        </div>
+                      </Card>
+                    )
+                  }}
                 />
                 <Pagination
                   page={studentsQ.data.uiPage}
@@ -1107,6 +1174,53 @@ export function TeacherReportsPage({ isModeratorMode = false }: { isModeratorMod
           </div>
         </div>
       )}
+
+      {/* Per-Student Attempt Breakdown Modal (`Wave 05 — ISS-07A-2 Section E`) */}
+      <Modal
+        open={Boolean(detailStudent)}
+        onClose={() => setDetailStudent(null)}
+        title={`سجل محاولات الطالب: ${detailStudent?.studentName ?? ''}`}
+        maxWidthClass="sm:max-w-xl"
+      >
+        {detailStudent && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2 text-xs">
+              <Badge tone="info">الدرجة الرسمية: {detailStudent.officialScore ?? detailStudent.finalScore ?? '—'}</Badge>
+              <Badge tone="neutral">الأولى: {detailStudent.firstScore ?? '—'}</Badge>
+              <Badge tone="sage">الأعلى: {detailStudent.highestScore ?? '—'}</Badge>
+              <Badge tone="neutral">المحاولات: {formatNumber(detailStudent.attemptsCount ?? 1)}</Badge>
+            </div>
+            {studentAttemptsQ.isLoading ? (
+              <SkeletonBlocks rows={2} />
+            ) : (studentAttemptsQ.data?.length ?? 0) === 0 ? (
+              <p className="text-sm text-[var(--color-muted)]">لا توجد تفاصيل محاولات متاحة.</p>
+            ) : (
+              <ul className="space-y-2">
+                {studentAttemptsQ.data!.map((att) => (
+                  <li
+                    key={att.attemptId}
+                    className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-warm)] p-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2 font-extrabold text-[var(--color-navy)]">
+                        <span>المحاولة #{formatNumber(att.attemptNo)}</span>
+                        {att.official && <Badge tone="success">المحاولة الرسمية</Badge>}
+                        {att.status === 'PENDING_MANUAL' && <Badge tone="warning">بانتظار المقالي</Badge>}
+                      </div>
+                      <p className="text-xs text-[var(--color-muted)]">
+                        {att.submittedAt ? `تاريخ التسليم: ${formatDate(att.submittedAt, true)}` : 'قيد التنفيذ'}
+                      </p>
+                    </div>
+                    <div className="font-extrabold text-[var(--color-navy)]">
+                      {att.finalScore !== null ? `${formatNumber(att.finalScore)} / ${formatNumber(att.totalMarks)}` : 'قيد الجرد'}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

@@ -112,7 +112,10 @@ public class AssessmentManagementService {
                 request.durationMin(),
                 request.maxAttempts(),
                 request.resultPolicy(),
+                request.answerRevealPolicy(),
+                request.scoreAggregationPolicy(),
                 request.shuffleQuestions(),
+                request.shuffleOptions(),
                 request.totalMarks(),
                 now
         );
@@ -149,7 +152,10 @@ public class AssessmentManagementService {
                 request.durationMin(),
                 request.maxAttempts(),
                 request.resultPolicy(),
+                request.answerRevealPolicy(),
+                request.scoreAggregationPolicy(),
                 request.shuffleQuestions(),
+                request.shuffleOptions(),
                 request.totalMarks(),
                 now
         );
@@ -204,7 +210,29 @@ public class AssessmentManagementService {
         };
 
         Instant now = Instant.now();
-        return examRepository.findAll(spec, pageable).map(e -> toTeacherView(e, now));
+        Page<Exam> page = examRepository.findAll(spec, pageable);
+        if (page.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        List<UUID> examIds = page.getContent().stream().map(Exam::getId).toList();
+        List<UUID> courseIds = page.getContent().stream().map(Exam::getCourseId).distinct().toList();
+        List<UUID> lessonIds = page.getContent().stream().map(Exam::getLessonId).filter(Objects::nonNull).distinct().toList();
+
+        Map<UUID, CourseSummaryDto> coursesById = courseCatalogGateway.findCoursesSummary(courseIds);
+        Map<UUID, String> lessonTitlesById = courseCatalogGateway.findLessonTitlesByIds(lessonIds);
+        Map<UUID, Long> questionCountsByExamId = new LinkedHashMap<>();
+        for (Object[] row : examQuestionRepository.countGroupedByExamId(examIds)) {
+            questionCountsByExamId.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
+
+        return page.map(e -> toTeacherView(
+                e,
+                now,
+                coursesById.containsKey(e.getCourseId()) ? coursesById.get(e.getCourseId()).title() : null,
+                e.getLessonId() != null ? lessonTitlesById.get(e.getLessonId()) : null,
+                questionCountsByExamId.getOrDefault(e.getId(), 0L)
+        ));
     }
 
     @Transactional(readOnly = true)
@@ -250,7 +278,10 @@ public class AssessmentManagementService {
                 request.durationMin(),
                 request.maxAttempts(),
                 request.resultPolicy(),
+                request.answerRevealPolicy(),
+                request.scoreAggregationPolicy(),
                 request.shuffleQuestions(),
+                request.shuffleOptions(),
                 request.totalMarks(),
                 now
         );
@@ -345,6 +376,8 @@ public class AssessmentManagementService {
         exam.assertIsEditable();
 
         int currentCount = (int) examQuestionRepository.countByExamId(assessmentId);
+        java.util.Set<UUID> existingSourceIds = new java.util.HashSet<>(
+                examQuestionRepository.findSourceQuestionIdsByExamId(assessmentId));
         List<ExamQuestion> toSave = new ArrayList<>();
 
         for (AddExamQuestionRequest item : request.questions()) {
@@ -357,8 +390,15 @@ public class AssessmentManagementService {
                         ErrorCode.QUESTION_STATE_INVALID,
                         "Archived question " + item.questionId() + " cannot be added to an assessment");
             }
+            if (!existingSourceIds.add(question.getId())) {
+                continue;
+            }
             int order = item.sortOrder() != null ? Math.max(0, item.sortOrder()) : currentCount++;
             toSave.add(ExamQuestion.fromQuestion(assessmentId, question, item.overrideMarks(), order));
+        }
+
+        if (toSave.isEmpty()) {
+            return List.of();
         }
 
         List<ExamQuestion> saved = examQuestionRepository.saveAllAndFlush(toSave);
@@ -602,7 +642,10 @@ public class AssessmentManagementService {
                 exam.getDurationMin(),
                 exam.getMaxAttempts(),
                 exam.getResultPolicy(),
+                exam.getAnswerRevealPolicy(),
+                exam.getScoreAggregationPolicy(),
                 exam.isShuffleQuestions(),
+                exam.isShuffleOptions(),
                 exam.getTotalMarks(),
                 questionCount,
                 exam.resolveWindowState(serverNow),
@@ -730,6 +773,8 @@ public class AssessmentManagementService {
         meta.put("status", exam.getStatus().name());
         meta.put("maxAttempts", exam.getMaxAttempts());
         meta.put("resultPolicy", exam.getResultPolicy().name());
+        meta.put("answerRevealPolicy", exam.getAnswerRevealPolicy().name());
+        meta.put("scoreAggregationPolicy", exam.getScoreAggregationPolicy().name());
         meta.put("totalMarks", exam.getTotalMarks().toPlainString());
         meta.put("version", exam.getVersion());
         auditTrailPublisher.publish(action, "EXAM", exam.getId().toString(), meta);
@@ -748,11 +793,31 @@ public class AssessmentManagementService {
     }
 
     private TeacherAssessmentView toTeacherView(Exam exam, Instant now) {
+        String courseTitle = courseCatalogGateway.findCourseSummary(exam.getCourseId())
+                .map(CourseSummaryDto::title)
+                .orElse(null);
+        String lessonTitle = exam.getLessonId() != null
+                ? courseCatalogGateway.findLessonOwnership(exam.getCourseId(), exam.getLessonId())
+                        .map(LessonOwnershipSummaryDto::title)
+                        .orElse(null)
+                : null;
+        long questionCount = examQuestionRepository.countByExamId(exam.getId());
+        return toTeacherView(exam, now, courseTitle, lessonTitle, questionCount);
+    }
+
+    private TeacherAssessmentView toTeacherView(
+            Exam exam,
+            Instant now,
+            String courseTitle,
+            String lessonTitle,
+            long questionCount) {
         return new TeacherAssessmentView(
                 exam.getId(),
                 exam.getTeacherId(),
                 exam.getCourseId(),
+                courseTitle,
                 exam.getLessonId(),
+                lessonTitle,
                 exam.getKind(),
                 exam.getTitle(),
                 exam.getInstructions(),
@@ -761,7 +826,11 @@ public class AssessmentManagementService {
                 exam.getDurationMin(),
                 exam.getMaxAttempts(),
                 exam.getResultPolicy(),
+                exam.getAnswerRevealPolicy(),
+                exam.getScoreAggregationPolicy(),
                 exam.isShuffleQuestions(),
+                exam.isShuffleOptions(),
+                questionCount,
                 exam.getTotalMarks(),
                 exam.getStatus(),
                 exam.resolveWindowState(now),
@@ -808,8 +877,11 @@ public class AssessmentManagementService {
                 exam.getDurationMin(),
                 exam.getMaxAttempts(),
                 exam.getResultPolicy(),
+                exam.getAnswerRevealPolicy(),
+                exam.getScoreAggregationPolicy(),
                 exam.canShowAnswersToStudent(true, now),
                 exam.isShuffleQuestions(),
+                exam.isShuffleOptions(),
                 exam.getTotalMarks(),
                 exam.resolveWindowState(now)
         );

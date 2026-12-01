@@ -7,6 +7,7 @@ import {
   ArrowUp,
   BookOpen,
   CheckCircle2,
+  ClipboardList,
   Edit3,
   ExternalLink,
   Eye,
@@ -28,6 +29,7 @@ import { ApiClientError, getArabicErrorMessage } from '@/api/http'
 import { resolveSignedDownloadUrl } from '@/api/student-learning-api'
 import {
   teacherContentApi,
+  type TeacherAssessmentDto,
   type TeacherCourseDto,
   type TeacherLessonDto,
 } from '@/api/teacher-content-api'
@@ -39,6 +41,7 @@ import {
   type PublishStatus,
 } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { AssessmentWizardModal, type LockedHomeworkContext } from '@/components/assessments/AssessmentWizardModal'
 import { VideoLibraryWorkspace } from '@/components/media/VideoLibraryWorkspace'
 import {
   Alert,
@@ -780,8 +783,15 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
 
   const isOwner = !isModeratorMode && user?.role === 'TEACHER'
   const canWrite = isOwner || hasPermission('CONTENT_WRITE')
+  const canDraftExam = isOwner || hasPermission('EXAM_DRAFT')
+  const canWriteQuestions = isOwner || hasPermission('QUESTION_WRITE')
   const canUploadVideo = isOwner || hasPermission('VIDEO_UPLOAD')
   const videoLibraryPath = isModeratorMode ? '/moderator/videos' : '/teacher/videos'
+
+  // Lesson-level Homework Wizard Modal (`Wave 05 — ISS-07A-2 Section D`)
+  const [hwWizardOpen, setHwWizardOpen] = useState(false)
+  const [hwWizardTarget, setHwWizardTarget] = useState<TeacherAssessmentDto | null>(null)
+  const [hwWizardContext, setHwWizardContext] = useState<LockedHomeworkContext | null>(null)
 
   const [newSectionTitle, setNewSectionTitle] = useState('')
 
@@ -828,10 +838,29 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
     queryFn: () => teacherContentApi.listVideos(1, 50),
     enabled: canWrite || canUploadVideo,
   })
+  const courseHomeworksQ = useQuery({
+    queryKey: ['course-builder-homeworks', courseId],
+    queryFn: () =>
+      teacherContentApi.listAssessments({ courseId, kind: 'HOMEWORK', uiPage: 1, size: 100 }),
+    enabled: Boolean(courseId) && canDraftExam,
+  })
+
+  const homeworksByLessonId = useMemo(() => {
+    const map = new Map<string, TeacherAssessmentDto>()
+    ;(courseHomeworksQ.data?.items ?? []).forEach((hw) => {
+      if (!hw.lessonId || hw.status === 'ARCHIVED') return
+      const existing = map.get(hw.lessonId)
+      if (!existing || (existing.status !== 'PUBLISHED' && hw.status === 'PUBLISHED')) {
+        map.set(hw.lessonId, hw)
+      }
+    })
+    return map
+  }, [courseHomeworksQ.data])
 
   const refreshBuilder = () => {
     void qc.invalidateQueries({ queryKey: ['teacher-course-sections', courseId] })
     void qc.invalidateQueries({ queryKey: ['teacher-course-lessons', courseId] })
+    void qc.invalidateQueries({ queryKey: ['course-builder-homeworks', courseId] })
     void qc.invalidateQueries({ queryKey: ['teacher-videos'] })
     void qc.invalidateQueries({ queryKey: ['teacher-review-inbox'] })
   }
@@ -1200,6 +1229,7 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
                       const lessonEditable = lesson.status === 'DRAFT' || lesson.status === 'REJECTED'
                       const thumbUrl = resolveMediaUrl(lesson.thumbnailKey)
                       const delivery = lesson.deliveryType ?? 'VIDEO'
+                      const linkedHomework = homeworksByLessonId.get(lesson.id) ?? null
 
                       return (
                         <li key={lesson.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1245,6 +1275,11 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
                                   <span>المدة: {formatDuration(lesson.videoDurationSec)}</span>
                                 ) : null}
                                 <span>الملازم: {formatNumber(lesson.attachments?.length ?? 0)}</span>
+                                {linkedHomework && (
+                                  <span className="font-bold text-[var(--color-sage-dark)]">
+                                    • واجب الحصة: {linkedHomework.title} ({formatNumber(linkedHomework.questionCount ?? 0)} سؤال)
+                                  </span>
+                                )}
                                 {lesson.maxViews ? (
                                   <span>حد المشاهدات: {formatNumber(lesson.maxViews)}</span>
                                 ) : null}
@@ -1271,6 +1306,30 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
                             >
                               <FileText className="size-3.5" /> الملازم ({formatNumber(lesson.attachments?.length ?? 0)})
                             </Button>
+
+                            {canDraftExam && (
+                              <Button
+                                size="sm"
+                                variant={linkedHomework ? 'sage' : 'outline'}
+                                onClick={() => {
+                                  setHwWizardTarget(linkedHomework)
+                                  setHwWizardContext({
+                                    courseId: course.id,
+                                    courseTitle: course.title,
+                                    lessonId: lesson.id,
+                                    lessonTitle: lesson.title,
+                                  })
+                                  setHwWizardOpen(true)
+                                }}
+                              >
+                                <ClipboardList className="size-3.5" />{' '}
+                                {linkedHomework
+                                  ? linkedHomework.status === 'PUBLISHED'
+                                    ? 'معاينة واجب الحصة'
+                                    : 'تعديل واجب الحصة'
+                                  : 'إنشاء واجب الحصة'}
+                              </Button>
+                            )}
 
                             {lessonEditable && (
                               <>
@@ -1588,6 +1647,20 @@ export function CourseBuilderPage({ isModeratorMode = false }: { isModeratorMode
           )}
         </div>
       </Modal>
+
+      {/* Lesson-Level Homework Creation / Editing Wizard (`Wave 05 — ISS-07A-2 Section D`) */}
+      <AssessmentWizardModal
+        open={hwWizardOpen}
+        onClose={() => setHwWizardOpen(false)}
+        isOwner={isOwner}
+        canWriteContent={canWrite}
+        canWriteQuestions={canWriteQuestions}
+        initialAssessment={hwWizardTarget}
+        initialStep={hwWizardTarget ? (hwWizardTarget.status === 'PUBLISHED' ? 3 : 2) : 1}
+        initialKind="HOMEWORK"
+        lockedHomeworkContext={hwWizardContext}
+        onChanged={refreshBuilder}
+      />
     </div>
   )
 }

@@ -1,5 +1,11 @@
 import { http } from './http'
-import type { AssessmentKind, ExamResultPolicy, ExamWindowState } from './student-learning-api'
+import type {
+  AnswerRevealPolicy,
+  AssessmentKind,
+  ExamResultPolicy,
+  ExamWindowState,
+  ScoreAggregationPolicy,
+} from './student-learning-api'
 
 export type QuestionType = 'MCQ_SINGLE' | 'MCQ_MULTI' | 'TRUE_FALSE' | 'ESSAY'
 export type ExamAttemptStatus = 'IN_PROGRESS' | 'SUBMITTED' | 'PENDING_MANUAL' | 'GRADED'
@@ -24,7 +30,10 @@ export interface StudentAssessmentEntryDto {
   durationMin: number | null
   maxAttempts: number
   resultPolicy: ExamResultPolicy
+  answerRevealPolicy?: AnswerRevealPolicy
+  scoreAggregationPolicy?: ScoreAggregationPolicy
   shuffleQuestions: boolean
+  shuffleOptions?: boolean
   totalMarks: number
   questionCount: number
   windowState: ExamWindowState
@@ -178,6 +187,8 @@ export interface StudentExamResultDto {
   serverTime: string
   timezone: string
   resultPolicy: ExamResultPolicy
+  answerRevealPolicy?: AnswerRevealPolicy
+  scoreAggregationPolicy?: ScoreAggregationPolicy
   resultsReleased: boolean
   resultsAvailable: boolean
   solutionsAvailable: boolean

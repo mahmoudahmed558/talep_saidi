@@ -87,8 +87,10 @@ export interface ExamReportSummaryDto {
   examKind: string
   courseId: string
   courseTitle: string
+  scoreAggregationPolicy?: string
   totalMarks: number
   passingMarks: number
+  uniqueStudentsCount?: number
   totalAttempts: number
   completedAttempts: number
   pendingManualAttempts: number
@@ -120,6 +122,27 @@ export interface StudentExamScoreReportItemDto {
   studentName: string
   studentMaskedPhone: string
   attemptNo: number
+  attemptsCount?: number
+  scoreAggregationPolicy?: string
+  status: string
+  submitReason: string | null
+  startedAt: string
+  submittedAt: string | null
+  autoScore: number | null
+  manualScore: number | null
+  finalScore: number | null
+  officialScore?: number | null
+  firstScore?: number | null
+  highestScore?: number | null
+  latestScore?: number | null
+  totalMarks: number
+  percentage: number | null
+  passed: boolean
+}
+
+export interface StudentAttemptReportDetailDto {
+  attemptId: string
+  attemptNo: number
   status: string
   submitReason: string | null
   startedAt: string
@@ -129,7 +152,7 @@ export interface StudentExamScoreReportItemDto {
   finalScore: number | null
   totalMarks: number
   percentage: number | null
-  passed: boolean
+  official: boolean
 }
 
 /* ==================== 5. TEACHER SPACE PROFILE & SETTINGS (TEN-001 / TEN-006) ==================== */
@@ -279,6 +302,12 @@ export const teacherOpsApi = {
       },
     )
     return normalizePage(raw, params.uiPage ?? 1, size)
+  },
+
+  getExamStudentAttempts(examId: string, studentId: string) {
+    return http.get<StudentAttemptReportDetailDto[]>(
+      `/teacher/grading/reports/exams/${examId}/students/${studentId}/attempts`,
+    )
   },
 
   /* Teacher Profile & Quotas */

@@ -20,6 +20,7 @@ import com.elsaidi.TalebSaidi.grading.api.GradeEssayAnswerResponse;
 import com.elsaidi.TalebSaidi.grading.api.ManualGradingAttemptDetailView;
 import com.elsaidi.TalebSaidi.grading.api.ManualGradingQueueItemView;
 import com.elsaidi.TalebSaidi.grading.api.QuestionAnalyticsReportItemView;
+import com.elsaidi.TalebSaidi.grading.api.StudentAttemptReportDetailView;
 import com.elsaidi.TalebSaidi.grading.api.StudentExamScoreReportItemView;
 import com.elsaidi.TalebSaidi.grading.domain.AttemptManualGradingCompletedEvent;
 import com.elsaidi.TalebSaidi.grading.domain.ExamScoreAdjustedEvent;
@@ -895,8 +896,10 @@ public class ManualGradingService {
                 data.examKind(),
                 data.courseId(),
                 courseTitle,
+                data.scoreAggregationPolicy(),
                 ScoreCalculationPolicy.normalizeScale(data.totalMarks()),
                 passingMarks,
+                data.uniqueStudentsCount(),
                 data.totalAttempts(),
                 data.completedAttempts(),
                 data.pendingManualAttempts(),
@@ -1000,10 +1003,15 @@ public class ManualGradingService {
                     UserSummaryView student = users.get(row.studentId());
                     BigDecimal totalMarks = row.totalMarks() != null ? row.totalMarks() : BigDecimal.ZERO;
                     BigDecimal passingMarks = totalMarks.multiply(BigDecimal.valueOf(0.50));
-                    boolean passed = row.finalScore() != null && row.finalScore().compareTo(passingMarks) >= 0;
+                    BigDecimal officialScore = row.finalScore() != null
+                            ? ScoreCalculationPolicy.normalizeScale(row.finalScore())
+                            : null;
+                    boolean passed = "GRADED".equals(row.status())
+                            && officialScore != null
+                            && officialScore.compareTo(passingMarks) >= 0;
 
-                    BigDecimal percentage = (row.finalScore() != null && totalMarks.compareTo(BigDecimal.ZERO) > 0)
-                            ? row.finalScore().multiply(BigDecimal.valueOf(100))
+                    BigDecimal percentage = (officialScore != null && totalMarks.compareTo(BigDecimal.ZERO) > 0)
+                            ? officialScore.multiply(BigDecimal.valueOf(100))
                                     .divide(totalMarks, 2, RoundingMode.HALF_UP)
                             : null;
 
@@ -1013,13 +1021,19 @@ public class ManualGradingService {
                             student != null ? student.fullName() : null,
                             student != null ? student.maskedPhone() : null,
                             row.attemptNo(),
+                            row.attemptsCount(),
+                            row.scoreAggregationPolicy(),
                             row.status(),
                             row.submitReason(),
                             row.startedAt(),
                             row.submittedAt(),
                             row.autoScore() != null ? ScoreCalculationPolicy.normalizeScale(row.autoScore()) : null,
                             row.manualScore() != null ? ScoreCalculationPolicy.normalizeScale(row.manualScore()) : null,
-                            row.finalScore() != null ? ScoreCalculationPolicy.normalizeScale(row.finalScore()) : null,
+                            officialScore,
+                            officialScore,
+                            row.firstScore() != null ? ScoreCalculationPolicy.normalizeScale(row.firstScore()) : null,
+                            row.highestScore() != null ? ScoreCalculationPolicy.normalizeScale(row.highestScore()) : null,
+                            row.latestScore() != null ? ScoreCalculationPolicy.normalizeScale(row.latestScore()) : null,
                             ScoreCalculationPolicy.normalizeScale(totalMarks),
                             percentage,
                             passed
@@ -1028,6 +1042,49 @@ public class ManualGradingService {
                 .toList();
 
         return new PageImpl<>(items, pageable, page.getTotalElements());
+    }
+
+    /**
+     * Lists every individual attempt submitted by {@code studentId} for {@code examId},
+     * marking which attempt is the canonical official attempt (Wave 05 — ISS-07A-2).
+     */
+    @Transactional(readOnly = true)
+    public List<StudentAttemptReportDetailView> getStudentAttemptsForExam(UUID examId, UUID studentId) {
+        Objects.requireNonNull(examId, "examId must not be null");
+        Objects.requireNonNull(studentId, "studentId must not be null");
+        UUID teacherId = teacherScope.requirePermission(StaffPermission.REPORTS_VIEW);
+        tenantDatabaseSessionHelper.bindTransactionTenant(teacherId);
+
+        if (!gradingRepository.isExamOwnedByTeacher(teacherId, examId)) {
+            throw new BusinessException(ErrorCode.ASSESSMENT_NOT_FOUND);
+        }
+
+        return gradingRepository.findStudentAttemptsForExam(teacherId, examId, studentId).stream()
+                .map(row -> {
+                    BigDecimal totalMarks = row.totalMarks() != null ? row.totalMarks() : BigDecimal.ZERO;
+                    BigDecimal finalScore = row.finalScore() != null
+                            ? ScoreCalculationPolicy.normalizeScale(row.finalScore())
+                            : null;
+                    BigDecimal percentage = (finalScore != null && totalMarks.compareTo(BigDecimal.ZERO) > 0)
+                            ? finalScore.multiply(BigDecimal.valueOf(100))
+                                    .divide(totalMarks, 2, RoundingMode.HALF_UP)
+                            : null;
+                    return new StudentAttemptReportDetailView(
+                            row.attemptId(),
+                            row.attemptNo(),
+                            row.status(),
+                            row.submitReason(),
+                            row.startedAt(),
+                            row.submittedAt(),
+                            row.autoScore() != null ? ScoreCalculationPolicy.normalizeScale(row.autoScore()) : null,
+                            row.manualScore() != null ? ScoreCalculationPolicy.normalizeScale(row.manualScore()) : null,
+                            finalScore,
+                            ScoreCalculationPolicy.normalizeScale(totalMarks),
+                            percentage,
+                            row.official()
+                    );
+                })
+                .toList();
     }
 
     // ==================== Helpers ====================

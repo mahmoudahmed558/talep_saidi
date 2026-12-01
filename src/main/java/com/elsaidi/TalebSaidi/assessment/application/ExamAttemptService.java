@@ -328,6 +328,8 @@ public class ExamAttemptService {
                     serverNow,
                     CANONICAL_TIMEZONE,
                     exam.getResultPolicy(),
+                    exam.getAnswerRevealPolicy(),
+                    exam.getScoreAggregationPolicy(),
                     resultsReleased,
                     false,
                     false,
@@ -408,7 +410,7 @@ public class ExamAttemptService {
         if (attempt.getStatus() == ExamAttemptStatus.PENDING_MANUAL) {
             resultMessage = "Objective questions auto-graded; manual grading of essay questions is pending";
         } else if (!canShowSolutions) {
-            resultMessage = "Score recorded; solution keys and explanations unlock after all allowed attempts are completed or the assessment window closes";
+            resultMessage = buildSolutionsHiddenMessage(exam);
         } else {
             resultMessage = "Assessment results and solution keys are available";
         }
@@ -428,6 +430,8 @@ public class ExamAttemptService {
                 serverNow,
                 CANONICAL_TIMEZONE,
                 exam.getResultPolicy(),
+                exam.getAnswerRevealPolicy(),
+                exam.getScoreAggregationPolicy(),
                 resultsReleased,
                 true,
                 canShowSolutions,
@@ -438,6 +442,19 @@ public class ExamAttemptService {
                 resultMessage,
                 questionViews
         );
+    }
+
+    private String buildSolutionsHiddenMessage(Exam exam) {
+        if (exam.getAnswerRevealPolicy() == null) {
+            return "Score recorded; solution keys and explanations unlock after all allowed attempts are completed or the assessment window closes";
+        }
+        return switch (exam.getAnswerRevealPolicy()) {
+            case NEVER -> "Score recorded; solution keys and explanations are not disclosed for this assessment";
+            case AFTER_RELEASE -> "Score recorded; solution keys and explanations will unlock after the instructor releases results";
+            case AFTER_CLOSE -> "Score recorded; solution keys and explanations will unlock after the assessment window closes";
+            case AFTER_ALL_ATTEMPTS -> "Score recorded; solution keys and explanations unlock after all allowed attempts are completed or the assessment window closes";
+            case AFTER_EACH_ATTEMPT -> "Assessment results and solution keys are available";
+        };
     }
 
     private String buildResultWaitingMessage(Exam exam) {
@@ -638,20 +655,27 @@ public class ExamAttemptService {
         }
 
         List<StudentExamQuestionView> studentQuestions = orderedQuestions.stream()
-                .map(q -> new StudentExamQuestionView(
-                        q.getId(),
-                        q.getExamId(),
-                        q.getType(),
-                        q.getText(),
-                        mediaImageStorageService.resolveImageUrl(q.getImageKey()),
-                        q.getMarks(),
-                        q.getSortOrder(),
-                        q.getOptions() != null
-                                ? q.getOptions().stream()
-                                .map(opt -> new StudentExamQuestionOptionView(opt.getId(), opt.getText(), opt.getSortOrder()))
-                                .toList()
-                                : List.of()
-                ))
+                .map(q -> {
+                    List<StudentExamQuestionOptionView> opts = q.getOptions() != null
+                            ? new ArrayList<>(q.getOptions().stream()
+                                    .map(opt -> new StudentExamQuestionOptionView(opt.getId(), opt.getText(), opt.getSortOrder()))
+                                    .toList())
+                            : List.of();
+                    if (exam.isShuffleOptions() && opts.size() > 1) {
+                        long optSeed = attempt.getId().getMostSignificantBits() ^ attempt.getId().getLeastSignificantBits() ^ q.getId();
+                        Collections.shuffle(opts, new Random(optSeed));
+                    }
+                    return new StudentExamQuestionView(
+                            q.getId(),
+                            q.getExamId(),
+                            q.getType(),
+                            q.getText(),
+                            mediaImageStorageService.resolveImageUrl(q.getImageKey()),
+                            q.getMarks(),
+                            q.getSortOrder(),
+                            opts
+                    );
+                })
                 .toList();
 
         return new StudentExamAttemptView(

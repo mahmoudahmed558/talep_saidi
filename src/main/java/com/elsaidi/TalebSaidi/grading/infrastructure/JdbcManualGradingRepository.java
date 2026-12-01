@@ -418,12 +418,15 @@ public class JdbcManualGradingRepository {
                                  WHEN 'SUBMITTED' THEN 3
                                  ELSE 4
                              END ASC,
-                             a.final_score DESC NULLS LAST,
-                             a.attempt_no DESC,
+                             CASE WHEN e.score_aggregation_policy = 'FIRST_ATTEMPT' THEN a.attempt_no ELSE NULL END ASC NULLS LAST,
+                             CASE WHEN e.score_aggregation_policy = 'HIGHEST_SCORE' THEN a.final_score ELSE NULL END DESC NULLS LAST,
+                             CASE WHEN e.score_aggregation_policy IN ('HIGHEST_SCORE', 'LATEST_ATTEMPT') THEN a.attempt_no ELSE NULL END DESC NULLS LAST,
                              a.id ASC
                 ),
                 raw_attempt_counts AS (
-                    SELECT a.exam_id, COUNT(a.id) AS total_attempts
+                    SELECT a.exam_id,
+                           COUNT(a.id) AS total_attempts,
+                           COUNT(DISTINCT a.student_id) AS unique_students_count
                     FROM exam_attempts a
                     JOIN exams e ON e.id = a.exam_id
                     WHERE a.exam_id = ? AND e.teacher_id = ?
@@ -433,7 +436,9 @@ public class JdbcManualGradingRepository {
                        e.title AS exam_title,
                        e.kind AS exam_kind,
                        e.course_id,
+                       e.score_aggregation_policy,
                        e.total_marks,
+                       COALESCE(rc.unique_students_count, 0) AS unique_students_count,
                        COALESCE(rc.total_attempts, 0) AS total_attempts,
                        COUNT(oa.id) FILTER (WHERE oa.status = 'GRADED') AS completed_attempts,
                        COUNT(oa.id) FILTER (WHERE oa.status = 'PENDING_MANUAL') AS pending_manual_attempts,
@@ -447,7 +452,8 @@ public class JdbcManualGradingRepository {
                 LEFT JOIN raw_attempt_counts rc ON rc.exam_id = e.id
                 LEFT JOIN official_student_attempts oa ON oa.exam_id = e.id
                 WHERE e.id = ? AND e.teacher_id = ?
-                GROUP BY e.id, e.title, e.kind, e.course_id, e.total_marks, rc.total_attempts
+                GROUP BY e.id, e.title, e.kind, e.course_id, e.score_aggregation_policy, e.total_marks,
+                         rc.unique_students_count, rc.total_attempts
                 """;
 
         List<ExamReportSummaryData> rows = jdbcTemplate.query(sql, (rs, rowNum) -> new ExamReportSummaryData(
@@ -455,7 +461,9 @@ public class JdbcManualGradingRepository {
                 rs.getString("exam_title"),
                 rs.getString("exam_kind"),
                 rs.getObject("course_id", UUID.class),
+                rs.getString("score_aggregation_policy"),
                 rs.getBigDecimal("total_marks"),
+                rs.getLong("unique_students_count"),
                 rs.getLong("total_attempts"),
                 rs.getLong("completed_attempts"),
                 rs.getLong("pending_manual_attempts"),
@@ -549,6 +557,7 @@ public class JdbcManualGradingRepository {
                            a.auto_score,
                            a.manual_score,
                            a.final_score,
+                           e.score_aggregation_policy,
                            e.total_marks
                     FROM exam_attempts a
                     JOIN exams e ON e.id = a.exam_id
@@ -560,23 +569,41 @@ public class JdbcManualGradingRepository {
                                  WHEN 'SUBMITTED' THEN 3
                                  ELSE 4
                              END ASC,
-                             a.final_score DESC NULLS LAST,
-                             a.attempt_no DESC,
+                             CASE WHEN e.score_aggregation_policy = 'FIRST_ATTEMPT' THEN a.attempt_no ELSE NULL END ASC NULLS LAST,
+                             CASE WHEN e.score_aggregation_policy = 'HIGHEST_SCORE' THEN a.final_score ELSE NULL END DESC NULLS LAST,
+                             CASE WHEN e.score_aggregation_policy IN ('HIGHEST_SCORE', 'LATEST_ATTEMPT') THEN a.attempt_no ELSE NULL END DESC NULLS LAST,
                              a.id ASC
+                ),
+                student_attempt_stats AS (
+                    SELECT a.student_id,
+                           COUNT(a.id)::int AS attempts_count,
+                           (ARRAY_AGG(a.final_score ORDER BY a.attempt_no ASC, a.id ASC) FILTER (WHERE a.status = 'GRADED'))[1] AS first_score,
+                           MAX(a.final_score) FILTER (WHERE a.status = 'GRADED') AS highest_score,
+                           (ARRAY_AGG(a.final_score ORDER BY a.attempt_no DESC, a.id ASC) FILTER (WHERE a.status = 'GRADED'))[1] AS latest_score
+                    FROM exam_attempts a
+                    JOIN exams e ON e.id = a.exam_id
+                    """ + where + """
+                    GROUP BY a.student_id
                 )
-                SELECT attempt_id,
-                       student_id,
-                       attempt_no,
-                       status,
-                       submit_reason,
-                       started_at,
-                       submitted_at,
-                       auto_score,
-                       manual_score,
-                       final_score,
-                       total_marks
-                FROM official_student_attempts
-                ORDER BY final_score DESC NULLS LAST, submitted_at DESC NULLS LAST, attempt_id ASC
+                SELECT oa.attempt_id,
+                       oa.student_id,
+                       oa.attempt_no,
+                       COALESCE(st.attempts_count, 1) AS attempts_count,
+                       oa.score_aggregation_policy,
+                       oa.status,
+                       oa.submit_reason,
+                       oa.started_at,
+                       oa.submitted_at,
+                       oa.auto_score,
+                       oa.manual_score,
+                       oa.final_score,
+                       st.first_score,
+                       st.highest_score,
+                       st.latest_score,
+                       oa.total_marks
+                FROM official_student_attempts oa
+                LEFT JOIN student_attempt_stats st ON st.student_id = oa.student_id
+                ORDER BY oa.final_score DESC NULLS LAST, oa.submitted_at DESC NULLS LAST, oa.attempt_id ASC
                 LIMIT :limit OFFSET :offset
                 """;
 
@@ -587,6 +614,8 @@ public class JdbcManualGradingRepository {
                 rs.getObject("attempt_id", UUID.class),
                 rs.getObject("student_id", UUID.class),
                 rs.getInt("attempt_no"),
+                rs.getInt("attempts_count"),
+                rs.getString("score_aggregation_policy"),
                 rs.getString("status"),
                 rs.getString("submit_reason"),
                 toInstant(rs.getTimestamp("started_at")),
@@ -594,10 +623,67 @@ public class JdbcManualGradingRepository {
                 rs.getBigDecimal("auto_score"),
                 rs.getBigDecimal("manual_score"),
                 rs.getBigDecimal("final_score"),
+                rs.getBigDecimal("first_score"),
+                rs.getBigDecimal("highest_score"),
+                rs.getBigDecimal("latest_score"),
                 rs.getBigDecimal("total_marks")
         ));
 
         return new PageImpl<>(rows, pageable, total);
+    }
+
+    /**
+     * Lists every individual attempt of {@code studentId} for {@code examId} inside {@code teacherId}'s space,
+     * annotating which attempt is the canonical official attempt per {@code e.score_aggregation_policy}.
+     */
+    public List<StudentSingleAttemptRow> findStudentAttemptsForExam(UUID teacherId, UUID examId, UUID studentId) {
+        String sql = """
+                WITH official_attempt AS (
+                    SELECT a.id
+                    FROM exam_attempts a
+                    JOIN exams e ON e.id = a.exam_id
+                    WHERE a.exam_id = ? AND e.teacher_id = ? AND a.student_id = ?
+                    ORDER BY CASE a.status
+                                 WHEN 'GRADED' THEN 1
+                                 WHEN 'PENDING_MANUAL' THEN 2
+                                 WHEN 'SUBMITTED' THEN 3
+                                 ELSE 4
+                             END ASC,
+                             CASE WHEN e.score_aggregation_policy = 'FIRST_ATTEMPT' THEN a.attempt_no ELSE NULL END ASC NULLS LAST,
+                             CASE WHEN e.score_aggregation_policy = 'HIGHEST_SCORE' THEN a.final_score ELSE NULL END DESC NULLS LAST,
+                             CASE WHEN e.score_aggregation_policy IN ('HIGHEST_SCORE', 'LATEST_ATTEMPT') THEN a.attempt_no ELSE NULL END DESC NULLS LAST,
+                             a.id ASC
+                    LIMIT 1
+                )
+                SELECT a.id AS attempt_id,
+                       a.attempt_no,
+                       a.status,
+                       a.submit_reason,
+                       a.started_at,
+                       a.submitted_at,
+                       a.auto_score,
+                       a.manual_score,
+                       a.final_score,
+                       e.total_marks,
+                       (a.id = (SELECT id FROM official_attempt)) AS is_official
+                FROM exam_attempts a
+                JOIN exams e ON e.id = a.exam_id
+                WHERE a.exam_id = ? AND e.teacher_id = ? AND a.student_id = ?
+                ORDER BY a.attempt_no ASC, a.id ASC
+                """;
+        return jdbcTemplate.query(sql, (rs, rowNum) -> new StudentSingleAttemptRow(
+                rs.getObject("attempt_id", UUID.class),
+                rs.getInt("attempt_no"),
+                rs.getString("status"),
+                rs.getString("submit_reason"),
+                toInstant(rs.getTimestamp("started_at")),
+                toInstant(rs.getTimestamp("submitted_at")),
+                rs.getBigDecimal("auto_score"),
+                rs.getBigDecimal("manual_score"),
+                rs.getBigDecimal("final_score"),
+                rs.getBigDecimal("total_marks"),
+                rs.getBoolean("is_official")
+        ), examId, teacherId, studentId, examId, teacherId, studentId);
     }
 
     private static Instant toInstant(Timestamp ts) {
@@ -672,7 +758,9 @@ public class JdbcManualGradingRepository {
             String examTitle,
             String examKind,
             UUID courseId,
+            String scoreAggregationPolicy,
             BigDecimal totalMarks,
+            long uniqueStudentsCount,
             long totalAttempts,
             long completedAttempts,
             long pendingManualAttempts,
@@ -702,6 +790,8 @@ public class JdbcManualGradingRepository {
             UUID attemptId,
             UUID studentId,
             int attemptNo,
+            int attemptsCount,
+            String scoreAggregationPolicy,
             String status,
             String submitReason,
             Instant startedAt,
@@ -709,7 +799,25 @@ public class JdbcManualGradingRepository {
             BigDecimal autoScore,
             BigDecimal manualScore,
             BigDecimal finalScore,
+            BigDecimal firstScore,
+            BigDecimal highestScore,
+            BigDecimal latestScore,
             BigDecimal totalMarks
+    ) {
+    }
+
+    public record StudentSingleAttemptRow(
+            UUID attemptId,
+            int attemptNo,
+            String status,
+            String submitReason,
+            Instant startedAt,
+            Instant submittedAt,
+            BigDecimal autoScore,
+            BigDecimal manualScore,
+            BigDecimal finalScore,
+            BigDecimal totalMarks,
+            boolean official
     ) {
     }
 }

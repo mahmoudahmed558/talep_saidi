@@ -72,11 +72,44 @@ export const EXAM_RESULT_POLICY_LABELS: Record<ExamResultPolicy, string> = {
   MANUAL: 'إعلان يدوي من الأستاذ',
 }
 
+/** Must match backend `AnswerRevealPolicy` enum literals exactly. */
+export const ANSWER_REVEAL_POLICIES = [
+  'AFTER_EACH_ATTEMPT',
+  'AFTER_ALL_ATTEMPTS',
+  'AFTER_CLOSE',
+  'AFTER_RELEASE',
+  'NEVER',
+] as const
+export type AnswerRevealPolicy = (typeof ANSWER_REVEAL_POLICIES)[number]
+
+export const ANSWER_REVEAL_POLICY_LABELS: Record<AnswerRevealPolicy, string> = {
+  AFTER_EACH_ATTEMPT: 'بعد كل محاولة (عند إتاحة النتيجة)',
+  AFTER_ALL_ATTEMPTS: 'بعد استنفاد جميع المحاولات أو الإغلاق (آمن للواجبات)',
+  AFTER_CLOSE: 'بعد إغلاق نافذة الامتحان فقط (موصى به للامتحانات)',
+  AFTER_RELEASE: 'بعد إعلان النتائج يدويًا من الأستاذ فقط',
+  NEVER: 'لا يُكشف نموذج الإجابة للطلاب أبدًا',
+}
+
+/** Must match backend `ScoreAggregationPolicy` enum literals exactly. */
+export const SCORE_AGGREGATION_POLICIES = [
+  'FIRST_ATTEMPT',
+  'HIGHEST_SCORE',
+  'LATEST_ATTEMPT',
+] as const
+export type ScoreAggregationPolicy = (typeof SCORE_AGGREGATION_POLICIES)[number]
+
+export const SCORE_AGGREGATION_POLICY_LABELS: Record<ScoreAggregationPolicy, string> = {
+  FIRST_ATTEMPT: 'المحاولة الأولى (الافتراضي للامتحانات)',
+  HIGHEST_SCORE: 'أعلى درجة محققة (الافتراضي للواجبات)',
+  LATEST_ATTEMPT: 'آخر محاولة مُسلّمة',
+}
+
 export interface DashboardAssessmentCardDto {
   examId: string
   courseId: string
   courseTitle: string
   lessonId: string | null
+  lessonTitle?: string | null
   kind: AssessmentKind
   title: string
   startsAt: string | null
@@ -85,6 +118,8 @@ export interface DashboardAssessmentCardDto {
   totalMarks: number
   maxAttempts: number
   attemptsUsed: number
+  scoreAggregationPolicy?: ScoreAggregationPolicy | string
+  answerRevealPolicy?: AnswerRevealPolicy | string
   activeAttemptId: string | null
   activeAttemptDeadlineAt: string | null
 }
@@ -97,8 +132,11 @@ export interface RecentAttemptResultCardDto {
   courseId: string
   courseTitle: string
   attemptNo: number
+  maxAttempts?: number
   status: 'IN_PROGRESS' | 'SUBMITTED' | 'PENDING_MANUAL' | 'GRADED' | string
   resultPolicy: ExamResultPolicy | string
+  answerRevealPolicy?: AnswerRevealPolicy | string
+  scoreAggregationPolicy?: ScoreAggregationPolicy | string
   submittedAt: string
   totalMarks: number
   scoreReleased: boolean
@@ -237,8 +275,11 @@ export interface StudentAssessmentDto {
   durationMin: number | null
   maxAttempts: number
   resultPolicy: ExamResultPolicy
+  answerRevealPolicy?: AnswerRevealPolicy
+  scoreAggregationPolicy?: ScoreAggregationPolicy
   answersVisibleAfterSubmission: boolean
   shuffleQuestions: boolean
+  shuffleOptions?: boolean
   totalMarks: number
   windowState: ExamWindowState
 }

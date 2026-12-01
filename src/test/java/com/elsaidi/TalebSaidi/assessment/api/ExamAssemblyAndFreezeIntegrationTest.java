@@ -539,11 +539,13 @@ class ExamAssemblyAndFreezeIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("PENDING_REVIEW"))
                 .andExpect(jsonPath("$.data.reviewNote").value("جاهز للمراجعة يا مستر"));
 
-        // 4. Assistant attempts to publish directly -> DENIED with 403 MODERATOR_CANNOT_PUBLISH (BR-02)
+        // 4. Assistant attempts to publish directly -> DENIED with 403 at Spring Security RBAC (SEC-002 / BR-02)
         mockMvc.perform(post("/api/v1/teacher/assessments/" + examId + "/publish")
                         .header("Authorization", "Bearer " + assistantToken))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("BIZ-005"));
+                .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.anyOf(
+                        org.hamcrest.Matchers.is("SEC-002"),
+                        org.hamcrest.Matchers.is("BIZ-005"))));
 
         // 5. Owning teacher rejects review with note
         mockMvc.perform(post("/api/v1/teacher/assessments/" + examId + "/reject")

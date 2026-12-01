@@ -180,6 +180,7 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
                     row.courseId(),
                     row.courseTitle(),
                     row.lessonId(),
+                    row.lessonTitle(),
                     row.kind(),
                     row.title(),
                     row.startsAt(),
@@ -188,6 +189,8 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
                     row.totalMarks(),
                     row.maxAttempts(),
                     row.attemptsUsed(),
+                    row.scoreAggregationPolicy(),
+                    row.answerRevealPolicy(),
                     row.activeAttemptId(),
                     row.activeAttemptDeadlineAt()
             );
@@ -375,6 +378,7 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
                     ex.course_id AS course_id,
                     c.title AS course_title,
                     ex.lesson_id AS lesson_id,
+                    l_ref.title AS lesson_title,
                     ex.kind AS kind,
                     ex.title AS title,
                     ex.starts_at AS starts_at,
@@ -382,6 +386,8 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
                     ex.duration_min AS duration_min,
                     ex.total_marks AS total_marks,
                     ex.max_attempts AS max_attempts,
+                    ex.score_aggregation_policy AS score_aggregation_policy,
+                    ex.answer_reveal_policy AS answer_reveal_policy,
                     COALESCE(att.attempts_used, 0) AS attempts_used,
                     active_att.id AS active_attempt_id,
                     active_att.deadline_at AS active_attempt_deadline_at
@@ -389,6 +395,7 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
                 JOIN courses c ON c.id = e.course_id
                 JOIN teacher_profiles tp ON tp.user_id = c.teacher_id
                 JOIN exams ex ON ex.course_id = c.id
+                LEFT JOIN lessons l_ref ON l_ref.id = ex.lesson_id
                 LEFT JOIN LATERAL (
                     SELECT COUNT(*)::int AS attempts_used
                     FROM exam_attempts ea
@@ -434,6 +441,7 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
                 rs.getObject("course_id", UUID.class),
                 rs.getString("course_title"),
                 rs.getObject("lesson_id", UUID.class),
+                rs.getString("lesson_title"),
                 rs.getString("kind"),
                 rs.getString("title"),
                 toInstant(rs.getTimestamp("starts_at")),
@@ -442,6 +450,8 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
                 rs.getBigDecimal("total_marks"),
                 rs.getInt("max_attempts"),
                 rs.getInt("attempts_used"),
+                rs.getString("score_aggregation_policy"),
+                rs.getString("answer_reveal_policy"),
                 rs.getObject("active_attempt_id", UUID.class),
                 toInstant(rs.getTimestamp("active_attempt_deadline_at"))
         ));
@@ -457,8 +467,11 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
                     ex.course_id AS course_id,
                     c.title AS course_title,
                     ea.attempt_no AS attempt_no,
+                    ex.max_attempts AS max_attempts,
                     ea.status AS status,
                     ex.result_policy AS result_policy,
+                    ex.answer_reveal_policy AS answer_reveal_policy,
+                    ex.score_aggregation_policy AS score_aggregation_policy,
                     ex.ends_at AS ends_at,
                     ex.results_released_at AS results_released_at,
                     ea.submitted_at AS submitted_at,
@@ -482,11 +495,12 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
             Instant endsAt = toInstant(rs.getTimestamp("ends_at"));
             Instant resultsReleasedAt = toInstant(rs.getTimestamp("results_released_at"));
 
-            // Strict ASM-014 result disclosure policy
+            // Strict ASM-014 result disclosure policy (aligned with ExamResultPolicy)
+            boolean released = resultsReleasedAt != null && !resultsReleasedAt.isAfter(now);
             boolean scoreReleased = "GRADED".equals(status) && switch (resultPolicy) {
                 case "IMMEDIATE" -> true;
-                case "AFTER_CLOSE" -> endsAt != null && !endsAt.isAfter(now);
-                case "MANUAL" -> resultsReleasedAt != null && !resultsReleasedAt.isAfter(now);
+                case "AFTER_CLOSE" -> released || (endsAt != null && !endsAt.isAfter(now));
+                case "MANUAL" -> released;
                 default -> false;
             };
 
@@ -500,8 +514,11 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
                     rs.getObject("course_id", UUID.class),
                     rs.getString("course_title"),
                     rs.getInt("attempt_no"),
+                    rs.getInt("max_attempts"),
                     status,
                     resultPolicy,
+                    rs.getString("answer_reveal_policy"),
+                    rs.getString("score_aggregation_policy"),
                     toInstant(rs.getTimestamp("submitted_at")),
                     rs.getBigDecimal("total_marks"),
                     scoreReleased,
@@ -604,6 +621,7 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
             UUID courseId,
             String courseTitle,
             UUID lessonId,
+            String lessonTitle,
             String kind,
             String title,
             Instant startsAt,
@@ -612,6 +630,8 @@ public class JdbcStudentDashboardQueryRepository implements StudentDashboardQuer
             BigDecimal totalMarks,
             int maxAttempts,
             int attemptsUsed,
+            String scoreAggregationPolicy,
+            String answerRevealPolicy,
             UUID activeAttemptId,
             Instant activeAttemptDeadlineAt
     ) {

@@ -1,10 +1,12 @@
 import { http } from './http'
 import type { QuestionType } from './student-assessments-api'
 import type {
+  AnswerRevealPolicy,
   AssessmentKind,
   AttachmentDownloadTicketDto,
   ExamResultPolicy,
   ExamWindowState,
+  ScoreAggregationPolicy,
 } from './student-learning-api'
 import {
   normalizePage,
@@ -342,7 +344,9 @@ export interface TeacherAssessmentDto {
   id: string
   teacherId: string
   courseId: string
+  courseTitle?: string | null
   lessonId: string | null
+  lessonTitle?: string | null
   kind: AssessmentKind
   title: string
   instructions: string | null
@@ -351,7 +355,11 @@ export interface TeacherAssessmentDto {
   durationMin: number | null
   maxAttempts: number
   resultPolicy: ExamResultPolicy
+  answerRevealPolicy?: AnswerRevealPolicy
+  scoreAggregationPolicy?: ScoreAggregationPolicy
   shuffleQuestions: boolean
+  shuffleOptions?: boolean
+  questionCount?: number
   totalMarks: number
   status: PublishStatus
   windowState: ExamWindowState
@@ -383,14 +391,20 @@ export interface CreateHomeworkPayload {
   lessonId: string
   title: string
   instructions?: string
+  startsAt?: string | null
   dueAt?: string | null
+  durationMin?: number | null
   maxAttempts?: number
   resultPolicy?: ExamResultPolicy
+  answerRevealPolicy?: AnswerRevealPolicy
+  scoreAggregationPolicy?: ScoreAggregationPolicy
   shuffleQuestions?: boolean
+  shuffleOptions?: boolean
 }
 
 export interface CreateExamPayload {
   courseId: string
+  lessonId?: string | null
   title: string
   instructions?: string
   startsAt: string
@@ -398,7 +412,26 @@ export interface CreateExamPayload {
   durationMin: number
   maxAttempts?: number
   resultPolicy?: ExamResultPolicy
+  answerRevealPolicy?: AnswerRevealPolicy
+  scoreAggregationPolicy?: ScoreAggregationPolicy
   shuffleQuestions?: boolean
+  shuffleOptions?: boolean
+}
+
+export interface UpdateAssessmentPayload {
+  lessonId?: string | null
+  title: string
+  instructions?: string | null
+  startsAt?: string | null
+  endsAt?: string | null
+  durationMin?: number | null
+  maxAttempts?: number
+  resultPolicy?: ExamResultPolicy
+  answerRevealPolicy?: AnswerRevealPolicy
+  scoreAggregationPolicy?: ScoreAggregationPolicy
+  shuffleQuestions?: boolean
+  shuffleOptions?: boolean
+  expectedVersion?: number
 }
 
 export const teacherContentApi = {
@@ -752,6 +785,7 @@ export const teacherContentApi = {
   /* Teacher Assessments (`ASM-003`..`ASM-007`) */
   async listAssessments(params: {
     courseId?: string
+    lessonId?: string
     kind?: AssessmentKind | ''
     status?: PublishStatus | ''
     uiPage?: number
@@ -760,12 +794,17 @@ export const teacherContentApi = {
     const { page, size } = toBackendPageParams(params.uiPage ?? 1, params.size ?? 20)
     const raw = await http.get<BackendPageResponse<TeacherAssessmentDto>>('/teacher/assessments', {
       courseId: params.courseId || undefined,
+      lessonId: params.lessonId || undefined,
       kind: params.kind || undefined,
       status: params.status || undefined,
       page,
       size,
     })
     return normalizePage(raw, params.uiPage ?? 1, size)
+  },
+
+  getAssessment(assessmentId: string) {
+    return http.get<TeacherAssessmentDto>(`/teacher/assessments/${assessmentId}`)
   },
 
   createHomework(payload: CreateHomeworkPayload) {
@@ -776,6 +815,10 @@ export const teacherContentApi = {
     return http.post<TeacherAssessmentDto>('/teacher/assessments/exams', payload)
   },
 
+  updateAssessment(assessmentId: string, payload: UpdateAssessmentPayload) {
+    return http.put<TeacherAssessmentDto>(`/teacher/assessments/${assessmentId}`, payload)
+  },
+
   listExamQuestions(assessmentId: string) {
     return http.get<TeacherExamQuestionDto[]>(`/teacher/assessments/${assessmentId}/questions`)
   },
@@ -784,6 +827,15 @@ export const teacherContentApi = {
     return http.post<TeacherExamQuestionDto>(`/teacher/assessments/${assessmentId}/questions`, {
       questionId,
       overrideMarks: overrideMarks || undefined,
+    })
+  },
+
+  batchAddQuestionsToExam(
+    assessmentId: string,
+    questions: Array<{ questionId: string; overrideMarks?: number; sortOrder?: number }>,
+  ) {
+    return http.post<TeacherExamQuestionDto[]>(`/teacher/assessments/${assessmentId}/questions/batch`, {
+      questions,
     })
   },
 

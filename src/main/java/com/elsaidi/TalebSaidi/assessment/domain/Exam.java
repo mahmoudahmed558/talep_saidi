@@ -86,8 +86,19 @@ public class Exam extends BaseEntity {
     @Column(name = "result_policy", nullable = false, length = 15)
     private ExamResultPolicy resultPolicy = ExamResultPolicy.IMMEDIATE;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "answer_reveal_policy", nullable = false, length = 30)
+    private AnswerRevealPolicy answerRevealPolicy = AnswerRevealPolicy.AFTER_ALL_ATTEMPTS;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "score_aggregation_policy", nullable = false, length = 20)
+    private ScoreAggregationPolicy scoreAggregationPolicy = ScoreAggregationPolicy.HIGHEST_SCORE;
+
     @Column(name = "shuffle_questions", nullable = false)
     private boolean shuffleQuestions = false;
+
+    @Column(name = "shuffle_options", nullable = false)
+    private boolean shuffleOptions = false;
 
     @Column(name = "total_marks", nullable = false, precision = 7, scale = 2)
     private BigDecimal totalMarks = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -121,7 +132,10 @@ public class Exam extends BaseEntity {
             Integer durationMin,
             Integer maxAttempts,
             ExamResultPolicy resultPolicy,
+            AnswerRevealPolicy answerRevealPolicy,
+            ScoreAggregationPolicy scoreAggregationPolicy,
             Boolean shuffleQuestions,
+            Boolean shuffleOptions,
             BigDecimal totalMarks,
             Instant now) {
         this.teacherId = Objects.requireNonNull(teacherId, "teacherId must not be null");
@@ -139,7 +153,10 @@ public class Exam extends BaseEntity {
                 durationMin,
                 maxAttempts,
                 resultPolicy,
+                answerRevealPolicy,
+                scoreAggregationPolicy,
                 shuffleQuestions,
+                shuffleOptions,
                 totalMarks,
                 now);
     }
@@ -162,6 +179,48 @@ public class Exam extends BaseEntity {
             Boolean shuffleQuestions,
             BigDecimal totalMarks,
             Instant now) {
+        return createHomework(
+                teacherId,
+                courseId,
+                lessonId,
+                createdBy,
+                title,
+                instructions,
+                startsAt,
+                dueAt,
+                durationMin,
+                maxAttempts,
+                resultPolicy,
+                null,
+                null,
+                shuffleQuestions,
+                false,
+                totalMarks,
+                now
+        );
+    }
+
+    /**
+     * Creates a new DRAFT practice {@link ExamKind#HOMEWORK} with explicit separated policies (Wave 05 — ISS-07A-2).
+     */
+    public static Exam createHomework(
+            UUID teacherId,
+            UUID courseId,
+            UUID lessonId,
+            UUID createdBy,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant dueAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            AnswerRevealPolicy answerRevealPolicy,
+            ScoreAggregationPolicy scoreAggregationPolicy,
+            Boolean shuffleQuestions,
+            Boolean shuffleOptions,
+            BigDecimal totalMarks,
+            Instant now) {
         return new Exam(
                 teacherId,
                 courseId,
@@ -175,7 +234,10 @@ public class Exam extends BaseEntity {
                 durationMin,
                 maxAttempts != null ? maxAttempts : DEFAULT_HOMEWORK_ATTEMPTS,
                 resultPolicy,
+                answerRevealPolicy,
+                scoreAggregationPolicy,
                 shuffleQuestions,
+                shuffleOptions,
                 totalMarks,
                 now
         );
@@ -199,6 +261,48 @@ public class Exam extends BaseEntity {
             Boolean shuffleQuestions,
             BigDecimal totalMarks,
             Instant now) {
+        return createExam(
+                teacherId,
+                courseId,
+                optionalLessonId,
+                createdBy,
+                title,
+                instructions,
+                startsAt,
+                endsAt,
+                durationMin,
+                maxAttempts,
+                resultPolicy,
+                null,
+                null,
+                shuffleQuestions,
+                false,
+                totalMarks,
+                now
+        );
+    }
+
+    /**
+     * Creates a new DRAFT scheduled {@link ExamKind#EXAM} with explicit separated policies (Wave 05 — ISS-07A-2).
+     */
+    public static Exam createExam(
+            UUID teacherId,
+            UUID courseId,
+            UUID optionalLessonId,
+            UUID createdBy,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant endsAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            AnswerRevealPolicy answerRevealPolicy,
+            ScoreAggregationPolicy scoreAggregationPolicy,
+            Boolean shuffleQuestions,
+            Boolean shuffleOptions,
+            BigDecimal totalMarks,
+            Instant now) {
         return new Exam(
                 teacherId,
                 courseId,
@@ -212,7 +316,10 @@ public class Exam extends BaseEntity {
                 durationMin,
                 maxAttempts != null ? maxAttempts : DEFAULT_EXAM_ATTEMPTS,
                 resultPolicy,
+                answerRevealPolicy,
+                scoreAggregationPolicy,
                 shuffleQuestions,
+                shuffleOptions,
                 totalMarks,
                 now
         );
@@ -234,6 +341,42 @@ public class Exam extends BaseEntity {
             Boolean shuffleQuestions,
             BigDecimal totalMarks,
             Instant now) {
+        updateConfiguration(
+                lessonId,
+                title,
+                instructions,
+                startsAt,
+                endsAt,
+                durationMin,
+                maxAttempts,
+                resultPolicy,
+                null,
+                null,
+                shuffleQuestions,
+                null,
+                totalMarks,
+                now
+        );
+    }
+
+    /**
+     * Updates configuration including separated policies on an editable ({@code DRAFT} or {@code REJECTED}) assessment.
+     */
+    public void updateConfiguration(
+            UUID lessonId,
+            String title,
+            String instructions,
+            Instant startsAt,
+            Instant endsAt,
+            Integer durationMin,
+            Integer maxAttempts,
+            ExamResultPolicy resultPolicy,
+            AnswerRevealPolicy answerRevealPolicy,
+            ScoreAggregationPolicy scoreAggregationPolicy,
+            Boolean shuffleQuestions,
+            Boolean shuffleOptions,
+            BigDecimal totalMarks,
+            Instant now) {
         if (!this.status.isEditable()) {
             throw new BusinessException(
                     ErrorCode.ASSESSMENT_STATE_INVALID,
@@ -248,7 +391,10 @@ public class Exam extends BaseEntity {
                 durationMin,
                 maxAttempts != null ? maxAttempts : this.maxAttempts,
                 resultPolicy != null ? resultPolicy : this.resultPolicy,
+                answerRevealPolicy != null ? answerRevealPolicy : this.answerRevealPolicy,
+                scoreAggregationPolicy != null ? scoreAggregationPolicy : this.scoreAggregationPolicy,
                 shuffleQuestions != null ? shuffleQuestions : this.shuffleQuestions,
+                shuffleOptions != null ? shuffleOptions : this.shuffleOptions,
                 totalMarks != null ? totalMarks : this.totalMarks,
                 now);
     }
@@ -310,7 +456,9 @@ public class Exam extends BaseEntity {
      * Strictly requires the owning teacher's identity for approvedBy.
      */
     public void approveAndPublish(UUID teacherId, Instant now, long questionCount) {
-        if (this.status != ExamStatus.PENDING_REVIEW && this.status != ExamStatus.DRAFT) {
+        if (this.status != ExamStatus.PENDING_REVIEW
+                && this.status != ExamStatus.DRAFT
+                && this.status != ExamStatus.REJECTED) {
             throw new BusinessException(
                     ErrorCode.ASSESSMENT_STATE_INVALID,
                     "Assessment cannot be published from status " + this.status);
@@ -458,24 +606,24 @@ public class Exam extends BaseEntity {
     /**
      * Evaluates whether a student can currently view solution keys, per-question correctness, and explanations.
      *
-     * <p><strong>Anti-Answer-Leak Invariant (ISS-10A):</strong> Even when {@link #resultPolicy} allows immediate
-     * score feedback ({@code IMMEDIATE}), answer keys and explanations remain strictly hidden on multi-attempt
-     * assessments ({@code maxAttempts > 1}) while the student still has remaining attempts
-     * ({@code finalizedAttemptsCount < maxAttempts}), the assessment window is still open, and the teacher has
-     * not explicitly released results.</p>
+     * <p><strong>Separated Policy Invariant (ISS-10A / Wave 05 ISS-07A-2):</strong>
+     * First enforces {@link #resultPolicy} (score timing), then independently enforces {@link #answerRevealPolicy}
+     * ({@code AFTER_EACH_ATTEMPT}, {@code AFTER_ALL_ATTEMPTS}, {@code AFTER_CLOSE}, {@code AFTER_RELEASE}, {@code NEVER}).
+     * Even when {@link #resultPolicy} is {@code IMMEDIATE}, answer keys and explanations remain strictly hidden
+     * until {@link #answerRevealPolicy} is satisfied.</p>
      */
     public boolean canShowSolutionsToStudent(boolean attemptSubmitted, int finalizedAttemptsCount, Instant now) {
-        if (!canShowScoreToStudent(attemptSubmitted, now)) {
-            return false;
-        }
-        Objects.requireNonNull(now, "now must not be null");
-        if (this.resultsReleasedAt != null && !now.isBefore(this.resultsReleasedAt)) {
-            return true;
-        }
-        if (this.endsAt != null && !now.isBefore(this.endsAt)) {
-            return true;
-        }
-        return finalizedAttemptsCount >= this.maxAttempts;
+        boolean scoreVisible = canShowScoreToStudent(attemptSubmitted, now);
+        AnswerRevealPolicy effectiveReveal = this.answerRevealPolicy != null
+                ? this.answerRevealPolicy
+                : AnswerRevealPolicy.defaultFor(this.resultPolicy);
+        return effectiveReveal.canRevealSolutions(
+                scoreVisible,
+                finalizedAttemptsCount,
+                this.maxAttempts,
+                this.endsAt,
+                this.resultsReleasedAt,
+                now);
     }
 
     /**
@@ -514,7 +662,10 @@ public class Exam extends BaseEntity {
             Integer durationMin,
             Integer maxAttempts,
             ExamResultPolicy resultPolicy,
+            AnswerRevealPolicy answerRevealPolicy,
+            ScoreAggregationPolicy scoreAggregationPolicy,
             Boolean shuffleQuestions,
+            Boolean shuffleOptions,
             BigDecimal totalMarks,
             Instant now) {
         Instant effectiveNow = now != null ? now : Instant.now();
@@ -522,8 +673,17 @@ public class Exam extends BaseEntity {
         String cleanTitle = validateRequiredText(title, "Assessment title", MAX_TITLE_LENGTH);
         String cleanInstructions = validateOptionalText(instructions, "Assessment instructions", MAX_INSTRUCTIONS_LENGTH);
         int cleanMaxAttempts = validateMaxAttempts(maxAttempts);
-        ExamResultPolicy cleanPolicy = resultPolicy != null ? resultPolicy : ExamResultPolicy.IMMEDIATE;
+        ExamResultPolicy cleanPolicy = resultPolicy != null
+                ? resultPolicy
+                : (this.kind == ExamKind.EXAM ? ExamResultPolicy.AFTER_CLOSE : ExamResultPolicy.IMMEDIATE);
+        AnswerRevealPolicy cleanRevealPolicy = answerRevealPolicy != null
+                ? answerRevealPolicy
+                : AnswerRevealPolicy.defaultFor(cleanPolicy);
+        ScoreAggregationPolicy cleanScorePolicy = scoreAggregationPolicy != null
+                ? scoreAggregationPolicy
+                : ScoreAggregationPolicy.defaultFor(this.kind);
         boolean cleanShuffle = Boolean.TRUE.equals(shuffleQuestions);
+        boolean cleanShuffleOptions = Boolean.TRUE.equals(shuffleOptions);
         BigDecimal cleanTotalMarks = validateTotalMarks(totalMarks);
 
         // Kind-specific invariants (ASM-003 vs ASM-004 / BR-06)
@@ -534,10 +694,11 @@ public class Exam extends BaseEntity {
                         "HOMEWORK must be linked to a lessonId");
             }
             validateTimingWindow(startsAt, endsAt, durationMin, false, effectiveNow);
-            if (cleanPolicy == ExamResultPolicy.AFTER_CLOSE && endsAt == null) {
+            if ((cleanPolicy == ExamResultPolicy.AFTER_CLOSE || cleanRevealPolicy == AnswerRevealPolicy.AFTER_CLOSE)
+                    && endsAt == null) {
                 throw new BusinessException(
                         ErrorCode.ASSESSMENT_CONFIG_INVALID,
-                        "AFTER_CLOSE result policy on HOMEWORK requires a due date (endsAt)");
+                        "AFTER_CLOSE policy on HOMEWORK requires a due date (endsAt)");
             }
         } else {
             // ExamKind.EXAM (BR-06)
@@ -552,7 +713,10 @@ public class Exam extends BaseEntity {
         this.durationMin = durationMin;
         this.maxAttempts = cleanMaxAttempts;
         this.resultPolicy = cleanPolicy;
+        this.answerRevealPolicy = cleanRevealPolicy;
+        this.scoreAggregationPolicy = cleanScorePolicy;
         this.shuffleQuestions = cleanShuffle;
+        this.shuffleOptions = cleanShuffleOptions;
         this.totalMarks = cleanTotalMarks;
     }
 

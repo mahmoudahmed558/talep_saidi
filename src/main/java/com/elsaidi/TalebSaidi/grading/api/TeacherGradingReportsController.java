@@ -63,4 +63,14 @@ public class TeacherGradingReportsController {
                 examId, studentQuery, pageable);
         return ResponseEntity.ok(ApiResponse.success("Student exam scores report retrieved successfully", PageResponse.of(page)));
     }
+
+    @GetMapping("/exams/{examId}/students/{studentId}/attempts")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('REPORTS_VIEW')")
+    @Operation(summary = "List all individual attempts of a specific student for an assessment (Wave 05 — ISS-07A-2)")
+    public ResponseEntity<ApiResponse<List<StudentAttemptReportDetailView>>> getStudentAttemptsForExam(
+            @PathVariable UUID examId,
+            @PathVariable UUID studentId) {
+        List<StudentAttemptReportDetailView> attempts = manualGradingService.getStudentAttemptsForExam(examId, studentId);
+        return ResponseEntity.ok(ApiResponse.success("Student attempts retrieved successfully", attempts));
+    }
 }

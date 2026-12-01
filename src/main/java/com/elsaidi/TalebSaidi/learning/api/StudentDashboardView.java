@@ -87,6 +87,7 @@ public record StudentDashboardView(
             UUID courseId,
             String courseTitle,
             UUID lessonId,
+            String lessonTitle,
             String kind,
             String title,
             Instant startsAt,
@@ -95,6 +96,8 @@ public record StudentDashboardView(
             BigDecimal totalMarks,
             int maxAttempts,
             int attemptsUsed,
+            String scoreAggregationPolicy,
+            String answerRevealPolicy,
             UUID activeAttemptId,
             Instant activeAttemptDeadlineAt
     ) {
@@ -108,8 +111,11 @@ public record StudentDashboardView(
             UUID courseId,
             String courseTitle,
             int attemptNo,
+            int maxAttempts,
             String status,
             String resultPolicy,
+            String answerRevealPolicy,
+            String scoreAggregationPolicy,
             Instant submittedAt,
             BigDecimal totalMarks,
             boolean scoreReleased,

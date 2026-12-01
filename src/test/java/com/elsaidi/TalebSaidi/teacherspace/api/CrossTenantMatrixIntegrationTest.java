@@ -445,6 +445,7 @@ class CrossTenantMatrixIntegrationTest {
             "GET /api/v1/teacher/grading/reports/exams/{examId}/summary",
             "GET /api/v1/teacher/grading/reports/exams/{examId}/questions-analytics",
             "GET /api/v1/teacher/grading/reports/exams/{examId}/students",
+            "GET /api/v1/teacher/grading/reports/exams/{examId}/students/{studentId}/attempts",
             // Content Review Inbox & History endpoints (REV-001, REV-002, REV-003)
             "GET /api/v1/teacher/reviews/inbox",
             "GET /api/v1/teacher/reviews/pending-count",
@@ -594,6 +595,7 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/summary", null),
                 Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/questions-analytics", null),
                 Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/students", null),
+                Arguments.of("GET", "/api/v1/teacher/grading/reports/exams/{examId}/students/{studentId}/attempts", null),
                 // Content Review History direct-ID cross-tenant attacks (REV-003)
                 Arguments.of("GET", "/api/v1/teacher/reviews/history?entityType=COURSE&entityId={courseId}", null),
                 Arguments.of("GET", "/api/v1/teacher/reviews/entities/COURSE/{courseId}/history", null)

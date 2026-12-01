@@ -4,12 +4,15 @@ import {
   Archive,
   CheckCircle2,
   ClipboardList,
+  Edit3,
+  Eye,
   FileCheck2,
   FileQuestion,
   History,
   ImagePlus,
   Megaphone,
   Plus,
+  Rocket,
   RotateCcw,
   Send,
   Trash2,
@@ -18,10 +21,10 @@ import {
 import { getArabicErrorMessage } from '@/api/http'
 import { QUESTION_TYPE_LABELS, type QuestionType } from '@/api/student-assessments-api'
 import {
-  EXAM_RESULT_POLICIES,
+  ANSWER_REVEAL_POLICY_LABELS,
   EXAM_RESULT_POLICY_LABELS,
+  SCORE_AGGREGATION_POLICY_LABELS,
   type AssessmentKind,
-  type ExamResultPolicy,
 } from '@/api/student-learning-api'
 import {
   DIFFICULTY_LABELS,
@@ -32,7 +35,9 @@ import {
   type ReviewInboxItemDto,
   type TeacherAssessmentDto,
 } from '@/api/teacher-content-api'
+import type { PublishStatus } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { AssessmentWizardModal } from '@/components/assessments/AssessmentWizardModal'
 import {
   Alert,
   Badge,
@@ -686,7 +691,9 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
   )
 }
 
-/* ==================== T-06: EXAMS & HOMEWORKS MANAGER («بندر الامتحانات وتجهيز اللجان» — ASM-003..007) ==================== */
+/* ==================== T-06: EXAMS & HOMEWORKS MANAGER («بندر الامتحانات وتجهيز اللجان» — Wave 05 ISS-07A-2) ==================== */
+type AssessmentListTab = 'ALL' | 'EXAM' | 'HOMEWORK' | 'DRAFT' | 'PENDING_REVIEW'
+
 export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?: boolean }) {
   const { user, hasPermission } = useAuth()
   const qc = useQueryClient()
@@ -694,47 +701,32 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
 
   const isOwner = !isModeratorMode && user?.role === 'TEACHER'
   const canDraft = isOwner || hasPermission('EXAM_DRAFT')
+  const canWriteContent = isOwner || hasPermission('CONTENT_WRITE')
+  const canWriteQuestions = isOwner || hasPermission('QUESTION_WRITE')
 
-  const [kindFilter, setKindFilter] = useState<AssessmentKind | ''>('')
+  const [activeTab, setActiveTab] = useState<AssessmentListTab>('ALL')
   const [uiPage, setUiPage] = useState(1)
 
-  const [createOpen, setCreateOpen] = useState(false)
-  const [createKind, setCreateKind] = useState<AssessmentKind>('EXAM')
-  const [courseId, setCourseId] = useState('')
-  const [lessonId, setLessonId] = useState('')
-  const [title, setTitle] = useState('')
-  const [durationMin, setDurationMin] = useState('30')
-  const [startsAt, setStartsAt] = useState('')
-  const [endsAt, setEndsAt] = useState('')
-  const [resultPolicy, setResultPolicy] = useState<ExamResultPolicy>('IMMEDIATE')
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [wizardAssessment, setWizardAssessment] = useState<TeacherAssessmentDto | null>(null)
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1)
+  const [wizardInitialKind, setWizardInitialKind] = useState<AssessmentKind>('EXAM')
 
-  const [assembleTarget, setAssembleTarget] = useState<TeacherAssessmentDto | null>(null)
-  const [selectedBankQId, setSelectedBankQId] = useState('')
+  const queryKind: AssessmentKind | '' =
+    activeTab === 'EXAM' || activeTab === 'HOMEWORK' ? activeTab : ''
+  const queryStatus: PublishStatus | '' =
+    activeTab === 'DRAFT' || activeTab === 'PENDING_REVIEW' ? activeTab : ''
 
   const assessmentsQ = useQuery({
-    queryKey: ['teacher-assessments', kindFilter, uiPage],
-    queryFn: () => teacherContentApi.listAssessments({ kind: kindFilter, uiPage, size: 15 }),
+    queryKey: ['teacher-assessments', activeTab, uiPage],
+    queryFn: () =>
+      teacherContentApi.listAssessments({
+        kind: queryKind,
+        status: queryStatus,
+        uiPage,
+        size: 15,
+      }),
     enabled: canDraft,
-  })
-  const coursesQ = useQuery({
-    queryKey: ['teacher-courses', '', '', 1],
-    queryFn: () => teacherContentApi.listCourses({ uiPage: 1, size: 50 }),
-    enabled: canDraft && (isOwner || hasPermission('CONTENT_WRITE')),
-  })
-  const lessonsForCourseQ = useQuery({
-    queryKey: ['teacher-course-lessons', courseId],
-    queryFn: () => teacherContentApi.listLessons(courseId),
-    enabled: Boolean(courseId && createKind === 'HOMEWORK') && (isOwner || hasPermission('CONTENT_WRITE')),
-  })
-  const examQuestionsQ = useQuery({
-    queryKey: ['teacher-exam-questions', assembleTarget?.id],
-    queryFn: () => teacherContentApi.listExamQuestions(assembleTarget!.id),
-    enabled: Boolean(assembleTarget),
-  })
-  const bankQuestionsQ = useQuery({
-    queryKey: ['teacher-questions', '', '', 'ACTIVE', '', 1],
-    queryFn: () => teacherContentApi.listQuestions({ status: 'ACTIVE', uiPage: 1, size: 50 }),
-    enabled: Boolean(assembleTarget) && (isOwner || hasPermission('QUESTION_WRITE')),
   })
 
   const refresh = () => {
@@ -743,56 +735,19 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
     void qc.invalidateQueries({ queryKey: ['teacher-dashboard'] })
   }
 
-  const createMut = useMutation({
-    mutationFn: () => {
-      if (createKind === 'HOMEWORK') {
-        return teacherContentApi.createHomework({
-          courseId,
-          lessonId,
-          title: title.trim(),
-          maxAttempts: 3,
-          resultPolicy,
-        })
-      }
-      return teacherContentApi.createExam({
-        courseId,
-        title: title.trim(),
-        startsAt: new Date(startsAt).toISOString(),
-        endsAt: new Date(endsAt).toISOString(),
-        durationMin: Number(durationMin) || 30,
-        maxAttempts: 1,
-        resultPolicy,
-        shuffleQuestions: true,
-      })
-    },
-    onSuccess: () => {
-      setCreateOpen(false)
-      setTitle('')
-      toast('تم إنشاء مسودة التقييم بنجاح. أضف الأسئلة من الخزانة ثم أرسلها للاعتماد.', 'success')
-      refresh()
-    },
-    onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
-  })
+  const openCreateWizard = (defaultKind: AssessmentKind = 'EXAM') => {
+    setWizardAssessment(null)
+    setWizardInitialKind(defaultKind)
+    setWizardStep(1)
+    setWizardOpen(true)
+  }
 
-  const addQuestionMut = useMutation({
-    mutationFn: () => teacherContentApi.addQuestionToExam(assembleTarget!.id, selectedBankQId),
-    onSuccess: () => {
-      setSelectedBankQId('')
-      toast('تمت إضافة السؤال وتحديث الدرجة الكلية تلقائيًا.', 'success')
-      void qc.invalidateQueries({ queryKey: ['teacher-exam-questions', assembleTarget?.id] })
-      refresh()
-    },
-    onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
-  })
-
-  const removeQuestionMut = useMutation({
-    mutationFn: (eqId: number) => teacherContentApi.removeQuestionFromExam(assembleTarget!.id, eqId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['teacher-exam-questions', assembleTarget?.id] })
-      refresh()
-    },
-    onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
-  })
+  const openExistingWizard = (ex: TeacherAssessmentDto, step: 1 | 2 | 3) => {
+    setWizardAssessment(ex)
+    setWizardInitialKind(ex.kind)
+    setWizardStep(step)
+    setWizardOpen(true)
+  }
 
   const lifecycleMut = useMutation({
     mutationFn: ({ id, action }: { id: string; action: 'submit' | 'publish' | 'release' | 'archive' }) => {
@@ -807,7 +762,9 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
           ? 'تم نشر اللجنة وتجميد نسخة الأسئلة نهائيًا (BR-07).'
           : action === 'release'
             ? 'تم إعلان النتائج وإتاحتها للطلاب بنجاح.'
-            : 'تم تحديث حالة اللجنة بنجاح.',
+            : action === 'archive'
+              ? 'تمت أرشفة التقييم بنجاح.'
+              : 'تم إرسال المسودة إلى الأستاذ المالك للاعتماد.',
         'success',
       )
       refresh()
@@ -830,30 +787,37 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
           title={SAIDI_DICTIONARY.teacher.exams.title}
           subtitle={SAIDI_DICTIONARY.teacher.exams.subtitle}
           actions={
-            <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" /> تجهيز لجنة / تكليف جديد
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => openCreateWizard('HOMEWORK')}>
+                <Plus className="size-4" /> واجب حصة جديد
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => openCreateWizard('EXAM')}>
+                <Plus className="size-4" /> تجهيز لجنة امتحان جديدة
+              </Button>
+            </div>
           }
         />
       ) : (
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-extrabold text-[var(--color-navy)]">مسودات اللجان والتكليفات</h2>
-          <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-extrabold text-[var(--color-navy)]">مسودات اللجان وواجبات الحصص</h2>
+          <Button variant="primary" size="sm" onClick={() => openCreateWizard('EXAM')}>
             <Plus className="size-4" /> تجهيز مسودة جديدة
           </Button>
         </div>
       )}
 
       <Tabs
-        active={kindFilter || 'ALL'}
+        active={activeTab}
         onChange={(v) => {
-          setKindFilter(v === 'ALL' ? '' : (v as AssessmentKind))
+          setActiveTab(v as AssessmentListTab)
           setUiPage(1)
         }}
         tabs={[
           { key: 'ALL', label: 'الكل' },
-          { key: 'EXAM', label: 'الامتحانات المؤقتة' },
-          { key: 'HOMEWORK', label: 'دفتر التكليفات' },
+          { key: 'EXAM', label: 'لجان الامتحانات' },
+          { key: 'HOMEWORK', label: 'واجبات الحصص' },
+          { key: 'DRAFT', label: 'المسودات' },
+          { key: 'PENDING_REVIEW', label: 'قيد المراجعة' },
         ]}
       />
 
@@ -863,10 +827,15 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
         <ErrorState message={getArabicErrorMessage(assessmentsQ.error)} onRetry={() => assessmentsQ.refetch()} />
       ) : assessmentsQ.data.items.length === 0 ? (
         <EmptyState
-          title="لا توجد لجان أو تكليفات مسجلة بعد"
+          title="لا توجد لجان أو واجبات في هذا التبويب حاليًا"
+          description="ابدأ بإنشاء لجنة امتحان مجدولة أو واجب حصة عبر المعالج الموحد في ٣ خطوات واضحة."
           action={
-            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
-              إنشاء أول لجنة
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => openCreateWizard(activeTab === 'HOMEWORK' ? 'HOMEWORK' : 'EXAM')}
+            >
+              إنشاء أول {activeTab === 'HOMEWORK' ? 'واجب حصة' : 'لجنة امتحان'}
             </Button>
           }
         />
@@ -874,54 +843,143 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
         <div className="space-y-3">
           {assessmentsQ.data.items.map((ex) => {
             const editable = ex.status === 'DRAFT' || ex.status === 'REJECTED'
+            const qCount = ex.questionCount ?? 0
+            const hasQuestions = qCount > 0 || ex.totalMarks > 0
+            const revealPolicy =
+              ex.answerRevealPolicy ??
+              (ex.resultPolicy === 'MANUAL'
+                ? 'AFTER_RELEASE'
+                : ex.resultPolicy === 'AFTER_CLOSE'
+                  ? 'AFTER_CLOSE'
+                  : 'AFTER_ALL_ATTEMPTS')
+            const aggPolicy =
+              ex.scoreAggregationPolicy ??
+              (ex.kind === 'EXAM' ? 'FIRST_ATTEMPT' : 'HIGHEST_SCORE')
+
             return (
               <Card key={ex.id} className="space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <ClipboardList className="size-4 text-[var(--color-navy)] shrink-0" />
                       <h3 className="font-extrabold text-[var(--color-navy)]">{ex.title}</h3>
                       <Badge tone={ex.kind === 'HOMEWORK' ? 'sage' : 'info'}>
-                        {ex.kind === 'HOMEWORK' ? 'تكليف' : 'لجنة مؤقتة'}
+                        {ex.kind === 'HOMEWORK' ? 'واجب حصة' : 'لجنة امتحان'}
                       </Badge>
                       <PublishBadge status={ex.status} />
                     </div>
-                    <p className="text-xs text-[var(--color-muted)]">
-                      الدرجة الكلية: {formatNumber(ex.totalMarks)}
-                      {ex.durationMin ? ` • المدة: ${formatNumber(ex.durationMin)} دقيقة` : ''}
-                      {ex.startsAt ? ` • يبدأ: ${formatDate(ex.startsAt, true)}` : ''}
+
+                    <p className="text-xs font-bold text-[var(--color-royal)]">
+                      {ex.courseTitle ? `المقرر: ${ex.courseTitle}` : ''}
+                      {ex.lessonTitle ? ` • الحصة: ${ex.lessonTitle}` : ''}
                     </p>
+
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--color-muted)]">
+                      <span>الأسئلة: {formatNumber(qCount)}</span>
+                      <span>الدرجة الكلية: {formatNumber(ex.totalMarks)}</span>
+                      <span>المحاولات: {formatNumber(ex.maxAttempts)}</span>
+                      {ex.durationMin ? <span>المدة: {formatNumber(ex.durationMin)} دقيقة</span> : null}
+                      {ex.startsAt ? <span>يبدأ: {formatDate(ex.startsAt, true)}</span> : null}
+                      {ex.endsAt ? (
+                        <span>
+                          {ex.kind === 'HOMEWORK' ? 'آخر موعد:' : 'يُغلق:'} {formatDate(ex.endsAt, true)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      <Badge tone="neutral">النتيجة: {EXAM_RESULT_POLICY_LABELS[ex.resultPolicy]}</Badge>
+                      <Badge tone="info">الحلول: {ANSWER_REVEAL_POLICY_LABELS[revealPolicy]}</Badge>
+                      <Badge tone="neutral">الرسمية: {SCORE_AGGREGATION_POLICY_LABELS[aggPolicy]}</Badge>
+                    </div>
+
+                    {ex.status === 'REJECTED' && ex.reviewNote && (
+                      <p className="text-xs font-bold text-[var(--color-danger)]">
+                        سبب الرد: {ex.reviewNote}
+                      </p>
+                    )}
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setAssembleTarget(ex)}>
-                      الأسئلة ({ex.status === 'PUBLISHED' ? 'مجمدة' : 'تجميع'})
-                    </Button>
-                    {editable && (
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    {editable ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openExistingWizard(ex, 1)}
+                        >
+                          <Edit3 className="size-3.5" /> تعديل الإعدادات
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openExistingWizard(ex, 2)}
+                        >
+                          الأسئلة ({formatNumber(qCount)})
+                        </Button>
+                        {isOwner ? (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            disabled={!hasQuestions}
+                            loading={lifecycleMut.isPending}
+                            onClick={() => lifecycleMut.mutate({ id: ex.id, action: 'publish' })}
+                          >
+                            <Rocket className="size-3.5" /> اعتماد ونشر مباشر
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="sage"
+                            disabled={!hasQuestions}
+                            loading={lifecycleMut.isPending}
+                            onClick={() => lifecycleMut.mutate({ id: ex.id, action: 'submit' })}
+                          >
+                            <Send className="size-3.5" /> إرسال للاعتماد
+                          </Button>
+                        )}
+                      </>
+                    ) : (
                       <Button
                         size="sm"
-                        variant="sage"
-                        onClick={() => lifecycleMut.mutate({ id: ex.id, action: 'submit' })}
+                        variant="outline"
+                        onClick={() => openExistingWizard(ex, 3)}
                       >
-                        <Send className="size-3.5" /> إرسال للاعتماد
+                        <Eye className="size-3.5" />{' '}
+                        {ex.status === 'PUBLISHED' ? 'معاينة الورقة المجمدة' : 'معاينة الورقة'}
                       </Button>
                     )}
+
                     {isOwner && ex.status === 'PENDING_REVIEW' && (
                       <Button
                         size="sm"
                         variant="primary"
+                        loading={lifecycleMut.isPending}
                         onClick={() => lifecycleMut.mutate({ id: ex.id, action: 'publish' })}
                       >
                         نشر وتجميد الأسئلة
                       </Button>
                     )}
+
                     {isOwner && ex.status === 'PUBLISHED' && !ex.resultsReleasedAt && (
                       <Button
                         size="sm"
                         variant="sage"
+                        loading={lifecycleMut.isPending}
                         onClick={() => lifecycleMut.mutate({ id: ex.id, action: 'release' })}
                       >
                         <Megaphone className="size-3.5" /> إعلان النتائج
+                      </Button>
+                    )}
+
+                    {isOwner && ex.status !== 'ARCHIVED' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="أرشفة التقييم"
+                        onClick={() => lifecycleMut.mutate({ id: ex.id, action: 'archive' })}
+                      >
+                        <Archive className="size-3.5" />
                       </Button>
                     )}
                   </div>
@@ -939,160 +997,18 @@ export function TeacherExamsPage({ isModeratorMode = false }: { isModeratorMode?
         </div>
       )}
 
-      {/* Create Exam / Homework Modal */}
-      <Modal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="تجهيز لجنة امتحان أو تكليف تطبيقي"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setCreateOpen(false)}>
-              إلغاء
-            </Button>
-            <Button
-              variant="primary"
-              loading={createMut.isPending}
-              disabled={!courseId || !title.trim() || (createKind === 'HOMEWORK' ? !lessonId : !startsAt || !endsAt)}
-              onClick={() => createMut.mutate()}
-            >
-              إنشاء المسودة
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Select label="النوع" value={createKind} onChange={(e) => setCreateKind(e.target.value as AssessmentKind)}>
-              <option value="EXAM">لجنة امتحان مؤقتة</option>
-              <option value="HOMEWORK">تكليف تطبيقي مرتبط بدرس</option>
-            </Select>
-            <Select label="المقرر" value={courseId} onChange={(e) => { setCourseId(e.target.value); setLessonId('') }}>
-              <option value="">اختر المقرر...</option>
-              {(coursesQ.data?.items ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          {createKind === 'HOMEWORK' && (
-            <Select label="الحصة المرتبطة بالتكليف" value={lessonId} onChange={(e) => setLessonId(e.target.value)}>
-              <option value="">اختر الحصة...</option>
-              {(lessonsForCourseQ.data ?? []).map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.title}
-                </option>
-              ))}
-            </Select>
-          )}
-
-          <Input
-            label="عنوان الامتحان / التكليف"
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="مثال: امتحان الفصل الأول الشامل"
-          />
-
-          {createKind === 'EXAM' && (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Input label="موعد الفتح" type="datetime-local" required value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
-              <Input label="موعد الإغلاق" type="datetime-local" required value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
-              <Input label="المدة (دقيقة)" type="number" min={5} value={durationMin} onChange={(e) => setDurationMin(e.target.value)} />
-            </div>
-          )}
-
-          <Select label="سياسة كشف النتيجة (ASM-014)" value={resultPolicy} onChange={(e) => setResultPolicy(e.target.value as ExamResultPolicy)}>
-            {EXAM_RESULT_POLICIES.map((p) => (
-              <option key={p} value={p}>
-                {EXAM_RESULT_POLICY_LABELS[p]}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </Modal>
-
-      {/* Assemble Questions Modal (`ASM-005` / `ASM-006`) */}
-      <Modal
-        open={Boolean(assembleTarget)}
-        onClose={() => setAssembleTarget(null)}
-        title={`تجميع أسئلة: ${assembleTarget?.title ?? ''}`}
-        maxWidthClass="sm:max-w-2xl"
-      >
-        {assembleTarget && (
-          <div className="space-y-4">
-            {assembleTarget.status === 'PUBLISHED' && (
-              <Alert tone="info" title="نسخة الأسئلة مجمدة نهائيًا (BR-07)">
-                لا يمكن إضافة أو حذف أسئلة بعد النشر لحماية عدالة محاولات الطلاب.
-              </Alert>
-            )}
-
-            {(assembleTarget.status === 'DRAFT' || assembleTarget.status === 'REJECTED') && (
-              <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-end">
-                <div className="flex-1">
-                  <Select
-                    label="إضافة سؤال من خزانة الأسئلة (نسخة Snapshot)"
-                    value={selectedBankQId}
-                    onChange={(e) => setSelectedBankQId(e.target.value)}
-                  >
-                    <option value="">اختر سؤالًا...</option>
-                    {(bankQuestionsQ.data?.items ?? []).map((bq) => (
-                      <option key={bq.id} value={bq.id}>
-                        [{QUESTION_TYPE_LABELS[bq.type]}] {bq.prompt.slice(0, 70)} ({bq.marks} د)
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <Button
-                  variant="primary"
-                  loading={addQuestionMut.isPending}
-                  disabled={!selectedBankQId}
-                  onClick={() => addQuestionMut.mutate()}
-                >
-                  إضافة السؤال
-                </Button>
-              </div>
-            )}
-
-            {examQuestionsQ.isLoading ? (
-              <SkeletonBlocks rows={2} />
-            ) : (examQuestionsQ.data?.length ?? 0) === 0 ? (
-              <p className="text-sm text-[var(--color-muted)] text-center py-4">
-                لم تُضف أي أسئلة لهذه اللجنة بعد.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {examQuestionsQ.data!.map((eq, idx) => (
-                  <li
-                    key={eq.id}
-                    className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-warm)] p-3 flex items-center justify-between gap-2 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-[var(--color-navy)]">
-                        س{formatNumber(idx + 1)}: {eq.text}
-                      </p>
-                      <p className="text-xs text-[var(--color-muted)]">
-                        {QUESTION_TYPE_LABELS[eq.type]} • {formatNumber(eq.marks)} درجة
-                      </p>
-                    </div>
-                    {(assembleTarget.status === 'DRAFT' || assembleTarget.status === 'REJECTED') && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label="إزالة السؤال"
-                        onClick={() => removeQuestionMut.mutate(eq.id)}
-                      >
-                        <Trash2 className="size-4 text-[var(--color-danger)]" />
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </Modal>
+      {/* 3-Step Unified Assessment Wizard Modal */}
+      <AssessmentWizardModal
+        open={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+        isOwner={isOwner}
+        canWriteContent={canWriteContent}
+        canWriteQuestions={canWriteQuestions}
+        initialAssessment={wizardAssessment}
+        initialStep={wizardStep}
+        initialKind={wizardInitialKind}
+        onChanged={refresh}
+      />
     </div>
   )
 }
