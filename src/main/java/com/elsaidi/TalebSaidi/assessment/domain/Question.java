@@ -57,6 +57,9 @@ public class Question extends BaseEntity {
     @Column(name = "teacher_id", nullable = false, updatable = false)
     private UUID teacherId;
 
+    @Column(name = "group_id")
+    private UUID groupId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "type", nullable = false, length = 20)
     private QuestionType type;
@@ -105,6 +108,7 @@ public class Question extends BaseEntity {
     private Question(
             UUID teacherId,
             UUID createdBy,
+            UUID groupId,
             QuestionType type,
             String prompt,
             String imageKey,
@@ -118,6 +122,7 @@ public class Question extends BaseEntity {
             List<QuestionOptionDraft> optionDrafts) {
         this.teacherId = Objects.requireNonNull(teacherId, "teacherId must not be null");
         this.createdBy = Objects.requireNonNull(createdBy, "createdBy must not be null");
+        this.groupId = groupId;
         this.status = QuestionStatus.ACTIVE;
         applyContent(type, prompt, imageKey, marks, explanation, explanationPolicy, topic, subject, difficulty, tags, optionDrafts);
     }
@@ -139,9 +144,10 @@ public class Question extends BaseEntity {
             QuestionDifficulty difficulty,
             List<String> tags,
             List<QuestionOptionDraft> optionDrafts) {
-        return new Question(
+        return create(
                 teacherId,
                 createdBy,
+                null,
                 type,
                 prompt,
                 imageKey,
@@ -154,6 +160,51 @@ public class Question extends BaseEntity {
                 tags,
                 optionDrafts
         );
+    }
+
+    /**
+     * Factory method creating a validated Question Bank item optionally linked to a {@link QuestionGroup}.
+     */
+    public static Question create(
+            UUID teacherId,
+            UUID createdBy,
+            UUID groupId,
+            QuestionType type,
+            String prompt,
+            String imageKey,
+            BigDecimal marks,
+            String explanation,
+            ExplanationPolicy explanationPolicy,
+            String topic,
+            String subject,
+            QuestionDifficulty difficulty,
+            List<String> tags,
+            List<QuestionOptionDraft> optionDrafts) {
+        return new Question(
+                teacherId,
+                createdBy,
+                groupId,
+                type,
+                prompt,
+                imageKey,
+                marks,
+                explanation,
+                explanationPolicy,
+                topic,
+                subject,
+                difficulty,
+                tags,
+                optionDrafts
+        );
+    }
+
+    public void assignGroup(UUID groupId) {
+        if (this.status != QuestionStatus.ACTIVE) {
+            throw new BusinessException(
+                    ErrorCode.QUESTION_STATE_INVALID,
+                    "Archived questions cannot be updated; restore the question first");
+        }
+        this.groupId = groupId;
     }
 
     /**

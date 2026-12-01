@@ -28,6 +28,7 @@ public class AppProperties {
     private AttachmentProperties attachment = new AttachmentProperties();
     private RateLimitProperties rateLimit = new RateLimitProperties();
     private AssessmentProperties assessment = new AssessmentProperties();
+    private QuestionImportProperties questionImport = new QuestionImportProperties();
 
     @Getter
     @Setter
@@ -324,5 +325,38 @@ public class AppProperties {
          * ShedLock lease duration (seconds) protecting clustered auto-submit execution (ASM-012).
          */
         private int autoSubmitLockSeconds = 45;
+    }
+
+    @Getter
+    @Setter
+    public static class QuestionImportProperties {
+        private String provider = "auto";
+        private String visionEndpointUrl = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+        private String visionApiKey = "";
+        private String visionModel = "gemini-2.5-flash";
+        private int maxFiles = 10;
+        private long maxTotalBytes = 15_728_640L; // 15 MB
+        private int maxPdfPages = 20;
+        private int maxQuestionsPerBatch = 150;
+        private int connectTimeoutMs = 5000;
+        private int readTimeoutMs = 25000;
+        private int extractionsPerTeacherPerHour = 30;
+
+        @Override
+        public String toString() {
+            return "QuestionImportProperties{"
+                    + "provider='" + provider + '\''
+                    + ", visionEndpointUrl='" + visionEndpointUrl + '\''
+                    + ", visionApiKey='[REDACTED]'"
+                    + ", visionModel='" + visionModel + '\''
+                    + ", maxFiles=" + maxFiles
+                    + ", maxTotalBytes=" + maxTotalBytes
+                    + ", maxPdfPages=" + maxPdfPages
+                    + ", maxQuestionsPerBatch=" + maxQuestionsPerBatch
+                    + ", connectTimeoutMs=" + connectTimeoutMs
+                    + ", readTimeoutMs=" + readTimeoutMs
+                    + ", extractionsPerTeacherPerHour=" + extractionsPerTeacherPerHour
+                    + '}';
+        }
     }
 }

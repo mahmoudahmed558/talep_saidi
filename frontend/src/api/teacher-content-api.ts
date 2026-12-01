@@ -324,6 +324,8 @@ export interface TeacherQuestionDto {
   createdAt: string
   updatedAt: string
   options: QuestionOptionDto[]
+  groupId?: string | null
+  groupName?: string | null
 }
 
 export interface CreateQuestionPayload {
@@ -338,6 +340,114 @@ export interface CreateQuestionPayload {
   difficulty?: QuestionDifficulty
   tags?: string[]
   options?: Array<{ text: string; correct: boolean; sortOrder?: number }>
+  groupId?: string | null
+}
+
+export interface TeacherQuestionGroupDto {
+  id: string
+  teacherId: string
+  name: string
+  tag: string | null
+  topic: string | null
+  defaultType: QuestionType
+  defaultDifficulty: QuestionDifficulty
+  defaultMarks: number
+  status: QuestionStatus
+  activeQuestionCount: number
+  version: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateQuestionGroupPayload {
+  name: string
+  tag?: string | null
+  topic?: string | null
+  defaultType: QuestionType
+  defaultDifficulty?: QuestionDifficulty
+  defaultMarks?: number
+}
+
+export interface UpdateQuestionGroupPayload {
+  name: string
+  tag?: string | null
+  topic?: string | null
+  defaultType: QuestionType
+  defaultDifficulty?: QuestionDifficulty
+  defaultMarks?: number
+  expectedVersion?: number
+}
+
+export interface BatchQuestionItemPayload {
+  type?: QuestionType | null
+  prompt: string
+  imageKey?: string | null
+  marks?: number | null
+  explanation?: string | null
+  explanationPolicy?: ExplanationPolicy
+  topic?: string | null
+  subject?: string | null
+  difficulty?: QuestionDifficulty | null
+  tags?: string[]
+  options?: Array<{ text: string; correct: boolean; sortOrder?: number }>
+}
+
+export interface BatchCreateQuestionsPayload {
+  idempotencyKey?: string
+  existingGroupId?: string | null
+  newGroup?: CreateQuestionGroupPayload | null
+  defaultType?: QuestionType
+  defaultDifficulty?: QuestionDifficulty
+  defaultMarks?: number
+  defaultTopic?: string | null
+  defaultTags?: string[]
+  items: BatchQuestionItemPayload[]
+}
+
+export interface BatchCreateQuestionsResponseDto {
+  idempotentReplay: boolean
+  idempotencyKey: string | null
+  group: TeacherQuestionGroupDto | null
+  questions: TeacherQuestionDto[]
+}
+
+export interface ExtractionCapabilitiesDto {
+  visionConfigured: boolean
+  textFallbackSupported: boolean
+  pdfTextExtractionSupported: boolean
+  maxFiles: number
+  maxTotalBytes: number
+  maxPdfPages: number
+  maxQuestionsPerBatch: number
+  extractionsPerTeacherPerHour: number
+  supportedMimeTypes: string[]
+}
+
+export interface ExtractedQuestionDraftDto {
+  index: number
+  stem: string
+  choices: string[]
+  questionType: QuestionType
+  suggestedCorrectIndices: number[] | null
+  suggestedAnswer: string | null
+  explanation: string | null
+  pageNumber: number | null
+  sourceFileName: string | null
+  confidence: number
+  containsMathOrEquation: boolean
+  requiresHumanReview: boolean
+  warnings: string[]
+}
+
+export interface ExtractionResultDto {
+  providerUsed: string
+  visionConfigured: boolean
+  fallbackUsed: boolean
+  processedFiles: number
+  totalPagesInspected: number
+  globalWarnings: string[]
+  items: ExtractedQuestionDraftDto[]
 }
 
 export interface TeacherAssessmentDto {
@@ -741,13 +851,14 @@ export const teacherContentApi = {
     )
   },
 
-  /* Question Bank (`ASM-001`, `ASM-002`) */
+  /* Question Bank & Question Groups (`ASM-001`, `ASM-002`, Wave 06 `ISS-06`) */
   async listQuestions(params: {
     type?: QuestionType | ''
     difficulty?: QuestionDifficulty | ''
     status?: QuestionStatus | ''
     topic?: string
     q?: string
+    groupId?: string | ''
     uiPage?: number
     size?: number
   } = {}): Promise<NormalizedPage<TeacherQuestionDto>> {
@@ -758,10 +869,86 @@ export const teacherContentApi = {
       status: params.status || undefined,
       topic: params.topic?.trim() || undefined,
       q: params.q?.trim() || undefined,
+      groupId: params.groupId || undefined,
       page,
       size,
     })
     return normalizePage(raw, params.uiPage ?? 1, size)
+  },
+
+  async listQuestionGroups(params: {
+    status?: QuestionStatus | ''
+    tag?: string
+    q?: string
+    uiPage?: number
+    size?: number
+  } = {}): Promise<NormalizedPage<TeacherQuestionGroupDto>> {
+    const { page, size } = toBackendPageParams(params.uiPage ?? 1, params.size ?? 20)
+    const raw = await http.get<BackendPageResponse<TeacherQuestionGroupDto>>('/teacher/question-groups', {
+      status: params.status || undefined,
+      tag: params.tag?.trim() || undefined,
+      q: params.q?.trim() || undefined,
+      page,
+      size,
+    })
+    return normalizePage(raw, params.uiPage ?? 1, size)
+  },
+
+  getQuestionGroup(groupId: string) {
+    return http.get<TeacherQuestionGroupDto>(`/teacher/question-groups/${groupId}`)
+  },
+
+  createQuestionGroup(payload: CreateQuestionGroupPayload) {
+    return http.post<TeacherQuestionGroupDto>('/teacher/question-groups', payload)
+  },
+
+  updateQuestionGroup(groupId: string, payload: UpdateQuestionGroupPayload) {
+    return http.put<TeacherQuestionGroupDto>(`/teacher/question-groups/${groupId}`, payload)
+  },
+
+  archiveQuestionGroup(groupId: string, archiveQuestions = false) {
+    return http.patch<TeacherQuestionGroupDto>(
+      `/teacher/question-groups/${groupId}/archive`,
+      {},
+      { query: { archiveQuestions } },
+    )
+  },
+
+  restoreQuestionGroup(groupId: string) {
+    return http.patch<TeacherQuestionGroupDto>(`/teacher/question-groups/${groupId}/restore`, {})
+  },
+
+  getExtractionCapabilities() {
+    return http.get<ExtractionCapabilitiesDto>('/teacher/questions/extract/capabilities')
+  },
+
+  extractQuestionsToStaging(params: {
+    files?: File[]
+    rawText?: string
+    preferredType?: QuestionType | ''
+  }) {
+    const fd = new FormData()
+    if (params.files && params.files.length > 0) {
+      for (const file of params.files) {
+        fd.append('files', file)
+      }
+    }
+    if (params.rawText && params.rawText.trim()) {
+      fd.append('rawText', params.rawText)
+    }
+    if (params.preferredType) {
+      fd.append('preferredType', params.preferredType)
+    }
+    return http.post<ExtractionResultDto>('/teacher/questions/extract', fd)
+  },
+
+  batchCreateQuestions(payload: BatchCreateQuestionsPayload, idempotencyKey?: string) {
+    const key = idempotencyKey || payload.idempotencyKey
+    return http.post<BatchCreateQuestionsResponseDto>(
+      '/teacher/questions/batch',
+      payload,
+      key ? { headers: { 'Idempotency-Key': key } } : undefined,
+    )
   },
 
   createQuestion(payload: CreateQuestionPayload) {
@@ -837,6 +1024,13 @@ export const teacherContentApi = {
     return http.post<TeacherExamQuestionDto[]>(`/teacher/assessments/${assessmentId}/questions/batch`, {
       questions,
     })
+  },
+
+  addQuestionGroupToExam(assessmentId: string, groupId: string) {
+    return http.post<TeacherExamQuestionDto[]>(
+      `/teacher/assessments/${assessmentId}/questions/from-group/${groupId}`,
+      {},
+    )
   },
 
   removeQuestionFromExam(assessmentId: string, examQuestionId: number) {

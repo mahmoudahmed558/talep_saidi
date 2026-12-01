@@ -99,6 +99,7 @@ class CrossTenantMatrixIntegrationTest {
     private static UUID teacherALearningPathId;
     private static UUID teacherAVideoAssetId;
     private static UUID teacherAActivationBatchId;
+    private static UUID teacherAQuestionGroupId;
     private static UUID teacherAQuestionId;
     private static UUID teacherAAssessmentId;
     private static Long teacherAExamQuestionId;
@@ -269,11 +270,19 @@ class CrossTenantMatrixIntegrationTest {
                     .andReturn();
             teacherAActivationBatchId = UUID.fromString(objectMapper.readTree(batchRes.getResponse().getContentAsString()).at("/data/id").asText());
 
-            // Create a Question Bank item for Tenant A (ASM-001, ASM-002)
+            // Create a Question Group & Question Bank item for Tenant A (ASM-001, ASM-002, Wave 06 ISS-06)
+            MvcResult qGroupRes = mockMvc.perform(post("/api/v1/teacher/question-groups")
+                            .header("Authorization", "Bearer " + teacherAToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Tenant A Confidential Group\",\"tag\":\"physics-a\",\"defaultType\":\"TRUE_FALSE\",\"defaultDifficulty\":\"MEDIUM\",\"defaultMarks\":2.00}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            teacherAQuestionGroupId = UUID.fromString(objectMapper.readTree(qGroupRes.getResponse().getContentAsString()).at("/data/id").asText());
+
             MvcResult questionRes = mockMvc.perform(post("/api/v1/teacher/questions")
                             .header("Authorization", "Bearer " + teacherAToken)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"type\":\"TRUE_FALSE\",\"prompt\":\"Tenant A Confidential Question\",\"marks\":2.00,\"options\":[{\"text\":\"صح\",\"correct\":true},{\"text\":\"خطأ\",\"correct\":false}]}"))
+                            .content("{\"type\":\"TRUE_FALSE\",\"prompt\":\"Tenant A Confidential Question\",\"marks\":2.00,\"groupId\":\"" + teacherAQuestionGroupId + "\",\"options\":[{\"text\":\"صح\",\"correct\":true},{\"text\":\"خطأ\",\"correct\":false}]}"))
                     .andExpect(status().isCreated())
                     .andReturn();
             teacherAQuestionId = UUID.fromString(objectMapper.readTree(questionRes.getResponse().getContentAsString()).at("/data/id").asText());
@@ -408,6 +417,16 @@ class CrossTenantMatrixIntegrationTest {
             "GET /api/v1/teacher/activation-batches/{batchId}",
             "POST /api/v1/teacher/activation-batches/{batchId}/export",
             "POST /api/v1/teacher/activation-batches/export",
+            // Assessment Question Groups, Batch & Smart Extraction endpoints (Wave 06 ISS-06, QUESTION_WRITE)
+            "POST /api/v1/teacher/question-groups",
+            "GET /api/v1/teacher/question-groups",
+            "GET /api/v1/teacher/question-groups/{groupId}",
+            "PUT /api/v1/teacher/question-groups/{groupId}",
+            "PATCH /api/v1/teacher/question-groups/{groupId}/archive",
+            "PATCH /api/v1/teacher/question-groups/{groupId}/restore",
+            "GET /api/v1/teacher/questions/extract/capabilities",
+            "POST /api/v1/teacher/questions/extract",
+            "POST /api/v1/teacher/questions/batch",
             // Assessment Question Bank CRUD endpoints (ASM-001, ASM-002, QUESTION_WRITE)
             "POST /api/v1/teacher/questions/images",
             "POST /api/v1/teacher/questions",
@@ -427,6 +446,7 @@ class CrossTenantMatrixIntegrationTest {
             "GET /api/v1/teacher/assessments/{assessmentId}/questions",
             "POST /api/v1/teacher/assessments/{assessmentId}/questions",
             "POST /api/v1/teacher/assessments/{assessmentId}/questions/batch",
+            "POST /api/v1/teacher/assessments/{assessmentId}/questions/from-group/{groupId}",
             "PUT /api/v1/teacher/assessments/{assessmentId}/questions/{examQuestionId}",
             "DELETE /api/v1/teacher/assessments/{assessmentId}/questions/{examQuestionId}",
             "PUT /api/v1/teacher/assessments/{assessmentId}/questions/reorder",
@@ -560,7 +580,14 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("GET", "/api/v1/teacher/activation-batches/{batchId}", null),
                 Arguments.of("POST", "/api/v1/teacher/activation-batches/{batchId}/export?format=PDF", null),
                 Arguments.of("POST", "/api/v1/teacher/activation-batches/export?format=CSV", "{\"courseId\":\"{courseId}\",\"quantity\":5}"),
-                // Direct-ID cross-tenant attacks targeting Tenant A's Question Bank items (ASM-002)
+                // Direct-ID cross-tenant attacks targeting Tenant A's Question Groups & Question Bank items (ASM-002, Wave 06 ISS-06)
+                Arguments.of("GET", "/api/v1/teacher/question-groups/{groupId}", null),
+                Arguments.of("PUT", "/api/v1/teacher/question-groups/{groupId}", "{\"name\":\"Hacked Group\",\"defaultType\":\"ESSAY\",\"defaultDifficulty\":\"HARD\",\"defaultMarks\":5.00}"),
+                Arguments.of("PATCH", "/api/v1/teacher/question-groups/{groupId}/archive", null),
+                Arguments.of("PATCH", "/api/v1/teacher/question-groups/{groupId}/restore", null),
+                Arguments.of("GET", "/api/v1/teacher/questions?groupId={groupId}", null),
+                Arguments.of("POST", "/api/v1/teacher/questions", "{\"type\":\"ESSAY\",\"prompt\":\"Injected into foreign group\",\"marks\":2.00,\"groupId\":\"{groupId}\",\"options\":[]}"),
+                Arguments.of("POST", "/api/v1/teacher/questions/batch", "{\"existingGroupId\":\"{groupId}\",\"items\":[{\"type\":\"ESSAY\",\"prompt\":\"Batch injected into foreign group\",\"marks\":2.00,\"options\":[]}]}"),
                 Arguments.of("GET", "/api/v1/teacher/questions/{questionId}", null),
                 Arguments.of("PUT", "/api/v1/teacher/questions/{questionId}", "{\"type\":\"ESSAY\",\"prompt\":\"Hacked question\",\"marks\":5.00,\"options\":[]}"),
                 Arguments.of("PATCH", "/api/v1/teacher/questions/{questionId}/archive", null),
@@ -572,10 +599,11 @@ class CrossTenantMatrixIntegrationTest {
                 Arguments.of("GET", "/api/v1/teacher/assessments/{assessmentId}", null),
                 Arguments.of("PUT", "/api/v1/teacher/assessments/{assessmentId}", "{\"title\":\"Hacked HW\"}"),
                 Arguments.of("PATCH", "/api/v1/teacher/assessments/{assessmentId}/archive", null),
-                // Direct-ID cross-tenant attacks targeting Question Assembly & Review (ASM-005, ASM-006, ASM-007)
+                // Direct-ID cross-tenant attacks targeting Question Assembly & Review (ASM-005, ASM-006, ASM-007, Wave 06 ISS-06)
                 Arguments.of("GET", "/api/v1/teacher/assessments/{assessmentId}/questions", null),
                 Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/questions", "{\"questionId\":\"{questionId}\"}"),
                 Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/questions/batch", "{\"questions\":[{\"questionId\":\"{questionId}\"}]}"),
+                Arguments.of("POST", "/api/v1/teacher/assessments/{assessmentId}/questions/from-group/{groupId}", null),
                 Arguments.of("PUT", "/api/v1/teacher/assessments/{assessmentId}/questions/{examQuestionId}", "{\"marks\":10.0}"),
                 Arguments.of("DELETE", "/api/v1/teacher/assessments/{assessmentId}/questions/{examQuestionId}", null),
                 Arguments.of("PUT", "/api/v1/teacher/assessments/{assessmentId}/questions/reorder", "{\"questionIds\":[{examQuestionId}]}"),
@@ -616,6 +644,7 @@ class CrossTenantMatrixIntegrationTest {
                 .replace("{id}", teacherALearningPathId.toString())
                 .replace("{assetId}", teacherAVideoAssetId != null ? teacherAVideoAssetId.toString() : "")
                 .replace("{batchId}", teacherAActivationBatchId != null ? teacherAActivationBatchId.toString() : "")
+                .replace("{groupId}", teacherAQuestionGroupId != null ? teacherAQuestionGroupId.toString() : "")
                 .replace("{questionId}", teacherAQuestionId != null ? teacherAQuestionId.toString() : "")
                 .replace("{assessmentId}", teacherAAssessmentId != null ? teacherAAssessmentId.toString() : "")
                 .replace("{examId}", teacherAAssessmentId != null ? teacherAAssessmentId.toString() : "")
@@ -625,6 +654,7 @@ class CrossTenantMatrixIntegrationTest {
         String resolvedBody = jsonBody != null
                 ? jsonBody.replace("{courseId}", teacherACourseId.toString())
                         .replace("{lessonId}", teacherALessonId != null ? teacherALessonId.toString() : "")
+                        .replace("{groupId}", teacherAQuestionGroupId != null ? teacherAQuestionGroupId.toString() : "")
                         .replace("{questionId}", teacherAQuestionId != null ? teacherAQuestionId.toString() : "")
                         .replace("{examQuestionId}", teacherAExamQuestionId != null ? teacherAExamQuestionId.toString() : "1")
                 : null;

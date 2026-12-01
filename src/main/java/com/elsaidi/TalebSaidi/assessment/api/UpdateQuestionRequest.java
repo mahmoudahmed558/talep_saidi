@@ -13,9 +13,10 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * Request payload for updating an existing ACTIVE Question Bank item with optional optimistic version check (ASM-002).
+ * Request payload for updating an existing ACTIVE Question Bank item with optional optimistic version check (ASM-002, Wave 06 ISS-06).
  */
 public record UpdateQuestionRequest(
         @NotNull(message = "Question type is required")
@@ -53,6 +54,26 @@ public record UpdateQuestionRequest(
         List<QuestionOptionRequest> options,
 
         @Min(value = 0, message = "expectedVersion cannot be negative")
-        Long expectedVersion
+        Long expectedVersion,
+
+        UUID groupId,
+
+        Boolean detachGroup
 ) {
+    public UpdateQuestionRequest(
+            QuestionType type,
+            String prompt,
+            String imageKey,
+            BigDecimal marks,
+            String explanation,
+            ExplanationPolicy explanationPolicy,
+            String topic,
+            String subject,
+            QuestionDifficulty difficulty,
+            List<String> tags,
+            List<QuestionOptionRequest> options,
+            Long expectedVersion
+    ) {
+        this(type, prompt, imageKey, marks, explanation, explanationPolicy, topic, subject, difficulty, tags, options, expectedVersion, null, null);
+    }
 }

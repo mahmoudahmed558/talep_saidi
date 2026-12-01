@@ -8,13 +8,16 @@ import {
   Eye,
   FileCheck2,
   FileQuestion,
+  FolderPlus,
   History,
   ImagePlus,
+  Layers,
   Megaphone,
   Plus,
   Rocket,
   RotateCcw,
   Send,
+  Sparkles,
   Trash2,
   XCircle,
 } from 'lucide-react'
@@ -38,6 +41,7 @@ import {
 import type { PublishStatus } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
 import { AssessmentWizardModal } from '@/components/assessments/AssessmentWizardModal'
+import { SmartQuestionImportModal } from '@/components/assessments/SmartQuestionImportModal'
 import {
   Alert,
   Badge,
@@ -295,21 +299,42 @@ export function TeacherReviewsPage() {
   )
 }
 
-/* ==================== T-05: QUESTION BANK («خزانة الأسئلة» — ASM-001 / ASM-002) ==================== */
+/* ==================== T-05: QUESTION BANK & QUESTION GROUPS («خزانة الأسئلة ومجموعاتها» — ASM-001 / ASM-002 / Wave 06 ISS-06) ==================== */
+type QuestionBankTab = 'QUESTIONS' | 'GROUPS'
+
 export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorMode?: boolean }) {
   const { user, hasPermission } = useAuth()
   const qc = useQueryClient()
   const toast = useToast()
 
   const canWrite = user?.role === 'TEACHER' || hasPermission('QUESTION_WRITE')
+  const canDraftAssessments = user?.role === 'TEACHER' || hasPermission('EXAM_DRAFT')
 
+  const [bankTab, setBankTab] = useState<QuestionBankTab>('QUESTIONS')
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<QuestionType | ''>('')
   const [diffFilter, setDiffFilter] = useState<QuestionDifficulty | ''>('')
   const [statusFilter, setStatusFilter] = useState<QuestionStatus | ''>('ACTIVE')
+  const [groupFilter, setGroupFilter] = useState<string>('')
   const [uiPage, setUiPage] = useState(1)
 
+  const [groupQuery, setGroupQuery] = useState('')
+  const [groupStatusFilter, setGroupStatusFilter] = useState<QuestionStatus | ''>('ACTIVE')
+  const [groupPage, setGroupPage] = useState(1)
+
+  const [createGroupOpen, setCreateGroupOpen] = useState(false)
+  const [newGroupName, setNewGroupName] = useState('')
+  const [newGroupTag, setNewGroupTag] = useState('')
+  const [newGroupTopic, setNewGroupTopic] = useState('')
+  const [newGroupType, setNewGroupType] = useState<QuestionType>('MCQ_SINGLE')
+  const [newGroupDiff, setNewGroupDiff] = useState<QuestionDifficulty>('MEDIUM')
+  const [newGroupMarks, setNewGroupMarks] = useState('2')
+
+  const [smartImportOpen, setSmartImportOpen] = useState(false)
+  const [smartImportGroupId, setSmartImportGroupId] = useState<string | null>(null)
+
   const [createOpen, setCreateOpen] = useState(false)
+  const [createGroupId, setCreateGroupId] = useState<string>('')
   const [qType, setQType] = useState<QuestionType>('MCQ_SINGLE')
   const [prompt, setPrompt] = useState('')
   const [marks, setMarks] = useState('2')
@@ -326,18 +351,68 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
     { text: '', correct: false },
   ])
 
+  const activeGroupsDropdownQ = useQuery({
+    queryKey: ['teacher-question-groups', 'ACTIVE'],
+    queryFn: () => teacherContentApi.listQuestionGroups({ status: 'ACTIVE', size: 100 }),
+    enabled: canWrite,
+  })
+
+  const groupsPageQ = useQuery({
+    queryKey: ['teacher-question-groups', 'PAGE', groupStatusFilter, groupQuery, groupPage],
+    queryFn: () =>
+      teacherContentApi.listQuestionGroups({
+        status: groupStatusFilter,
+        q: groupQuery,
+        uiPage: groupPage,
+        size: 12,
+      }),
+    enabled: canWrite && bankTab === 'GROUPS',
+  })
+
   const questionsQ = useQuery({
-    queryKey: ['teacher-questions', typeFilter, diffFilter, statusFilter, query, uiPage],
+    queryKey: ['teacher-questions', typeFilter, diffFilter, statusFilter, groupFilter, query, uiPage],
     queryFn: () =>
       teacherContentApi.listQuestions({
         type: typeFilter,
         difficulty: diffFilter,
         status: statusFilter,
+        groupId: groupFilter,
         q: query,
         uiPage,
         size: 15,
       }),
-    enabled: canWrite,
+    enabled: canWrite && bankTab === 'QUESTIONS',
+  })
+
+  const createGroupMut = useMutation({
+    mutationFn: () =>
+      teacherContentApi.createQuestionGroup({
+        name: newGroupName.trim(),
+        tag: newGroupTag.trim() || null,
+        topic: newGroupTopic.trim() || null,
+        defaultType: newGroupType,
+        defaultDifficulty: newGroupDiff,
+        defaultMarks: Math.max(0.5, Number(newGroupMarks) || 1),
+      }),
+    onSuccess: () => {
+      setCreateGroupOpen(false)
+      setNewGroupName('')
+      setNewGroupTag('')
+      setNewGroupTopic('')
+      toast('تم إنشاء مجموعة الأسئلة بنجاح.', 'success')
+      void qc.invalidateQueries({ queryKey: ['teacher-question-groups'] })
+    },
+    onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
+  })
+
+  const archiveGroupMut = useMutation({
+    mutationFn: ({ id, archive }: { id: string; archive: boolean }) =>
+      archive ? teacherContentApi.archiveQuestionGroup(id, false) : teacherContentApi.restoreQuestionGroup(id),
+    onSuccess: () => {
+      toast('تم تحديث حالة مجموعة الأسئلة.', 'info')
+      void qc.invalidateQueries({ queryKey: ['teacher-question-groups'] })
+    },
+    onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
 
   const createMut = useMutation({
@@ -364,6 +439,7 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
         explanation: explanation.trim() || undefined,
         explanationPolicy: 'AFTER_RESULTS_RELEASE',
         options: cleanedOptions,
+        groupId: createGroupId || null,
       })
     },
     onSuccess: () => {
@@ -373,6 +449,7 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
       setUploadedImage(null)
       toast('تمت إضافة السؤال إلى خزانة الأسئلة بنجاح.', 'success')
       void qc.invalidateQueries({ queryKey: ['teacher-questions'] })
+      void qc.invalidateQueries({ queryKey: ['teacher-question-groups'] })
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
@@ -404,6 +481,7 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
     onSuccess: () => {
       toast('تم تحديث حالة السؤال في الخزانة.', 'info')
       void qc.invalidateQueries({ queryKey: ['teacher-questions'] })
+      void qc.invalidateQueries({ queryKey: ['teacher-question-groups'] })
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
   })
@@ -416,137 +494,389 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
     )
   }
 
+  const headerActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        variant="sage"
+        size="sm"
+        onClick={() => {
+          setSmartImportGroupId(groupFilter || null)
+          setSmartImportOpen(true)
+        }}
+      >
+        <Sparkles className="size-4" /> المسح والاستيراد الذكي
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => setCreateGroupOpen(true)}>
+        <FolderPlus className="size-4" /> مجموعة أسئلة جديدة
+      </Button>
+      <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+        <Plus className="size-4" /> إضافة سؤال جديد
+      </Button>
+    </div>
+  )
+
   return (
     <div className="space-y-6">
-      {!isModeratorMode && (
+      {!isModeratorMode ? (
         <PageHeader
           title={SAIDI_DICTIONARY.teacher.questionBank.title}
           subtitle={SAIDI_DICTIONARY.teacher.questionBank.subtitle}
-          actions={
-            <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" /> إضافة سؤال جديد
-            </Button>
-          }
+          actions={headerActions}
         />
-      )}
-
-      {isModeratorMode && (
-        <div className="flex items-center justify-between gap-2">
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-extrabold text-[var(--color-navy)]">
             {SAIDI_DICTIONARY.teacher.questionBank.title}
           </h2>
-          <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-4" /> إضافة سؤال جديد
-          </Button>
+          {headerActions}
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
-        <SearchField value={query} onChange={setQuery} placeholder="ابحث في نص السؤال أو الموضوع..." />
-        <Select label="نوع السؤال" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as QuestionType | '')}>
-          <option value="">كل الأنواع</option>
-          <option value="MCQ_SINGLE">{QUESTION_TYPE_LABELS.MCQ_SINGLE}</option>
-          <option value="MCQ_MULTI">{QUESTION_TYPE_LABELS.MCQ_MULTI}</option>
-          <option value="TRUE_FALSE">{QUESTION_TYPE_LABELS.TRUE_FALSE}</option>
-          <option value="ESSAY">{QUESTION_TYPE_LABELS.ESSAY}</option>
-        </Select>
-        <Select label="الصعوبة" value={diffFilter} onChange={(e) => setDiffFilter(e.target.value as QuestionDifficulty | '')}>
-          <option value="">كل المستويات</option>
-          <option value="EASY">{DIFFICULTY_LABELS.EASY}</option>
-          <option value="MEDIUM">{DIFFICULTY_LABELS.MEDIUM}</option>
-          <option value="HARD">{DIFFICULTY_LABELS.HARD}</option>
-        </Select>
-        <Select label="الحالة" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as QuestionStatus | '')}>
-          <option value="ACTIVE">نشط</option>
-          <option value="ARCHIVED">مؤرشف</option>
-        </Select>
-      </div>
+      <Tabs<QuestionBankTab>
+        active={bankTab}
+        onChange={setBankTab}
+        tabs={[
+          { key: 'QUESTIONS', label: 'كل الأسئلة' },
+          {
+            key: 'GROUPS',
+            label: 'مجموعات الأسئلة',
+            badge: activeGroupsDropdownQ.data?.totalElements || undefined,
+          },
+        ]}
+      />
 
-      {questionsQ.isLoading ? (
-        <SkeletonBlocks rows={4} />
-      ) : questionsQ.isError || !questionsQ.data ? (
-        <ErrorState message={getArabicErrorMessage(questionsQ.error)} onRetry={() => questionsQ.refetch()} />
-      ) : questionsQ.data.items.length === 0 ? (
-        <EmptyState
-          title="لا توجد أسئلة مطابقة في الخزانة"
-          action={
-            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
-              إضافة أول سؤال
-            </Button>
-          }
-        />
-      ) : (
-        <div className="space-y-3">
-          {questionsQ.data.items.map((q) => (
-            <Card key={q.id} className="space-y-2.5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <FileQuestion className="size-4 text-[var(--color-royal)] shrink-0" />
-                    <Badge tone="info">{QUESTION_TYPE_LABELS[q.type]}</Badge>
-                    <Badge tone="sage">{DIFFICULTY_LABELS[q.difficulty] ?? q.difficulty}</Badge>
-                    <Badge tone="neutral">{formatNumber(q.marks)} درجة</Badge>
-                    {q.topic && <Badge tone="neutral">{q.topic}</Badge>}
-                  </div>
-                  <p className="font-extrabold text-sm sm:text-base text-[var(--color-navy)] leading-relaxed">
-                    {q.prompt}
-                  </p>
-                  {resolveMediaUrl(q.imageUrl ?? q.imageKey) && (
-                    <img
-                      src={resolveMediaUrl(q.imageUrl ?? q.imageKey)!}
-                      alt="صورة مرفقة بالسؤال"
-                      className="mt-2 max-h-48 rounded-xl border border-[var(--color-line)] object-contain"
-                    />
-                  )}
+      {bankTab === 'QUESTIONS' ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
+            <SearchField value={query} onChange={setQuery} placeholder="ابحث في نص السؤال أو الموضوع..." />
+            <Select
+              label="المجموعة"
+              value={groupFilter}
+              onChange={(e) => {
+                setGroupFilter(e.target.value)
+                setUiPage(1)
+              }}
+            >
+              <option value="">كل المجموعات والأسئلة</option>
+              {(activeGroupsDropdownQ.data?.items ?? []).map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} ({formatNumber(g.activeQuestionCount)})
+                </option>
+              ))}
+            </Select>
+            <Select label="نوع السؤال" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as QuestionType | '')}>
+              <option value="">كل الأنواع</option>
+              <option value="MCQ_SINGLE">{QUESTION_TYPE_LABELS.MCQ_SINGLE}</option>
+              <option value="MCQ_MULTI">{QUESTION_TYPE_LABELS.MCQ_MULTI}</option>
+              <option value="TRUE_FALSE">{QUESTION_TYPE_LABELS.TRUE_FALSE}</option>
+              <option value="ESSAY">{QUESTION_TYPE_LABELS.ESSAY}</option>
+            </Select>
+            <Select label="الصعوبة" value={diffFilter} onChange={(e) => setDiffFilter(e.target.value as QuestionDifficulty | '')}>
+              <option value="">كل المستويات</option>
+              <option value="EASY">{DIFFICULTY_LABELS.EASY}</option>
+              <option value="MEDIUM">{DIFFICULTY_LABELS.MEDIUM}</option>
+              <option value="HARD">{DIFFICULTY_LABELS.HARD}</option>
+            </Select>
+            <Select label="الحالة" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as QuestionStatus | '')}>
+              <option value="ACTIVE">نشط</option>
+              <option value="ARCHIVED">مؤرشف</option>
+            </Select>
+          </div>
+
+          {questionsQ.isLoading ? (
+            <SkeletonBlocks rows={4} />
+          ) : questionsQ.isError || !questionsQ.data ? (
+            <ErrorState message={getArabicErrorMessage(questionsQ.error)} onRetry={() => questionsQ.refetch()} />
+          ) : questionsQ.data.items.length === 0 ? (
+            <EmptyState
+              title="لا توجد أسئلة مطابقة في الخزانة"
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="sage"
+                    onClick={() => {
+                      setSmartImportGroupId(groupFilter || null)
+                      setSmartImportOpen(true)
+                    }}
+                  >
+                    <Sparkles className="size-4" /> استيراد ذكي بالمسح أو النص
+                  </Button>
+                  <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+                    إضافة أول سؤال
+                  </Button>
                 </div>
-
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => archiveMut.mutate({ id: q.id, archive: q.status === 'ACTIVE' })}
-                >
-                  {q.status === 'ACTIVE' ? (
-                    <>
-                      <Archive className="size-3.5" /> أرشفة
-                    </>
-                  ) : (
-                    <>
-                      <RotateCcw className="size-3.5" /> استعادة
-                    </>
-                  )}
-                </Button>
-              </div>
-
-              {q.options.length > 0 && (
-                <div className="grid gap-1.5 sm:grid-cols-2 text-xs">
-                  {q.options.map((opt, idx) => (
-                    <div
-                      key={opt.id ?? idx}
-                      className={`rounded-lg border px-2.5 py-1.5 font-semibold ${
-                        opt.correct
-                          ? 'border-[var(--color-success)] bg-[var(--color-success-bg)]/50 text-[var(--color-success)]'
-                          : 'border-[var(--color-line)]/70 text-[var(--color-muted)]'
-                      }`}
-                    >
-                      {opt.correct ? '✓ ' : ''}
-                      {opt.text}
+              }
+            />
+          ) : (
+            <div className="space-y-3">
+              {questionsQ.data.items.map((q) => (
+                <Card key={q.id} className="space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <FileQuestion className="size-4 text-[var(--color-royal)] shrink-0" />
+                        <Badge tone="info">{QUESTION_TYPE_LABELS[q.type]}</Badge>
+                        <Badge tone="sage">{DIFFICULTY_LABELS[q.difficulty] ?? q.difficulty}</Badge>
+                        <Badge tone="neutral">{formatNumber(q.marks)} درجة</Badge>
+                        {q.groupName && (
+                          <Badge tone="info">
+                            <Layers className="size-3" /> {q.groupName}
+                          </Badge>
+                        )}
+                        {q.topic && <Badge tone="neutral">{q.topic}</Badge>}
+                      </div>
+                      <p className="font-extrabold text-sm sm:text-base text-[var(--color-navy)] leading-relaxed">
+                        {q.prompt}
+                      </p>
+                      {resolveMediaUrl(q.imageUrl ?? q.imageKey) && (
+                        <img
+                          src={resolveMediaUrl(q.imageUrl ?? q.imageKey)!}
+                          alt="صورة مرفقة بالسؤال"
+                          className="mt-2 max-h-48 rounded-xl border border-[var(--color-line)] object-contain"
+                        />
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          ))}
 
-          <Pagination
-            page={questionsQ.data.uiPage}
-            pageSize={questionsQ.data.size}
-            total={questionsQ.data.totalElements}
-            onPageChange={setUiPage}
-          />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => archiveMut.mutate({ id: q.id, archive: q.status === 'ACTIVE' })}
+                    >
+                      {q.status === 'ACTIVE' ? (
+                        <>
+                          <Archive className="size-3.5" /> أرشفة
+                        </>
+                      ) : (
+                        <>
+                          <RotateCcw className="size-3.5" /> استعادة
+                        </>
+                      )}
+                    </Button>
+                  </div>
+
+                  {q.options.length > 0 && (
+                    <div className="grid gap-1.5 sm:grid-cols-2 text-xs">
+                      {q.options.map((opt, idx) => (
+                        <div
+                          key={opt.id ?? idx}
+                          className={`rounded-lg border px-2.5 py-1.5 font-semibold ${
+                            opt.correct
+                              ? 'border-[var(--color-success)] bg-[var(--color-success-bg)]/50 text-[var(--color-success)]'
+                              : 'border-[var(--color-line)]/70 text-[var(--color-muted)]'
+                          }`}
+                        >
+                          {opt.correct ? '✓ ' : ''}
+                          {opt.text}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              ))}
+
+              <Pagination
+                page={questionsQ.data.uiPage}
+                pageSize={questionsQ.data.size}
+                total={questionsQ.data.totalElements}
+                onPageChange={setUiPage}
+              />
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 items-end">
+            <SearchField
+              value={groupQuery}
+              onChange={(v) => {
+                setGroupQuery(v)
+                setGroupPage(1)
+              }}
+              placeholder="ابحث في اسم المجموعة أو الوسم أو الموضوع..."
+            />
+            <Select
+              label="حالة المجموعات"
+              value={groupStatusFilter}
+              onChange={(e) => {
+                setGroupStatusFilter(e.target.value as QuestionStatus | '')
+                setGroupPage(1)
+              }}
+            >
+              <option value="ACTIVE">نشطة</option>
+              <option value="ARCHIVED">مؤرشفة</option>
+            </Select>
+          </div>
+
+          {groupsPageQ.isLoading ? (
+            <SkeletonBlocks rows={3} />
+          ) : groupsPageQ.isError || !groupsPageQ.data ? (
+            <ErrorState message={getArabicErrorMessage(groupsPageQ.error)} onRetry={() => groupsPageQ.refetch()} />
+          ) : groupsPageQ.data.items.length === 0 ? (
+            <EmptyState
+              title="لا توجد مجموعات أسئلة بعد"
+              description="تتيح لك المجموعات توحيد النوع والصعوبة والدرجة الافتراضية وإدراج المجموعة كاملة في أي مسودة امتحان أو واجب بضغطة واحدة."
+              action={
+                <Button size="sm" variant="primary" onClick={() => setCreateGroupOpen(true)}>
+                  <FolderPlus className="size-4" /> إنشاء أول مجموعة أسئلة
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-3">
+              {groupsPageQ.data.items.map((g) => (
+                <Card key={g.id} className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Layers className="size-4 text-[var(--color-royal)]" />
+                      <h3 className="text-base font-extrabold text-[var(--color-navy)]">{g.name}</h3>
+                      <Badge tone="success">{formatNumber(g.activeQuestionCount)} سؤال نشط</Badge>
+                      <Badge tone="info">{QUESTION_TYPE_LABELS[g.defaultType]}</Badge>
+                      <Badge tone="sage">{DIFFICULTY_LABELS[g.defaultDifficulty]}</Badge>
+                      <Badge tone="neutral">{formatNumber(g.defaultMarks)} درجة افتراضية</Badge>
+                      {g.tag && <Badge tone="neutral">#{g.tag}</Badge>}
+                      {g.topic && <Badge tone="neutral">{g.topic}</Badge>}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setGroupFilter(g.id)
+                        setBankTab('QUESTIONS')
+                      }}
+                    >
+                      <Eye className="size-3.5" /> عرض الأسئلة
+                    </Button>
+                    {g.status === 'ACTIVE' && (
+                      <Button
+                        size="sm"
+                        variant="sage"
+                        onClick={() => {
+                          setSmartImportGroupId(g.id)
+                          setSmartImportOpen(true)
+                        }}
+                      >
+                        <Sparkles className="size-3.5" /> استيراد أسئلة للمجموعة
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => archiveGroupMut.mutate({ id: g.id, archive: g.status === 'ACTIVE' })}
+                    >
+                      {g.status === 'ACTIVE' ? (
+                        <>
+                          <Archive className="size-3.5" /> أرشفة
+                        </>
+                      ) : (
+                        <>
+                          <RotateCcw className="size-3.5" /> استعادة
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </Card>
+              ))}
+
+              <Pagination
+                page={groupsPageQ.data.uiPage}
+                pageSize={groupsPageQ.data.size}
+                total={groupsPageQ.data.totalElements}
+                onPageChange={setGroupPage}
+              />
+            </div>
+          )}
         </div>
       )}
 
-      {/* Create Question Modal */}
+      {/* Create Question Group Modal */}
+      <Modal
+        open={createGroupOpen}
+        onClose={() => setCreateGroupOpen(false)}
+        title="إنشاء مجموعة أسئلة جديدة"
+        maxWidthClass="sm:max-w-xl"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCreateGroupOpen(false)}>
+              إلغاء
+            </Button>
+            <Button
+              variant="primary"
+              loading={createGroupMut.isPending}
+              disabled={!newGroupName.trim()}
+              onClick={() => createGroupMut.mutate()}
+            >
+              إنشاء المجموعة
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input
+            label="اسم مجموعة الأسئلة"
+            required
+            value={newGroupName}
+            onChange={(e) => setNewGroupName(e.target.value)}
+            placeholder="مثال: أسئلة الفصل الثاني — التأثير المغناطيسي"
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              label="وسم المجموعة (Tag)"
+              value={newGroupTag}
+              onChange={(e) => setNewGroupTag(e.target.value)}
+              placeholder="مثال: ch2-magnetism"
+            />
+            <Input
+              label="الموضوع / الباب"
+              value={newGroupTopic}
+              onChange={(e) => setNewGroupTopic(e.target.value)}
+              placeholder="مثال: كثافة الفيض"
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Select
+              label="النوع الافتراضي"
+              value={newGroupType}
+              onChange={(e) => setNewGroupType(e.target.value as QuestionType)}
+            >
+              <option value="MCQ_SINGLE">{QUESTION_TYPE_LABELS.MCQ_SINGLE}</option>
+              <option value="MCQ_MULTI">{QUESTION_TYPE_LABELS.MCQ_MULTI}</option>
+              <option value="TRUE_FALSE">{QUESTION_TYPE_LABELS.TRUE_FALSE}</option>
+              <option value="ESSAY">{QUESTION_TYPE_LABELS.ESSAY}</option>
+            </Select>
+            <Select
+              label="الصعوبة الافتراضية"
+              value={newGroupDiff}
+              onChange={(e) => setNewGroupDiff(e.target.value as QuestionDifficulty)}
+            >
+              <option value="EASY">{DIFFICULTY_LABELS.EASY}</option>
+              <option value="MEDIUM">{DIFFICULTY_LABELS.MEDIUM}</option>
+              <option value="HARD">{DIFFICULTY_LABELS.HARD}</option>
+            </Select>
+            <Input
+              label="الدرجة الافتراضية"
+              type="number"
+              min={0.5}
+              step={0.5}
+              value={newGroupMarks}
+              onChange={(e) => setNewGroupMarks(e.target.value)}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Smart Question Import & Staging Review Modal */}
+      <SmartQuestionImportModal
+        open={smartImportOpen}
+        onClose={() => setSmartImportOpen(false)}
+        canDraftAssessments={canDraftAssessments}
+        defaultGroupId={smartImportGroupId}
+      />
+
+      {/* Create Single Question Modal */}
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
@@ -569,6 +899,29 @@ export function TeacherQuestionsPage({ isModeratorMode = false }: { isModeratorM
         }
       >
         <div className="space-y-4">
+          <Select
+            label="المجموعة (اختياري — يرث إعداداتها الافتراضية عند الاختيار)"
+            value={createGroupId}
+            onChange={(e) => {
+              const gid = e.target.value
+              setCreateGroupId(gid)
+              const found = (activeGroupsDropdownQ.data?.items ?? []).find((g) => g.id === gid)
+              if (found) {
+                setQType(found.defaultType)
+                setDifficulty(found.defaultDifficulty)
+                setMarks(String(found.defaultMarks))
+                if (found.topic && !topic.trim()) setTopic(found.topic)
+              }
+            }}
+          >
+            <option value="">بدون مجموعة (سؤال مستقل)</option>
+            {(activeGroupsDropdownQ.data?.items ?? []).map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </Select>
+
           <div className="grid gap-3 sm:grid-cols-3">
             <Select label="نوع السؤال" value={qType} onChange={(e) => setQType(e.target.value as QuestionType)}>
               <option value="MCQ_SINGLE">{QUESTION_TYPE_LABELS.MCQ_SINGLE}</option>

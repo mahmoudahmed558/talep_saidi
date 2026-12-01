@@ -161,4 +161,14 @@ public class ArchitectureRulesTest {
                     .should().dependOnClassesThat()
                     .resideInAPackage("com.elsaidi.TalebSaidi.media.infrastructure..")
                     .because("Vendor-specific video adapters and media persistence must never leak into catalog, learning, or any other module (MED-002)");
+
+    @ArchTest
+    public static final ArchRule assessmentApplicationAndDomainMustNotDependOnExtractionVendorAdapters =
+            noClasses()
+                    .that().resideInAnyPackage(
+                            "com.elsaidi.TalebSaidi.assessment.domain..",
+                            "com.elsaidi.TalebSaidi.assessment.application..")
+                    .should().dependOnClassesThat()
+                    .resideInAPackage("com.elsaidi.TalebSaidi.assessment.infrastructure.extraction..")
+                    .because("QuestionExtractionProvider SPI and assessment domain/application layers must remain strictly vendor-agnostic (Wave 06 ISS-06)");
 }

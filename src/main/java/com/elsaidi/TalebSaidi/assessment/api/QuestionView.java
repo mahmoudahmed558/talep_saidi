@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Teacher/moderator authoring view of a Question Bank item (ASM-001, ASM-002, Wave 04 ISS-08).
+ * Teacher/moderator authoring view of a Question Bank item (ASM-001, ASM-002, Wave 04 ISS-08, Wave 06 ISS-06).
  */
 public record QuestionView(
         UUID id,
@@ -34,8 +34,36 @@ public record QuestionView(
         Instant createdAt,
         Instant updatedAt,
         List<QuestionOptionView> options,
-        QuestionScoringMetadata scoringMetadata
+        QuestionScoringMetadata scoringMetadata,
+        UUID groupId,
+        String groupName
 ) {
+    public QuestionView(
+            UUID id,
+            UUID teacherId,
+            QuestionType type,
+            String prompt,
+            String imageKey,
+            String imageUrl,
+            BigDecimal marks,
+            String explanation,
+            ExplanationPolicy explanationPolicy,
+            String topic,
+            String subject,
+            QuestionDifficulty difficulty,
+            List<String> tags,
+            QuestionStatus status,
+            Long version,
+            UUID createdBy,
+            Instant createdAt,
+            Instant updatedAt,
+            List<QuestionOptionView> options,
+            QuestionScoringMetadata scoringMetadata
+    ) {
+        this(id, teacherId, type, prompt, imageKey, imageUrl, marks, explanation, explanationPolicy, topic, subject,
+                difficulty, tags, status, version, createdBy, createdAt, updatedAt, options, scoringMetadata, null, null);
+    }
+
     public QuestionView(
             UUID id,
             UUID teacherId,
@@ -58,6 +86,6 @@ public record QuestionView(
             QuestionScoringMetadata scoringMetadata
     ) {
         this(id, teacherId, type, prompt, imageKey, null, marks, explanation, explanationPolicy, topic, subject,
-                difficulty, tags, status, version, createdBy, createdAt, updatedAt, options, scoringMetadata);
+                difficulty, tags, status, version, createdBy, createdAt, updatedAt, options, scoringMetadata, null, null);
     }
 }

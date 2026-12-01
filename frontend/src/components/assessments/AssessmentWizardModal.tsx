@@ -8,10 +8,12 @@ import {
   ClipboardList,
   Clock,
   Eye,
+  Layers,
   Plus,
   Rocket,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { getArabicErrorMessage } from '@/api/http'
@@ -51,6 +53,7 @@ import {
 } from '@/components/ui'
 import { cn, formatDate, formatNumber } from '@/lib/format'
 import { resolveMediaUrl } from '@/lib/media'
+import { SmartQuestionImportModal } from './SmartQuestionImportModal'
 
 export interface LockedHomeworkContext {
   courseId: string
@@ -274,6 +277,15 @@ export function AssessmentWizardModal({
     enabled: open && Boolean(assessment?.id),
   })
 
+  const [selectedGroupToImport, setSelectedGroupToImport] = useState('')
+  const [wizardSmartImportOpen, setWizardSmartImportOpen] = useState(false)
+
+  const wizardGroupsQ = useQuery({
+    queryKey: ['teacher-question-groups', 'ACTIVE'],
+    queryFn: () => teacherContentApi.listQuestionGroups({ status: 'ACTIVE', size: 50 }),
+    enabled: open && step === 2 && Boolean(assessment?.id) && isEditable && (isOwner || canWriteQuestions),
+  })
+
   const bankQuestionsQ = useQuery({
     queryKey: [
       'wizard-bank-questions',
@@ -436,6 +448,22 @@ export function AssessmentWizardModal({
         added.length > 0
           ? `تمت إضافة ${formatNumber(added.length)} سؤال دفعة واحدة وتحديث الدرجة الكلية.`
           : 'الأسئلة المحددة مضافة بالفعل إلى هذه الورقة.',
+        'success',
+      )
+      void qc.invalidateQueries({ queryKey: ['teacher-exam-questions', assessment?.id] })
+      notifyRefresh()
+    },
+    onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
+  })
+
+  const importGroupMut = useMutation({
+    mutationFn: (groupId: string) => teacherContentApi.addQuestionGroupToExam(assessment!.id, groupId),
+    onSuccess: (added) => {
+      setSelectedGroupToImport('')
+      toast(
+        added.length > 0
+          ? `تم إدراج ${formatNumber(added.length)} سؤال من المجموعة وتحديث الدرجة الكلية.`
+          : 'جميع أسئلة هذه المجموعة مضافة بالفعل إلى الورقة.',
         'success',
       )
       void qc.invalidateQueries({ queryKey: ['teacher-exam-questions', assessment?.id] })
@@ -920,17 +948,60 @@ export function AssessmentWizardModal({
                 <span>إجمالي الدرجات: {formatNumber(liveTotalMarks)} درجة</span>
               </div>
               {(isOwner || canWriteQuestions) && isEditable && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={quickOpen ? 'outline' : 'sage'}
-                  onClick={() => setQuickOpen((v) => !v)}
-                >
-                  <Plus className="size-3.5" />{' '}
-                  {quickOpen ? 'إغلاق نموذج السؤال السريع' : 'إنشاء سؤال جديد وإضافته فورًا'}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setWizardSmartImportOpen(true)}
+                  >
+                    <Sparkles className="size-3.5" /> استيراد ذكي بالمسح / النص
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={quickOpen ? 'outline' : 'sage'}
+                    onClick={() => setQuickOpen((v) => !v)}
+                  >
+                    <Plus className="size-3.5" />{' '}
+                    {quickOpen ? 'إغلاق نموذج السؤال السريع' : 'إنشاء سؤال جديد وإضافته فورًا'}
+                  </Button>
+                </div>
               )}
             </div>
+
+            {/* One-Click Question Group Import Bar (Wave 06 ISS-06) */}
+            {(isOwner || canWriteQuestions) &&
+              isEditable &&
+              (wizardGroupsQ.data?.items.length ?? 0) > 0 && (
+                <div className="flex flex-wrap items-end gap-2.5 rounded-2xl border border-[var(--color-line)] bg-white p-3.5">
+                  <div className="flex-1 min-w-[220px]">
+                    <Select
+                      label="إدراج مجموعة أسئلة كاملة دفعة واحدة"
+                      value={selectedGroupToImport}
+                      onChange={(e) => setSelectedGroupToImport(e.target.value)}
+                    >
+                      <option value="">-- اختر مجموعة أسئلة نشطة --</option>
+                      {(wizardGroupsQ.data?.items ?? []).map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name} ({formatNumber(g.activeQuestionCount)} سؤال •{' '}
+                          {QUESTION_TYPE_LABELS[g.defaultType]})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    loading={importGroupMut.isPending}
+                    disabled={!selectedGroupToImport}
+                    onClick={() => importGroupMut.mutate(selectedGroupToImport)}
+                  >
+                    <Layers className="size-4" /> إدراج المجموعة في الورقة
+                  </Button>
+                </div>
+              )}
 
             {/* Inline Quick-Create Question Form (Section F) */}
             {quickOpen && isEditable && (
@@ -1372,6 +1443,20 @@ export function AssessmentWizardModal({
               ))}
             </div>
           </div>
+        )}
+
+        {assessment && isEditable && (isOwner || canWriteQuestions) && (
+          <SmartQuestionImportModal
+            open={wizardSmartImportOpen}
+            onClose={() => setWizardSmartImportOpen(false)}
+            canDraftAssessments
+            targetAssessmentId={assessment.id}
+            targetAssessmentTitle={assessment.title}
+            onSaved={() => {
+              void qc.invalidateQueries({ queryKey: ['teacher-exam-questions', assessment.id] })
+              notifyRefresh()
+            }}
+          />
         )}
       </div>
     </Modal>

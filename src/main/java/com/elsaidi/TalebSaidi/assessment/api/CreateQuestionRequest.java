@@ -12,9 +12,10 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * Request payload for creating a new Question Bank item (ASM-001, ASM-002).
+ * Request payload for creating a new Question Bank item (ASM-001, ASM-002, Wave 06 ISS-06).
  */
 public record CreateQuestionRequest(
         @NotNull(message = "Question type is required")
@@ -49,6 +50,23 @@ public record CreateQuestionRequest(
         List<@Size(max = 40, message = "Each tag must not exceed 40 characters") String> tags,
 
         @Valid
-        List<QuestionOptionRequest> options
+        List<QuestionOptionRequest> options,
+
+        UUID groupId
 ) {
+    public CreateQuestionRequest(
+            QuestionType type,
+            String prompt,
+            String imageKey,
+            BigDecimal marks,
+            String explanation,
+            ExplanationPolicy explanationPolicy,
+            String topic,
+            String subject,
+            QuestionDifficulty difficulty,
+            List<String> tags,
+            List<QuestionOptionRequest> options
+    ) {
+        this(type, prompt, imageKey, marks, explanation, explanationPolicy, topic, subject, difficulty, tags, options, null);
+    }
 }

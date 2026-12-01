@@ -113,8 +113,9 @@ class Postgres18CompatibilityTest {
                 "lesson_attachments", "learning_paths", "learning_path_courses",
                 // 3. Enrollment & Learning (4)
                 "enrollments", "activation_code_batches", "activation_codes", "lesson_progress",
-                // 4. Assessment & Grading (7)
-                "questions", "question_options", "exams", "exam_questions",
+                // 4. Assessment & Grading (9)
+                "questions", "question_options", "question_groups", "question_batch_imports",
+                "exams", "exam_questions",
                 "exam_question_options", "exam_attempts", "attempt_answers",
                 // 5. Platform, Settings & Governance (6)
                 "content_reviews", "notifications", "audit_log", "shedlock",
@@ -149,7 +150,10 @@ class Postgres18CompatibilityTest {
             }
         }
 
-        assertThat(versions).containsExactly("001", "002", "003", "004", "005", "006", "007", "008", "009", "010", "011", "012", "013", "014", "015", "016", "017");
+        assertThat(versions).containsExactly(
+                "001", "002", "003", "004", "005", "006", "007", "008", "009", "010",
+                "011", "012", "013", "014", "015", "016", "017", "018", "019", "020"
+        );
     }
 
     @Test

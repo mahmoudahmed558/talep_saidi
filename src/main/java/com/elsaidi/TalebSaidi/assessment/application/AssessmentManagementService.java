@@ -19,9 +19,11 @@ import com.elsaidi.TalebSaidi.assessment.domain.ExamKind;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamQuestion;
 import com.elsaidi.TalebSaidi.assessment.domain.ExamStatus;
 import com.elsaidi.TalebSaidi.assessment.domain.Question;
+import com.elsaidi.TalebSaidi.assessment.domain.QuestionGroup;
 import com.elsaidi.TalebSaidi.assessment.domain.QuestionStatus;
 import com.elsaidi.TalebSaidi.assessment.infrastructure.ExamQuestionRepository;
 import com.elsaidi.TalebSaidi.assessment.infrastructure.ExamRepository;
+import com.elsaidi.TalebSaidi.assessment.infrastructure.QuestionGroupRepository;
 import com.elsaidi.TalebSaidi.assessment.infrastructure.QuestionRepository;
 import com.elsaidi.TalebSaidi.catalog.application.CourseCatalogGateway;
 import com.elsaidi.TalebSaidi.catalog.application.CourseSummaryDto;
@@ -73,6 +75,7 @@ public class AssessmentManagementService {
     private final ExamRepository examRepository;
     private final ExamQuestionRepository examQuestionRepository;
     private final QuestionRepository questionRepository;
+    private final QuestionGroupRepository questionGroupRepository;
     private final CourseCatalogGateway courseCatalogGateway;
     private final EnrollmentAccessPolicy enrollmentAccessPolicy;
     private final TeacherScope teacherScope;
@@ -409,6 +412,72 @@ public class AssessmentManagementService {
         publishAudit("ASSESSMENT_QUESTIONS_BATCH_ADDED", exam);
         log.info("ASSESSMENT_EVENT=QUESTIONS_BATCH_ADDED examId={} count={} totalMarks={}",
                 assessmentId, saved.size(), exam.getTotalMarks());
+        return saved.stream().map(this::toTeacherQuestionView).toList();
+    }
+
+    @Transactional
+    public List<TeacherExamQuestionView> addQuestionGroupToExam(UUID assessmentId, UUID groupId) {
+        Objects.requireNonNull(assessmentId, "assessmentId must not be null");
+        Objects.requireNonNull(groupId, "groupId must not be null");
+        UUID effectiveTeacherId = teacherScope.requirePermission(StaffPermission.EXAM_DRAFT);
+        tenantDbSessionHelper.bindTransactionTenant(effectiveTeacherId);
+
+        Exam exam = findScopedOrThrow(assessmentId, effectiveTeacherId);
+        exam.assertIsEditable();
+
+        QuestionGroup group = questionGroupRepository.findById(groupId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.QUESTION_GROUP_NOT_FOUND,
+                        "Question group not found"));
+        if (!group.getTeacherId().equals(effectiveTeacherId)) {
+            throw new BusinessException(
+                    ErrorCode.TENANT_ACCESS_DENIED,
+                    "Question group does not belong to the authenticated teacher space");
+        }
+        if (group.getStatus() != QuestionStatus.ACTIVE) {
+            throw new BusinessException(
+                    ErrorCode.QUESTION_GROUP_STATE_INVALID,
+                    "Archived question groups cannot be added to an assessment");
+        }
+
+        List<Question> activeQuestions = questionRepository.findAllByTeacherIdAndGroupIdAndStatusOrderByCreatedAtAsc(
+                effectiveTeacherId, groupId, QuestionStatus.ACTIVE);
+        if (activeQuestions.isEmpty()) {
+            throw new BusinessException(
+                    ErrorCode.QUESTION_GROUP_STATE_INVALID,
+                    "Question group does not contain any active questions to add");
+        }
+
+        int currentCount = (int) examQuestionRepository.countByExamId(assessmentId);
+        java.util.Set<UUID> existingSourceIds = new java.util.HashSet<>(
+                examQuestionRepository.findSourceQuestionIdsByExamId(assessmentId));
+        List<ExamQuestion> toSave = new ArrayList<>();
+
+        for (Question question : activeQuestions) {
+            if (!existingSourceIds.add(question.getId())) {
+                continue;
+            }
+            toSave.add(ExamQuestion.fromQuestion(assessmentId, question, null, currentCount++));
+        }
+
+        if (toSave.isEmpty()) {
+            return List.of();
+        }
+
+        List<ExamQuestion> saved = examQuestionRepository.saveAllAndFlush(toSave);
+        BigDecimal newTotal = examQuestionRepository.sumMarksByExamId(assessmentId);
+        exam.recalculateTotalMarks(newTotal, Instant.now());
+        examRepository.saveAndFlush(exam);
+
+        Map<String, Object> auditMeta = new LinkedHashMap<>();
+        auditMeta.put("teacherId", effectiveTeacherId.toString());
+        auditMeta.put("examId", assessmentId.toString());
+        auditMeta.put("groupId", groupId.toString());
+        auditMeta.put("addedCount", saved.size());
+        auditMeta.put("newTotalMarks", exam.getTotalMarks().toPlainString());
+        auditTrailPublisher.publish("ASSESSMENT_QUESTION_GROUP_ADDED", "EXAM", assessmentId.toString(), auditMeta);
+        log.info("ASSESSMENT_EVENT=QUESTION_GROUP_ADDED examId={} groupId={} count={} totalMarks={}",
+                assessmentId, groupId, saved.size(), exam.getTotalMarks());
         return saved.stream().map(this::toTeacherQuestionView).toList();
     }
 

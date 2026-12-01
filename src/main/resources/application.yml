@@ -200,3 +200,15 @@ app:
     auto-submit-interval-ms: ${ASSESSMENT_AUTO_SUBMIT_INTERVAL_MS:15000}
     auto-submit-batch-size: ${ASSESSMENT_AUTO_SUBMIT_BATCH_SIZE:100}
     auto-submit-lock-seconds: ${ASSESSMENT_AUTO_SUBMIT_LOCK_SECONDS:45}
+  question-import:
+    provider: ${QUESTION_IMPORT_PROVIDER:auto}
+    vision-endpoint-url: ${QUESTION_IMPORT_VISION_ENDPOINT_URL:https://generativelanguage.googleapis.com/v1beta/openai/chat/completions}
+    vision-api-key: ${QUESTION_IMPORT_VISION_API_KEY:}
+    vision-model: ${QUESTION_IMPORT_VISION_MODEL:gemini-2.5-flash}
+    max-files: ${QUESTION_IMPORT_MAX_FILES:10}
+    max-total-bytes: ${QUESTION_IMPORT_MAX_TOTAL_BYTES:15728640}
+    max-pdf-pages: ${QUESTION_IMPORT_MAX_PDF_PAGES:20}
+    max-questions-per-batch: ${QUESTION_IMPORT_MAX_QUESTIONS_PER_BATCH:150}
+    connect-timeout-ms: ${QUESTION_IMPORT_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${QUESTION_IMPORT_READ_TIMEOUT_MS:25000}
+    extractions-per-teacher-per-hour: ${QUESTION_IMPORT_RATE_LIMIT_PER_HOUR:30}

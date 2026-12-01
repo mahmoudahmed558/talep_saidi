@@ -135,6 +135,17 @@ public class TeacherAssessmentController {
                 .body(ApiResponse.success("Questions batch added successfully", added));
     }
 
+    @PostMapping("/{assessmentId}/questions/from-group/{groupId}")
+    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('EXAM_DRAFT')")
+    @Operation(summary = "Add all ACTIVE questions of a Question Group into a DRAFT/REJECTED assessment (Copy-on-Add Snapshot, Wave 06 ISS-06)")
+    public ResponseEntity<ApiResponse<List<TeacherExamQuestionView>>> addQuestionGroupToExam(
+            @PathVariable UUID assessmentId,
+            @PathVariable UUID groupId) {
+        List<TeacherExamQuestionView> added = assessmentManagementService.addQuestionGroupToExam(assessmentId, groupId);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Question group added to assessment successfully", added));
+    }
+
     @PutMapping("/{assessmentId}/questions/{examQuestionId}")
     @PreAuthorize("hasAnyRole('TEACHER','MODERATOR') and @scope.canManageCurrentSpace('EXAM_DRAFT')")
     @Operation(summary = "Update marks or sort order on an assembled question (ASM-005)")

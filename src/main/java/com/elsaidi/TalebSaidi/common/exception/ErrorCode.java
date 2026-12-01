@@ -94,7 +94,7 @@ public enum ErrorCode {
     ENROLLMENT_STATE_INVALID("ENR-002", "Operation is not allowed for the current enrollment status", HttpStatus.BAD_REQUEST),
     ENROLLMENT_TARGET_NOT_STUDENT("ENR-003", "Enrollments can only be granted to STUDENT accounts", HttpStatus.BAD_REQUEST),
 
-    // Assessment & Question Bank (ASM-001..ASM-010)
+    // Assessment & Question Bank (ASM-001..ASM-016)
     QUESTION_NOT_FOUND("ASM-001", "Question not found", HttpStatus.NOT_FOUND),
     QUESTION_STATE_INVALID("ASM-002", "Operation is not allowed for the current question status", HttpStatus.BAD_REQUEST),
     QUESTION_VALIDATION_FAILED("ASM-003", "Question structure or answer configuration is invalid", HttpStatus.BAD_REQUEST),
@@ -105,6 +105,12 @@ public enum ErrorCode {
     ATTEMPT_ALREADY_IN_PROGRESS("ASM-008", "An active in-progress attempt already exists for this assessment", HttpStatus.CONFLICT),
     MAX_ATTEMPTS_EXCEEDED("ASM-009", "Maximum allowed attempts reached for this assessment", HttpStatus.FORBIDDEN),
     ATTEMPT_NOT_FOUND("ASM-010", "Exam attempt not found", HttpStatus.NOT_FOUND),
+    QUESTION_GROUP_NOT_FOUND("ASM-011", "Question group not found", HttpStatus.NOT_FOUND),
+    QUESTION_GROUP_STATE_INVALID("ASM-012", "Operation is not allowed for the current question group status", HttpStatus.BAD_REQUEST),
+    QUESTION_BATCH_LIMIT_EXCEEDED("ASM-013", "Question batch size exceeds the allowed maximum limit", HttpStatus.BAD_REQUEST),
+    QUESTION_EXTRACTION_LIMIT_EXCEEDED("ASM-014", "Question extraction input exceeds allowed file, size, page, or question limits", HttpStatus.BAD_REQUEST),
+    QUESTION_EXTRACTION_UNAVAILABLE("ASM-015", "AI vision extraction provider is unavailable or not configured; use structured text import", HttpStatus.SERVICE_UNAVAILABLE),
+    QUESTION_EXTRACTION_INVALID_INPUT("ASM-016", "Question extraction file or text input is invalid or unsupported", HttpStatus.BAD_REQUEST),
 
     // Grading & Manual Essay Review (GRD-001..GRD-006)
     GRADING_ATTEMPT_NOT_FOUND("GRD-001", "Attempt not found in this teacher space", HttpStatus.NOT_FOUND),
