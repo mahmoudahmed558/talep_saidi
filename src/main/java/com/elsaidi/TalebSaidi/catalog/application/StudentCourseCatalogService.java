@@ -429,8 +429,8 @@ public class StudentCourseCatalogService {
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND, "Course not found"));
 
-        if (!course.isPublished()) {
-            // Fail closed: Never reveal draft, pending, or archived course to students/public (BR-01)
+        if (!course.isPubliclyVisible()) {
+            // Fail closed: Never reveal draft, pending, archived, or admin-suspended course to students/public (BR-01)
             throw new BusinessException(ErrorCode.COURSE_NOT_FOUND, "Course not found");
         }
 

@@ -117,9 +117,10 @@ class Postgres18CompatibilityTest {
                 "questions", "question_options", "question_groups", "question_batch_imports",
                 "exams", "exam_questions",
                 "exam_question_options", "exam_attempts", "attempt_answers",
-                // 5. Platform, Settings & Governance (6)
+                // 5. Platform, Settings & Governance (8)
                 "content_reviews", "notifications", "audit_log", "shedlock",
-                "platform_settings", "platform_lookups"
+                "platform_settings", "platform_lookups",
+                "admin_broadcasts", "admin_broadcast_deliveries"
         );
 
         List<String> actualTables = new ArrayList<>();
@@ -152,7 +153,7 @@ class Postgres18CompatibilityTest {
 
         assertThat(versions).containsExactly(
                 "001", "002", "003", "004", "005", "006", "007", "008", "009", "010",
-                "011", "012", "013", "014", "015", "016", "017", "018", "019", "020"
+                "011", "012", "013", "014", "015", "016", "017", "018", "019", "020", "021"
         );
     }
 

@@ -136,7 +136,7 @@ public class CatalogPublicService {
      * Public course details with visible syllabus/sections (CAT-005: "لا تظهر DRAFT/hidden").
      */
     public PublicCourseDetailView getCourseDetails(UUID courseId) {
-        Course course = courseRepository.findByIdAndStatus(courseId, CourseStatus.PUBLISHED)
+        Course course = courseRepository.findByIdAndStatusAndAdminSuspendedAtIsNull(courseId, CourseStatus.PUBLISHED)
                 .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND, "Published course not found"));
 
         PublicTeacherProfileView teacher = teacherSpaceService.getPublicTeacherProfile(course.getTeacherId());

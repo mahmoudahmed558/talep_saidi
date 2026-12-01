@@ -4,7 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Database,
+  Download,
+  Edit3,
   Eye,
+  Info,
   Plus,
   Power,
   RefreshCw,
@@ -19,6 +22,7 @@ import {
   type AdminTeacherRowDto,
   type AuditLogEntryDto,
   type LookupCategory,
+  type PlatformLookupDto,
   type PlatformSettingDto,
 } from '@/api/admin-support-api'
 import { getArabicErrorMessage } from '@/api/http'
@@ -52,20 +56,47 @@ function bytesToMb(bytes?: number | null): string {
   return `${formatNumber(Math.round(bytes / (1024 * 1024)))} MB`
 }
 
-/* ==================== AD-01: SYSTEM HEALTH DASHBOARD («ديوان الإدارة وصيانة الدار» — ADM-005) ==================== */
+/* ==================== AD-01: EXECUTIVE + OPS COMMAND CENTER («ديوان الإدارة ومركز القيادة» — Wave 07 ISS-01 / ADM-005) ==================== */
 export function AdminHealthPage() {
-  const q = useQuery({
-    queryKey: ['admin-health-dashboard'],
-    queryFn: adminApi.getHealthDashboard,
+  const [periodDays, setPeriodDays] = useState(30)
+  const [forceRefreshTick, setForceRefreshTick] = useState(0)
+  const [showDefinitions, setShowDefinitions] = useState(false)
+
+  const overviewQ = useQuery({
+    queryKey: ['admin-executive-overview', periodDays, forceRefreshTick],
+    queryFn: async () => {
+      try {
+        const ov = await adminApi.getExecutiveOverview(periodDays, forceRefreshTick > 0)
+        if (ov && ov.opsHealth) {
+          return ov
+        }
+      } catch {
+        /* fall back to legacy health endpoint */
+      }
+      const legacyHealth = await adminApi.getHealthDashboard()
+      return {
+        generatedAt: legacyHealth.timestamp,
+        cacheTtlSeconds: 15,
+        periodDays,
+        activeDefinition: '',
+        businessKpis: null,
+        mediaKpis: null,
+        kpiDefinitions: [],
+        opsHealth: legacyHealth,
+      }
+    },
   })
 
-  if (q.isLoading) return <SkeletonBlocks rows={4} />
-  if (q.isError || !q.data) {
-    return <ErrorState message={getArabicErrorMessage(q.error)} onRetry={() => q.refetch()} />
+  if (overviewQ.isLoading) return <SkeletonBlocks rows={4} />
+  if (overviewQ.isError || !overviewQ.data) {
+    return <ErrorState message={getArabicErrorMessage(overviewQ.error)} onRetry={() => overviewQ.refetch()} />
   }
 
-  const d = q.data
+  const overview = overviewQ.data
+  const d = overview.opsHealth
   const m = d.metrics
+  const b = overview.businessKpis
+  const media = overview.mediaKpis
   const uptimeHours = m?.jvmUptimeSeconds ? Math.round(m.jvmUptimeSeconds / 3600) : 0
 
   return (
@@ -74,13 +105,28 @@ export function AdminHealthPage() {
         title={SAIDI_DICTIONARY.admin.dashboard.title}
         subtitle={SAIDI_DICTIONARY.admin.dashboard.subtitle}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => q.refetch()}>
-              <RefreshCw className="size-4" /> تحديث المؤشرات
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="الفترة الزمنية للمؤشرات"
+              value={periodDays}
+              onChange={(e) => setPeriodDays(Number(e.target.value))}
+              className="min-h-9 rounded-xl border border-[var(--color-line)] bg-white px-2.5 text-xs font-bold text-[var(--color-navy)]"
+            >
+              <option value={7}>آخر ٧ أيام</option>
+              <option value={30}>آخر ٣٠ يومًا</option>
+              <option value={90}>آخر ٩٠ يومًا</option>
+            </select>
+            <Button size="sm" variant="outline" onClick={() => setForceRefreshTick((t) => t + 1)}>
+              <RefreshCw className="size-4" /> تحديث فوري
             </Button>
-            <Link to="/admin/teachers">
+            {overview.kpiDefinitions.length > 0 && (
+              <Button size="sm" variant="ghost" onClick={() => setShowDefinitions((v) => !v)}>
+                <Info className="size-4" /> تعريفات المؤشرات
+              </Button>
+            )}
+            <Link to="/admin/users">
               <Button size="sm" variant="primary">
-                {SAIDI_DICTIONARY.admin.teachers.navLabel}
+                {SAIDI_DICTIONARY.admin.users.navLabel}
               </Button>
             </Link>
             <Link to="/admin/security-controls">
@@ -92,6 +138,84 @@ export function AdminHealthPage() {
         }
       />
 
+      {/* Executive Business & Education KPIs */}
+      {b && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-extrabold text-[var(--color-navy)]">
+              مؤشرات الأعمال والتعليم الحية (آخر {formatNumber(overview.periodDays)} يومًا)
+            </h2>
+            <span className="text-xs text-[var(--color-muted)]">
+              آخر تحديث: {formatDate(overview.generatedAt, true)} • كاش {formatNumber(overview.cacheTtlSeconds)} ثانية
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <StatCard
+              label="المستخدمون النشطون"
+              value={formatNumber(b.activeUsers)}
+              sub={`إجمالي: ${formatNumber(b.totalUsers)} • جدد بالمدة: +${formatNumber(b.newUsersInPeriod)}`}
+              accent="navy"
+            />
+            <StatCard
+              label="الطلاب والأساتذة النشطون"
+              value={`${formatNumber(b.activeStudents)} طالب`}
+              sub={`الأساتذة: ${formatNumber(b.activeTeachers)} نشط / ${formatNumber(b.suspendedTeachers)} موقوف`}
+              accent="sage"
+            />
+            <StatCard
+              label="المقررات والاشتراكات"
+              value={`${formatNumber(b.publishedCourses)} مقرر`}
+              sub={`اشتراكات نشطة: ${formatNumber(b.activeEnrollments)} • موقوف طوارئ: ${formatNumber(b.adminSuspendedCourses)}`}
+              accent="parchment"
+            />
+            <StatCard
+              label="الأكواد والامتحانات الحية"
+              value={`${formatNumber(b.activationCodesRedeemed)} / ${formatNumber(b.activationCodesTotal)}`}
+              sub={`امتحانات نشطة: ${formatNumber(b.activeExamsNow)} • محاولات جارية: ${formatNumber(b.inProgressAttemptsNow)}`}
+              accent="charcoal"
+            />
+          </div>
+
+          {media && (
+            <Card tone="parchment" className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs font-bold">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-[var(--color-navy)] font-extrabold">خط معالجة الفيديو:</span>
+                <Badge tone="success">جاهز: {formatNumber(media.readyCount)}</Badge>
+                <Badge tone="warning">معالجة: {formatNumber(media.processingCount)}</Badge>
+                <Badge tone="neutral">رفع: {formatNumber(media.uploadingCount)}</Badge>
+                <Badge tone="danger">فشل: {formatNumber(media.failedCount)}</Badge>
+                {media.stalePendingCount > 0 && (
+                  <Badge tone="danger">عالق &gt; ٣٠د: {formatNumber(media.stalePendingCount)}</Badge>
+                )}
+              </div>
+              <Link to="/admin/media" className="text-[var(--color-royal)] hover:underline">
+                فتح مرصد الوسائط ←
+              </Link>
+            </Card>
+          )}
+
+          {showDefinitions && overview.kpiDefinitions.length > 0 && (
+            <Card className="space-y-2.5 text-xs">
+              <p className="font-extrabold text-[var(--color-navy)]">تعريفات ومصادر مؤشرات الأداء (KPI Dictionary)</p>
+              {overview.activeDefinition && (
+                <p className="text-[var(--color-muted)]">{overview.activeDefinition}</p>
+              )}
+              <div className="grid gap-2 sm:grid-cols-2">
+                {overview.kpiDefinitions.map((def) => (
+                  <div key={def.key} className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-warm)] p-2.5">
+                    <p className="font-bold text-[var(--color-navy)]">{def.labelAr}</p>
+                    <p className="text-[var(--color-muted)]">{def.definition}</p>
+                    <code className="ltr text-[10px] text-[var(--color-muted)]">{def.source}</code>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* Operational Infrastructure Health */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard
           label="الحالة العامة للدار"
@@ -384,10 +508,18 @@ export function AdminTeachersPage() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold bg-[var(--color-parchment)]/55 rounded-xl p-3">
-                <span>حد الطلاب: {formatNumber(t.maxStudents)}</span>
-                <span>حد المعاونين: {formatNumber(t.maxStaff)}</span>
-                <span>حد الفيديوهات: {formatNumber(t.maxVideoAssets)}</span>
-                <span>دقائق الفيديو: {formatNumber(t.maxVideoMinutes)}</span>
+                <span>
+                  الطلاب: {formatNumber(t.usedStudents ?? 0)} / {formatNumber(t.maxStudents)}
+                </span>
+                <span>
+                  المعاونون: {formatNumber(t.usedStaff ?? 0)} / {formatNumber(t.maxStaff)}
+                </span>
+                <span>
+                  الفيديوهات: {formatNumber(t.usedVideoAssets ?? 0)} / {formatNumber(t.maxVideoAssets)}
+                </span>
+                <span>
+                  الدقائق: {formatNumber(t.usedVideoMinutes ?? 0)} / {formatNumber(t.maxVideoMinutes)}
+                </span>
               </div>
             </Card>
           ))}
@@ -527,6 +659,13 @@ export function AdminSettingsPage() {
   const [lookupCat, setLookupCat] = useState<LookupCategory>('SUBJECT')
   const [newCode, setNewCode] = useState('')
   const [newNameAr, setNewNameAr] = useState('')
+  const [editLookup, setEditLookup] = useState<{
+    item: PlatformLookupDto
+    nameAr: string
+    nameEn: string
+    sortOrder: number
+    active: boolean
+  } | null>(null)
 
   const settingsQ = useQuery({ queryKey: ['admin-platform-settings'], queryFn: adminApi.listSettings })
   const lookupsQ = useQuery({
@@ -563,6 +702,23 @@ export function AdminSettingsPage() {
       setNewCode('')
       setNewNameAr('')
       toast('تمت إضافة العنصر المرجعي بنجاح.', 'success')
+      void qc.invalidateQueries({ queryKey: ['admin-platform-lookups'] })
+    },
+    onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
+  })
+
+  const updateLookupMut = useMutation({
+    mutationFn: () =>
+      adminApi.updateLookup(editLookup!.item.id, {
+        nameAr: editLookup!.nameAr.trim(),
+        nameEn: editLookup!.nameEn.trim() || null,
+        sortOrder: Number(editLookup!.sortOrder) || 0,
+        active: editLookup!.active,
+        metadata: editLookup!.item.metadata,
+      }),
+    onSuccess: () => {
+      setEditLookup(null)
+      toast('تم تحديث العنصر المرجعي بنجاح.', 'success')
       void qc.invalidateQueries({ queryKey: ['admin-platform-lookups'] })
     },
     onError: (err) => toast(getArabicErrorMessage(err), 'danger'),
@@ -657,17 +813,40 @@ export function AdminSettingsPage() {
               {(lookupsQ.data ?? []).map((item) => (
                 <Card key={item.id} className="flex items-center justify-between gap-2 py-3">
                   <div>
-                    <p className="font-extrabold text-sm text-[var(--color-navy)]">{item.nameAr}</p>
-                    <p className="text-xs text-[var(--color-muted)] ltr text-right">{item.code}</p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="font-extrabold text-sm text-[var(--color-navy)]">{item.nameAr}</p>
+                      {!item.active && <Badge tone="warning">معطّل</Badge>}
+                    </div>
+                    <p className="text-xs text-[var(--color-muted)] ltr text-right">
+                      {item.code} • #{item.sortOrder}
+                    </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label="حذف العنصر"
-                    onClick={() => deleteLookupMut.mutate(item.id)}
-                  >
-                    <Trash2 className="size-4 text-[var(--color-danger)]" />
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label="تعديل العنصر"
+                      onClick={() =>
+                        setEditLookup({
+                          item,
+                          nameAr: item.nameAr,
+                          nameEn: item.nameEn ?? '',
+                          sortOrder: item.sortOrder,
+                          active: item.active,
+                        })
+                      }
+                    >
+                      <Edit3 className="size-4 text-[var(--color-navy)]" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label="حذف العنصر"
+                      onClick={() => deleteLookupMut.mutate(item.id)}
+                    >
+                      <Trash2 className="size-4 text-[var(--color-danger)]" />
+                    </Button>
+                  </div>
                 </Card>
               ))}
             </div>
@@ -695,35 +874,128 @@ export function AdminSettingsPage() {
           <Textarea label="سبب التعديل (لسجل التدقيق)" value={settingReason} onChange={(e) => setSettingReason(e.target.value)} />
         </div>
       </Modal>
+
+      <Modal
+        open={Boolean(editLookup)}
+        onClose={() => setEditLookup(null)}
+        title={`تعديل العنصر المرجعي: ${editLookup?.item.code ?? ''}`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setEditLookup(null)}>
+              إلغاء
+            </Button>
+            <Button
+              variant="primary"
+              loading={updateLookupMut.isPending}
+              disabled={!editLookup?.nameAr.trim()}
+              onClick={() => updateLookupMut.mutate()}
+            >
+              حفظ التعديلات
+            </Button>
+          </>
+        }
+      >
+        {editLookup && (
+          <div className="space-y-3">
+            <Input
+              label="الاسم بالعربية"
+              required
+              value={editLookup.nameAr}
+              onChange={(e) => setEditLookup({ ...editLookup, nameAr: e.target.value })}
+            />
+            <Input
+              label="الاسم بالإنجليزية (اختياري)"
+              value={editLookup.nameEn}
+              onChange={(e) => setEditLookup({ ...editLookup, nameEn: e.target.value })}
+              className="ltr"
+            />
+            <Input
+              label="ترتيب العرض"
+              type="number"
+              value={editLookup.sortOrder}
+              onChange={(e) => setEditLookup({ ...editLookup, sortOrder: Number(e.target.value) })}
+            />
+            <label className="flex items-center gap-2 text-xs font-bold text-[var(--color-navy)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editLookup.active}
+                onChange={(e) => setEditLookup({ ...editLookup, active: e.target.checked })}
+                className="size-4"
+              />
+              <span>عنصر نشط (عطّله بدل الحذف إذا كان مستخدمًا في مقررات أو حسابات)</span>
+            </label>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }
 
-/* ==================== AD-04: APPEND-ONLY AUDIT LOG VIEWER («دفتر الحركة» — AUD-001 / AUD-002) ==================== */
+/* ==================== AD-04: APPEND-ONLY AUDIT LOG VIEWER («دفتر الحركة» — AUD-001 / AUD-002 / Wave 07 CSV Export) ==================== */
 export function AdminAuditLogPage() {
+  const toast = useToast()
+  const [actorIdFilter, setActorIdFilter] = useState('')
   const [actionFilter, setActionFilter] = useState('')
   const [entityTypeFilter, setEntityTypeFilter] = useState('')
   const [correlationId, setCorrelationId] = useState('')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
   const [uiPage, setUiPage] = useState(1)
   const [selected, setSelected] = useState<AuditLogEntryDto | null>(null)
+  const [exporting, setExporting] = useState(false)
 
   const q = useQuery({
-    queryKey: ['admin-audit-logs', actionFilter, entityTypeFilter, correlationId, uiPage],
+    queryKey: ['admin-audit-logs', actorIdFilter, actionFilter, entityTypeFilter, correlationId, fromDate, toDate, uiPage],
     queryFn: () =>
       adminApi.listAuditLogs({
+        actorId: actorIdFilter,
         action: actionFilter,
         entityType: entityTypeFilter,
         correlationId,
+        from: fromDate ? new Date(fromDate).toISOString() : undefined,
+        to: toDate ? new Date(toDate).toISOString() : undefined,
         uiPage,
         size: 20,
       }),
   })
+
+  const handleExportCsv = async () => {
+    setExporting(true)
+    try {
+      const { blob, filename } = await adminApi.exportAuditLogsCsv({
+        actorId: actorIdFilter,
+        action: actionFilter,
+        entityType: entityTypeFilter,
+        correlationId,
+        from: fromDate ? new Date(fromDate).toISOString() : undefined,
+        to: toDate ? new Date(toDate).toISOString() : undefined,
+      })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename || 'audit-logs-masked.csv'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      toast('تم تصدير سجل التدقيق بصيغة CSV مقنّعة وتوثيق عملية التصدير في دفتر الحركة.', 'success')
+    } catch (err) {
+      toast(getArabicErrorMessage(err), 'danger')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={SAIDI_DICTIONARY.admin.auditLog.title}
         subtitle={SAIDI_DICTIONARY.admin.auditLog.subtitle}
+        actions={
+          <Button size="sm" variant="primary" loading={exporting} onClick={handleExportCsv}>
+            <Download className="size-4" /> تصدير CSV مقنّع للخصوصية
+          </Button>
+        }
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -741,7 +1013,7 @@ export function AdminAuditLogPage() {
             setEntityTypeFilter(v)
             setUiPage(1)
           }}
-          placeholder="نوع الكيان (مثال: USER, TEACHER_PROFILE)"
+          placeholder="نوع الكيان (مثال: USER, COURSE, ADMIN_BROADCAST)"
         />
         <SearchField
           value={correlationId}
@@ -750,6 +1022,37 @@ export function AdminAuditLogPage() {
             setUiPage(1)
           }}
           placeholder="تصفية برمز التتبع (X-Correlation-Id)..."
+        />
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Input
+          label="معرّف المنفّذ (Actor UUID)"
+          value={actorIdFilter}
+          onChange={(e) => {
+            setActorIdFilter(e.target.value)
+            setUiPage(1)
+          }}
+          placeholder="UUID..."
+          className="ltr"
+        />
+        <Input
+          label="من تاريخ"
+          type="datetime-local"
+          value={fromDate}
+          onChange={(e) => {
+            setFromDate(e.target.value)
+            setUiPage(1)
+          }}
+        />
+        <Input
+          label="إلى تاريخ"
+          type="datetime-local"
+          value={toDate}
+          onChange={(e) => {
+            setToDate(e.target.value)
+            setUiPage(1)
+          }}
         />
       </div>
 

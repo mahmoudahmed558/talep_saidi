@@ -159,6 +159,21 @@ const AdminAuditLogPage = lazy(() =>
 const AdminSecurityControlsPage = lazy(() =>
   import('@/pages/admin/AdminPages').then((m) => ({ default: m.AdminSecurityControlsPage })),
 )
+const AdminUsersPage = lazy(() =>
+  import('@/pages/admin/AdminCommandCenterPages').then((m) => ({ default: m.AdminUsersPage })),
+)
+const AdminCoursesPage = lazy(() =>
+  import('@/pages/admin/AdminCommandCenterPages').then((m) => ({ default: m.AdminCoursesPage })),
+)
+const AdminEnrollmentsAndCodesPage = lazy(() =>
+  import('@/pages/admin/AdminCommandCenterPages').then((m) => ({ default: m.AdminEnrollmentsAndCodesPage })),
+)
+const AdminBroadcastsPage = lazy(() =>
+  import('@/pages/admin/AdminCommandCenterPages').then((m) => ({ default: m.AdminBroadcastsPage })),
+)
+const AdminMediaMonitorPage = lazy(() =>
+  import('@/pages/admin/AdminCommandCenterPages').then((m) => ({ default: m.AdminMediaMonitorPage })),
+)
 
 const SupportStudentsPage = lazy(() =>
   import('@/pages/support/SupportPages').then((m) => ({ default: m.SupportStudentsPage })),
@@ -278,12 +293,17 @@ export function AppRoutes() {
           </Route>
         </Route>
 
-        {/* 7. Super Admin Portal («ديوان الإدارة») — Wave 6 (100% Complete) */}
+        {/* 7. Super Admin Command Center («ديوان الإدارة») — Wave 07 (9-Module Complete) */}
         <Route path="admin" element={<RequireRole allow={['SUPER_ADMIN']} />}>
           <Route element={<AdminLayout />}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<AdminHealthPage />} />
+            <Route path="users" element={<AdminUsersPage />} />
             <Route path="teachers" element={<AdminTeachersPage />} />
+            <Route path="courses" element={<AdminCoursesPage />} />
+            <Route path="enrollments" element={<AdminEnrollmentsAndCodesPage />} />
+            <Route path="broadcasts" element={<AdminBroadcastsPage />} />
+            <Route path="media" element={<AdminMediaMonitorPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
             <Route path="audit-log" element={<AdminAuditLogPage />} />
             <Route path="security-controls" element={<AdminSecurityControlsPage />} />

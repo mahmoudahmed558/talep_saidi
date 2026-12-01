@@ -46,6 +46,7 @@ public interface CourseRepository extends JpaRepository<Course, UUID> {
     @Query("""
             SELECT c FROM Course c
             WHERE c.status = com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PUBLISHED
+              AND c.adminSuspendedAt IS NULL
               AND (:gradeLevel IS NULL OR c.gradeLevel = :gradeLevel)
               AND (:teacherId IS NULL OR c.teacherId = :teacherId)
               AND (c.teacherId IN :allowedTeacherIds)
@@ -59,6 +60,7 @@ public interface CourseRepository extends JpaRepository<Course, UUID> {
     @Query("""
             SELECT c FROM Course c
             WHERE c.status = com.elsaidi.TalebSaidi.catalog.domain.CourseStatus.PUBLISHED
+              AND c.adminSuspendedAt IS NULL
               AND (:gradeLevel IS NULL OR c.gradeLevel = :gradeLevel)
               AND (:teacherId IS NULL OR c.teacherId = :teacherId)
               AND (c.teacherId IN :allowedTeacherIds)
@@ -72,4 +74,6 @@ public interface CourseRepository extends JpaRepository<Course, UUID> {
             Pageable pageable);
 
     Optional<Course> findByIdAndStatus(UUID id, CourseStatus status);
+
+    Optional<Course> findByIdAndStatusAndAdminSuspendedAtIsNull(UUID id, CourseStatus status);
 }

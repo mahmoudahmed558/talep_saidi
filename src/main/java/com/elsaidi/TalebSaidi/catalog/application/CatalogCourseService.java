@@ -278,6 +278,11 @@ public class CatalogCourseService {
 
         Course course = courseRepository.findByIdAndTeacherIdForUpdate(courseId, effectiveTeacherId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.COURSE_NOT_FOUND));
+        if (course.isAdminSuspended()) {
+            throw new BusinessException(
+                    ErrorCode.COURSE_ADMIN_SUSPENDED,
+                    "Course is emergency-suspended by platform administration and cannot be published by the teacher");
+        }
 
         String note = (request != null && request.note() != null && !request.note().isBlank())
                 ? request.note().trim()

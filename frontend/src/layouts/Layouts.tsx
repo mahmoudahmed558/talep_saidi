@@ -17,6 +17,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   MoreHorizontal,
   Search,
@@ -25,12 +26,14 @@ import {
   ShieldAlert,
   Ticket,
   UserCheck,
+  UserCog,
   Users,
   Video,
   WifiOff,
   Wrench,
   X,
 } from 'lucide-react'
+import { publicBannersApi } from '@/api/admin-support-api'
 import { SUPPORT_CONTACT } from '@/api/config'
 import { notificationsApi } from '@/api/notifications-api'
 import { roleHomePath, useAuth } from '@/auth/AuthContext'
@@ -109,6 +112,64 @@ export function SystemNetworkBanner() {
   )
 }
 
+export function PublicSystemBannersStrip() {
+  const [dismissedIds, setDismissedIds] = useState<string[]>([])
+  const bannersQ = useQuery({
+    queryKey: ['public-system-banners'],
+    queryFn: async () => {
+      try {
+        return await publicBannersApi.listActiveBanners()
+      } catch {
+        return []
+      }
+    },
+    staleTime: 60_000,
+    retry: false,
+  })
+
+  const list = Array.isArray(bannersQ.data) ? bannersQ.data : []
+  const visible = list.filter((b) => !dismissedIds.includes(b.id))
+  if (visible.length === 0) return null
+
+  return (
+    <div className="space-y-px" aria-label="إعلانات ولافتات المنصة">
+      {visible.map((banner) => {
+        const toneClass =
+          banner.severity === 'CRITICAL'
+            ? 'bg-[var(--color-danger)] text-white'
+            : banner.severity === 'WARNING'
+              ? 'bg-amber-600 text-white'
+              : 'bg-[var(--color-royal)] text-[#fffaec]'
+        return (
+          <div
+            key={banner.id}
+            role="status"
+            className={cn(
+              'px-3.5 py-2 text-xs sm:text-sm font-bold flex items-center justify-between gap-3',
+              toneClass,
+            )}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Megaphone className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">
+                <strong>{banner.title}:</strong> {banner.body}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDismissedIds((ids) => [...ids, banner.id])}
+              aria-label="إخفاء اللافتة"
+              className="rounded-lg p-1 hover:bg-white/15 shrink-0"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 /* ==================== 1. PUBLIC STOREFRONT LAYOUT (1:1 Figma + Mobile-First) ==================== */
 export function PublicLayout() {
   const { user, logout } = useAuth()
@@ -126,6 +187,7 @@ export function PublicLayout() {
   return (
     <div className="min-h-dvh flex flex-col bg-[var(--color-bg)] text-[var(--color-ink)]">
       <SystemNetworkBanner />
+      <PublicSystemBannersStrip />
       <PwaInstallPrompt />
 
       <header className="sticky top-0 z-30 bg-[var(--color-navy)] text-[#fffaec] shadow-md">
@@ -542,6 +604,7 @@ function WorkspaceShell({
   return (
     <div className="min-h-dvh flex flex-col bg-[var(--color-bg)]">
       <SystemNetworkBanner />
+      <PublicSystemBannersStrip />
 
       <div className="flex flex-1 min-w-0">
         {/* Desktop Sidebar (>= lg) */}
@@ -950,8 +1013,15 @@ export function AdminLayout() {
         {
           to: '/admin/dashboard',
           label: SAIDI_DICTIONARY.admin.dashboard.navLabel,
-          shortMobileLabel: 'الديوان',
+          shortMobileLabel: 'القيادة',
           icon: Activity,
+          mobilePrimary: true,
+        },
+        {
+          to: '/admin/users',
+          label: SAIDI_DICTIONARY.admin.users.navLabel,
+          shortMobileLabel: 'المستخدمون',
+          icon: UserCog,
           mobilePrimary: true,
         },
         {
@@ -962,19 +1032,17 @@ export function AdminLayout() {
           mobilePrimary: true,
         },
         {
-          to: '/admin/settings',
-          label: SAIDI_DICTIONARY.admin.settings.navLabel,
-          shortMobileLabel: 'ضبط الدار',
-          icon: Settings,
+          to: '/admin/courses',
+          label: SAIDI_DICTIONARY.admin.courses.navLabel,
+          shortMobileLabel: 'المقررات',
+          icon: BookOpen,
           mobilePrimary: true,
         },
-        {
-          to: '/admin/audit-log',
-          label: SAIDI_DICTIONARY.admin.auditLog.navLabel,
-          shortMobileLabel: 'الحركة',
-          icon: ClipboardList,
-          mobilePrimary: true,
-        },
+        { to: '/admin/enrollments', label: SAIDI_DICTIONARY.admin.enrollments.navLabel, icon: KeyRound },
+        { to: '/admin/broadcasts', label: SAIDI_DICTIONARY.admin.broadcasts.navLabel, icon: Megaphone },
+        { to: '/admin/media', label: SAIDI_DICTIONARY.admin.media.navLabel, icon: Video },
+        { to: '/admin/settings', label: SAIDI_DICTIONARY.admin.settings.navLabel, icon: Settings },
+        { to: '/admin/audit-log', label: SAIDI_DICTIONARY.admin.auditLog.navLabel, icon: ClipboardList },
         { to: '/admin/security-controls', label: SAIDI_DICTIONARY.admin.securityControls.navLabel, icon: ShieldAlert },
         { to: '/support/students', label: SAIDI_DICTIONARY.support.areaTitle, icon: HelpCircle },
       ]}

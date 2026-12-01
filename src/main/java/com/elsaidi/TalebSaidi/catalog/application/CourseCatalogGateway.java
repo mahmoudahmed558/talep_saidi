@@ -115,7 +115,7 @@ public class CourseCatalogGateway {
             return false;
         }
         return courseRepository.findById(courseId)
-                .filter(Course::isPublished)
+                .filter(Course::isPubliclyVisible)
                 .map(c -> isTeacherActive(c.getTeacherId()))
                 .orElse(false);
     }
@@ -130,7 +130,7 @@ public class CourseCatalogGateway {
             return Optional.empty();
         }
         Optional<Course> courseOpt = courseRepository.findById(courseId);
-        if (courseOpt.isEmpty() || !courseOpt.get().isPublished() || !isTeacherActive(courseOpt.get().getTeacherId())) {
+        if (courseOpt.isEmpty() || !courseOpt.get().isPubliclyVisible() || !isTeacherActive(courseOpt.get().getTeacherId())) {
             return Optional.empty();
         }
         Optional<Lesson> lessonOpt = lessonRepository.findByIdAndCourseId(lessonId, courseId);

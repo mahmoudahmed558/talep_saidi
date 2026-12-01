@@ -127,13 +127,19 @@ public enum ErrorCode {
     REVIEW_ENTITY_NOT_FOUND("REV-001", "Content entity not found or does not belong to the teacher space", HttpStatus.NOT_FOUND),
     UNSUPPORTED_REVIEW_ENTITY_TYPE("REV-002", "Unsupported content review entity type", HttpStatus.BAD_REQUEST),
 
-    // Admin & Support Operations (ADM-001..ADM-006)
+    // Admin & Support Operations (ADM-001..ADM-010)
     TEACHER_SPACE_DELETION_FORBIDDEN("ADM-001", "Permanent deletion of teacher spaces is forbidden; use suspension instead", HttpStatus.BAD_REQUEST),
     SETTING_NOT_FOUND("ADM-002", "Platform setting not found", HttpStatus.NOT_FOUND),
     LOOKUP_NOT_FOUND("ADM-002", "Lookup entity not found", HttpStatus.NOT_FOUND),
     LOOKUP_CODE_ALREADY_EXISTS("ADM-002", "Lookup code already exists for this category", HttpStatus.CONFLICT),
     QUOTA_INVALID_VALUE("ADM-003", "Quota values cannot be lower than current consumption or negative", HttpStatus.BAD_REQUEST),
-    STUDENT_NOT_LOCKED("ADM-004", "Student account is not currently locked", HttpStatus.BAD_REQUEST);
+    STUDENT_NOT_LOCKED("ADM-004", "Student account is not currently locked", HttpStatus.BAD_REQUEST),
+    LAST_SUPER_ADMIN_PROTECTED("ADM-005", "Cannot suspend, deactivate, or demote the last active SUPER_ADMIN account", HttpStatus.CONFLICT),
+    LOOKUP_IN_USE("ADM-006", "Cannot delete a lookup value currently referenced by active platform data; deactivate it instead", HttpStatus.CONFLICT),
+    COURSE_ADMIN_SUSPENDED("ADM-007", "Course is under administrative emergency suspension and cannot be published until restored by Super Admin", HttpStatus.FORBIDDEN),
+    BROADCAST_NOT_FOUND("ADM-008", "Broadcast campaign not found", HttpStatus.NOT_FOUND),
+    BROADCAST_STATE_INVALID("ADM-009", "Operation is not allowed for the current broadcast status", HttpStatus.BAD_REQUEST),
+    ADMIN_REASON_REQUIRED("ADM-010", "An explicit administrative reason (minimum 5 characters) is required for this sensitive action", HttpStatus.BAD_REQUEST);
 
     private final String code;
     private final String defaultMessage;

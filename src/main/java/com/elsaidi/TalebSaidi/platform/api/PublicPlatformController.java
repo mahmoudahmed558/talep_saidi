@@ -1,6 +1,8 @@
 package com.elsaidi.TalebSaidi.platform.api;
 
 import com.elsaidi.TalebSaidi.common.api.ApiResponse;
+import com.elsaidi.TalebSaidi.platform.api.AdminBroadcastDtos.PublicSystemBannerView;
+import com.elsaidi.TalebSaidi.platform.application.AdminBroadcastService;
 import com.elsaidi.TalebSaidi.platform.application.PlatformSettingsService;
 import com.elsaidi.TalebSaidi.platform.domain.LookupCategory;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,7 +19,8 @@ import java.util.Map;
 
 /**
  * Public discovery and configuration endpoints for client applications and guests (ADM-002, DoD).
- * Provides centralized lookup values (grades, subjects, governorates) and public system configuration.
+ * Provides centralized lookup values (grades, subjects, governorates), public system configuration,
+ * and active global system banners (Wave 07 — ISS-01).
  */
 @RestController
 @RequestMapping("/api/v1/public")
@@ -26,6 +29,14 @@ import java.util.Map;
 public class PublicPlatformController {
 
     private final PlatformSettingsService settingsService;
+    private final AdminBroadcastService broadcastService;
+
+    @GetMapping("/banners")
+    @Operation(summary = "Get active non-expired platform system banners")
+    public ResponseEntity<ApiResponse<List<PublicSystemBannerView>>> getActiveBanners() {
+        List<PublicSystemBannerView> banners = broadcastService.listActivePublicBanners();
+        return ResponseEntity.ok(ApiResponse.success("Active system banners retrieved successfully", banners));
+    }
 
     @GetMapping("/settings/config")
     @Operation(summary = "Get central public platform configuration and runtime policies (DoD)")

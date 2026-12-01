@@ -40,6 +40,7 @@ public class PlatformSettingsService {
     private final PlatformLookupRepository lookupRepository;
     private final PlatformSettingRepository settingRepository;
     private final AuditTrailPublisher auditTrailPublisher;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbcClient;
 
     @Transactional(readOnly = true)
     @Cacheable(value = "platform_settings", key = "'public_config'")
@@ -222,6 +223,14 @@ public class PlatformSettingsService {
         PlatformLookup lookup = lookupRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.LOOKUP_NOT_FOUND, "Lookup with id " + id + " was not found"));
 
+        long refCount = countActiveReferences(lookup);
+        if (refCount > 0L) {
+            throw new BusinessException(
+                    ErrorCode.LOOKUP_IN_USE,
+                    "Cannot delete lookup '" + lookup.getCode() + "' because it is referenced by "
+                            + refCount + " active record(s); deactivate it instead");
+        }
+
         lookupRepository.delete(lookup);
 
         Map<String, Object> meta = new HashMap<>();
@@ -231,5 +240,37 @@ public class PlatformSettingsService {
 
         auditTrailPublisher.publishAs(actor.userId(), actor.role(), "PLATFORM_LOOKUP_DELETED", "PLATFORM_LOOKUP", id.toString(), meta);
         log.info("Platform lookup deleted by actorId={}: id={} code={}", actor.userId(), id, lookup.getCode());
+    }
+
+    private long countActiveReferences(PlatformLookup lookup) {
+        return switch (lookup.getCategory()) {
+            case GRADE_LEVEL -> {
+                long courses = queryCount("SELECT COUNT(*) FROM courses WHERE grade_level = :code", lookup.getCode(), null);
+                long students = queryCount("SELECT COUNT(*) FROM student_profiles WHERE grade_level = :code", lookup.getCode(), null);
+                yield courses + students;
+            }
+            case GOVERNORATE -> queryCount(
+                    "SELECT COUNT(*) FROM student_profiles WHERE governorate = :code OR governorate = :nameAr",
+                    lookup.getCode(), lookup.getNameAr());
+            case SUBJECT -> {
+                long teachers = queryCount(
+                        "SELECT COUNT(*) FROM teacher_profiles WHERE subject = :code OR subject = :nameAr",
+                        lookup.getCode(), lookup.getNameAr());
+                long questions = queryCount(
+                        "SELECT COUNT(*) FROM questions WHERE subject = :code OR subject = :nameAr",
+                        lookup.getCode(), lookup.getNameAr());
+                yield teachers + questions;
+            }
+            case OTHER -> 0L;
+        };
+    }
+
+    private long queryCount(String sql, String code, String nameAr) {
+        var spec = jdbcClient.sql(sql).param("code", code);
+        if (nameAr != null) {
+            spec = spec.param("nameAr", nameAr);
+        }
+        Long val = spec.query(Long.class).single();
+        return val != null ? val : 0L;
     }
 }

@@ -134,6 +134,8 @@ public class TeacherSpaceService {
             UserSummaryView summary = summaries.get(profile.getUserId());
             String fullName = summary != null ? summary.fullName() : profile.getDisplayName();
             String maskedPhone = summary != null ? summary.maskedPhone() : null;
+            var usage = teacherQuotaService.getQuotaUsage(profile.getUserId());
+            long usedMinutes = (usage.usedVideoSeconds() + 59) / 60;
             return new TeacherAdminView(
                     profile.getUserId(),
                     fullName,
@@ -148,7 +150,11 @@ public class TeacherSpaceService {
                     profile.getMaxStaff(),
                     profile.getMaxVideoAssets(),
                     profile.getMaxVideoMinutes(),
-                    profile.getCreatedAt()
+                    profile.getCreatedAt(),
+                    usage.usedStudents(),
+                    usage.usedStaff(),
+                    usage.usedVideoAssets(),
+                    usedMinutes
             );
         }).toList();
 

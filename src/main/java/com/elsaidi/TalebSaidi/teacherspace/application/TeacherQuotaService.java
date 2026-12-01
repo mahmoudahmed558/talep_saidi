@@ -101,7 +101,7 @@ public class TeacherQuotaService implements TeacherQuotaGuard {
         }
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public TeacherQuotaUsageView getQuotaUsage(UUID teacherId) {
         tenantDbSessionHelper.bindTransactionTenant(teacherId);
         TeacherProfile profile = teacherProfileRepository.findById(teacherId)

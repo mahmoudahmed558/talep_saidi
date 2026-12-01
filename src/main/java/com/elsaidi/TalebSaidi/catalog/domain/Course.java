@@ -100,6 +100,15 @@ public class Course extends BaseEntity {
     @Column(name = "archived_at")
     private Instant archivedAt;
 
+    @Column(name = "admin_suspended_at")
+    private Instant adminSuspendedAt;
+
+    @Column(name = "admin_suspended_by")
+    private UUID adminSuspendedBy;
+
+    @Column(name = "admin_suspend_reason", columnDefinition = "TEXT")
+    private String adminSuspendReason;
+
     private Course(
             UUID teacherId,
             UUID createdBy,
@@ -256,6 +265,12 @@ public class Course extends BaseEntity {
      * Publishes an {@link CourseStatus#APPROVED} course (TEACHER owner only, CAT-006).
      */
     public ContentTransitionResult publish(UUID actorId, boolean actorIsTeacherOwner, Instant publishedAt) {
+        if (this.adminSuspendedAt != null) {
+            throw new BusinessException(
+                    ErrorCode.COURSE_ADMIN_SUSPENDED,
+                    "Course is under Super Admin emergency suspension and cannot be published until restored by platform administration"
+            );
+        }
         ContentTransitionResult result = ContentPublishingStateMachine.transition(
                 this.status,
                 ContentWorkflowAction.PUBLISH,
@@ -269,6 +284,42 @@ public class Course extends BaseEntity {
         this.publishedBy = result.actorId();
         this.publishedAt = result.occurredAt();
         return result;
+    }
+
+    public boolean isAdminSuspended() {
+        return this.adminSuspendedAt != null;
+    }
+
+    public boolean isPubliclyVisible() {
+        return this.status == CourseStatus.PUBLISHED && this.adminSuspendedAt == null;
+    }
+
+    /**
+     * Super Admin emergency suspension/unpublishing without archiving or deleting course data (Wave 07 — ISS-01).
+     */
+    public void emergencySuspend(UUID adminActorId, String reason, Instant now) {
+        Objects.requireNonNull(adminActorId, "adminActorId must not be null");
+        if (reason == null || reason.trim().length() < 5) {
+            throw new BusinessException(ErrorCode.ADMIN_REASON_REQUIRED);
+        }
+        if (this.adminSuspendedAt != null) {
+            throw new BusinessException(ErrorCode.COURSE_STATE_INVALID, "Course is already under administrative emergency suspension");
+        }
+        this.adminSuspendedAt = now != null ? now : Instant.now();
+        this.adminSuspendedBy = adminActorId;
+        this.adminSuspendReason = reason.trim();
+    }
+
+    /**
+     * Restores a course from Super Admin emergency suspension cleanly without altering its underlying status/lessons/enrollments.
+     */
+    public void liftEmergencySuspension() {
+        if (this.adminSuspendedAt == null) {
+            throw new BusinessException(ErrorCode.COURSE_STATE_INVALID, "Course is not currently under administrative emergency suspension");
+        }
+        this.adminSuspendedAt = null;
+        this.adminSuspendedBy = null;
+        this.adminSuspendReason = null;
     }
 
     /**

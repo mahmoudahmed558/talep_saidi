@@ -3,6 +3,7 @@ package com.elsaidi.TalebSaidi.audit.api;
 import com.elsaidi.TalebSaidi.audit.application.AuditLogQueryService;
 import com.elsaidi.TalebSaidi.common.api.ApiResponse;
 import com.elsaidi.TalebSaidi.common.api.PageResponse;
+import com.elsaidi.TalebSaidi.common.security.AuthenticatedUser;
 import com.elsaidi.TalebSaidi.common.security.rbac.SuperAdminOnly;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -11,7 +12,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -51,6 +56,27 @@ public class AdminAuditLogController {
                 "Audit logs retrieved successfully",
                 PageResponse.of(page)
         ));
+    }
+
+    @GetMapping("/export")
+    @Operation(summary = "Export filtered append-only audit logs as PII-masked CSV (records AUDIT_LOG_EXPORTED)")
+    public ResponseEntity<byte[]> exportAuditLogsCsv(
+            @RequestParam(name = "actorId", required = false) UUID actorId,
+            @RequestParam(name = "action", required = false) String action,
+            @RequestParam(name = "entityType", required = false) String entityType,
+            @RequestParam(name = "entityId", required = false) String entityId,
+            @RequestParam(name = "correlationId", required = false) String correlationId,
+            @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(name = "reason", required = false) String reason,
+            @AuthenticationPrincipal AuthenticatedUser actor
+    ) {
+        byte[] csvBytes = auditLogQueryService.exportAuditLogsCsv(
+                actorId, action, entityType, entityId, correlationId, from, to, reason, actor);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("text/csv; charset=UTF-8"));
+        headers.setContentDisposition(ContentDisposition.attachment().filename("audit-logs-masked.csv").build());
+        return ResponseEntity.ok().headers(headers).body(csvBytes);
     }
 
     @GetMapping("/{id}")
