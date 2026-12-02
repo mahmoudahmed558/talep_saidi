@@ -769,7 +769,7 @@ class ManualGradingAndFinalScoreIntegrationTest {
 
     private UUID createAndPublishHomework(UUID cid, UUID lid, String title, List<QuestionConfig> questions) throws Exception {
         CreateHomeworkRequest hwReq = new CreateHomeworkRequest(
-                cid, lid, title, "حل الأسئلة المقالية بعناية", null, null, null, 3, ExamResultPolicy.IMMEDIATE, false, BigDecimal.ZERO);
+                cid, lid, title, "حل الأسئلة المقالية بعناية", null, null, null, 1, ExamResultPolicy.IMMEDIATE, false, BigDecimal.ZERO);
         MvcResult res = mockMvc.perform(post("/api/v1/teacher/assessments/homeworks")
                         .header("Authorization", "Bearer " + teacherAToken)
                         .contentType(MediaType.APPLICATION_JSON)

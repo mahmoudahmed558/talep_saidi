@@ -135,9 +135,9 @@ class DisasterRecoveryRpoRtoIntegrationTest {
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
             sourceTableCounts = snapshotAllPublicBaseTableCounts(conn);
         }
-        // 32 canonical business tables (V001..V016) + flyway_schema_history = 33 public base tables
-        assertThat(sourceTableCounts).hasSize(33);
-        assertThat(sourceTableCounts).containsEntry("flyway_schema_history", 16L);
+        // 36 canonical business tables (V001..V021) + flyway_schema_history = 37 public base tables
+        assertThat(sourceTableCounts).hasSize(37);
+        assertThat(sourceTableCounts).containsEntry("flyway_schema_history", 21L);
 
         Path tempDir = Files.createTempDirectory("taleb_dr_drill_");
         Path rawDump = tempDir.resolve("raw.dump");

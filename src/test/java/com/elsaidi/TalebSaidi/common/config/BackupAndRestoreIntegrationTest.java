@@ -200,11 +200,11 @@ class BackupAndRestoreIntegrationTest {
                 }
                 assertThat(restoredTables).containsAll(expectedTables);
 
-                // Assert Flyway schema history is intact
+                // Assert Flyway schema history is intact (V001..V021)
                 try (Statement stmt = conn.createStatement();
                      ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE")) {
                     assertThat(rs.next()).isTrue();
-                    assertThat(rs.getInt(1)).isEqualTo(16);
+                    assertThat(rs.getInt(1)).isEqualTo(21);
                 }
 
                 // Assert row counts and data fidelity

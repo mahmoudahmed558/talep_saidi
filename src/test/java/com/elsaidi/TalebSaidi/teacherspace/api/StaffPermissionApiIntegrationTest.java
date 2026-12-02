@@ -269,18 +269,21 @@ class StaffPermissionApiIntegrationTest {
 
         assertPermissionMatrix(teacher.id(), moderatorToken, sixKeys);
 
-        // 6. Suspending teacher space IMMEDIATELY denies both teacher and moderator
+        // 6. Suspending teacher space IMMEDIATELY denies both moderator (403) and teacher (401 revoked session)
         mockMvc.perform(patch("/api/v1/admin/teachers/" + teacher.id() + "/suspend")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
 
         assertPermissionMatrix(teacher.id(), moderatorToken, Set.of());
-        assertPermissionMatrix(teacher.id(), teacherToken, Set.of());
+        mockMvc.perform(get("/api/v1/teacher/spaces/" + teacher.id() + "/access-check/" + StaffPermission.CONTENT_WRITE.name())
+                        .header("Authorization", "Bearer " + teacherToken))
+                .andExpect(status().isUnauthorized());
 
-        // Reactivate teacher space -> replace with empty set revokes all keys
+        // Reactivate teacher space -> teacher re-authenticates with fresh session & revokes all moderator keys
         mockMvc.perform(patch("/api/v1/admin/teachers/" + teacher.id() + "/activate")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
+        teacherToken = loginAndGetToken("01066552202", pass);
 
         mockMvc.perform(put("/api/v1/teacher/staff/" + moderator.id() + "/permissions")
                         .header("Authorization", "Bearer " + teacherToken)

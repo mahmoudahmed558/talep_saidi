@@ -396,8 +396,11 @@ class ExamAutosaveAndSubmitIntegrationTest {
 
         String persistedDraft = jdbcTemplate.queryForObject(
                 "SELECT answers_draft::text FROM exam_attempts WHERE id = ?", String.class, attemptId);
-        assertThat(persistedDraft).contains(String.valueOf(optAId));
-        assertThat(persistedDraft).doesNotContain(String.valueOf(optBId));
+        JsonNode persistedOptions = objectMapper.readTree(persistedDraft).path(String.valueOf(eqMcqId)).path("o");
+        List<Long> savedOptionIds = new ArrayList<>();
+        persistedOptions.forEach(n -> savedOptionIds.add(n.asLong()));
+        assertThat(savedOptionIds).contains(optAId);
+        assertThat(savedOptionIds).doesNotContain(optBId);
 
         // 4. D-014 60-second disconnect timeout test on Student 1
         examAttemptService.setClock(Clock.fixed(tStart, ZoneOffset.UTC));

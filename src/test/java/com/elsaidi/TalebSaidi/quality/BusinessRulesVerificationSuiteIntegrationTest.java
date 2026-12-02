@@ -643,12 +643,12 @@ class BusinessRulesVerificationSuiteIntegrationTest {
                         .header("Authorization", "Bearer " + enrolledStudentToken))
                 .andExpect(status().isOk());
 
-        // Before release-results: resultsAvailable MUST be false and score/questions withheld
+        // Before release-results: resultsAvailable MUST be false and score/questions withheld (omitted from JSON)
         mockMvc.perform(get("/api/v1/student/courses/" + publishedCourseId + "/assessments/" + manualExamId + "/attempts/" + attemptId + "/result")
                         .header("Authorization", "Bearer " + enrolledStudentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.resultsAvailable").value(false))
-                .andExpect(jsonPath("$.data.finalScore").isEmpty());
+                .andExpect(jsonPath("$.data.finalScore").doesNotExist());
 
         // Teacher releases results -> resultsAvailable becomes true!
         mockMvc.perform(post("/api/v1/teacher/assessments/" + manualExamId + "/release-results")

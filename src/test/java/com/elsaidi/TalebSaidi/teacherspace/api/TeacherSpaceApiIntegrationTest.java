@@ -150,6 +150,8 @@ class TeacherSpaceApiIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+        // Suspension revoked previous active session; teacher establishes a fresh session after reactivation
+        teacherToken = loginAndGetToken(teacherPhone, defaultPass);
 
         // 6. Admin updates limits (PATCH /api/v1/admin/teachers/{id}/limits)
         UpdateTeacherLimitsRequest limitsReq = new UpdateTeacherLimitsRequest(25000, 12);
