@@ -17,6 +17,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -79,6 +80,7 @@ public class HttpSmsProvider implements SmsProvider {
 
         String messageText = buildMessageText(plainCode, purpose);
         String jsonPayload = String.format(
+                Locale.ROOT,
                 "{\"recipient\":\"%s\",\"message\":\"%s\",\"sender\":\"%s\",\"purpose\":\"%s\"}",
                 cleanPhone,
                 escapeJson(messageText),

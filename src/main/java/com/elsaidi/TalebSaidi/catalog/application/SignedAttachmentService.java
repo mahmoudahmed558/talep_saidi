@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -99,6 +100,7 @@ public class SignedAttachmentService {
         );
 
         String downloadUrl = String.format(
+                Locale.ROOT,
                 "/api/v1/courses/%s/lessons/%s/attachments/%s/download?expires=%d&viewer=%s&token=%s",
                 courseId,
                 attachment.getLessonId(),

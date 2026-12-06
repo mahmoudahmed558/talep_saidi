@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
@@ -57,10 +58,51 @@ public class RateLimitStore {
     }
 
     /**
-     * Clears in-memory fallback counters (useful for test isolation).
+     * Clears in-memory fallback counters and active test Redis rate-limit keys (useful for test isolation).
      */
     public void resetLocalCounters() {
         fallbackBuckets.clear();
+        RedisTemplate<String, Object> redis = this.redisTemplate;
+        if (redis != null) {
+            try {
+                Set<String> keys = redis.keys(RedisConfig.KEY_PREFIX_RATE_LIMIT + "*");
+                if (keys != null && !keys.isEmpty()) {
+                    redis.delete(keys);
+                }
+            } catch (Exception ex) {
+                log.debug("Redis unavailable while resetting rate-limit counters in test isolation");
+            }
+        }
+    }
+
+    /**
+     * Releases 1 previously consumed unit from {@code bucketKey} (clamped at 0).
+     * Used so successful authenticated logins behind shared CGNAT/study-center IPs do not exhaust
+     * the IP's failed-login/in-flight brute-force budget.
+     */
+    public void release(String bucketKey) {
+        Objects.requireNonNull(bucketKey, "bucketKey must not be null");
+        String redisKey = RedisConfig.KEY_PREFIX_RATE_LIMIT + bucketKey;
+        RedisTemplate<String, Object> redis = this.redisTemplate;
+        if (redis != null) {
+            try {
+                Long remaining = redis.opsForValue().decrement(redisKey);
+                if (remaining != null && remaining < 0L) {
+                    redis.opsForValue().set(redisKey, 0L, Duration.ofSeconds(5));
+                }
+                return;
+            } catch (Exception ex) {
+                log.debug("Redis unavailable while releasing rate-limit key={}; updating local fallback", bucketKey);
+            }
+        }
+        Instant now = Instant.now(clock);
+        fallbackBuckets.computeIfPresent(bucketKey, (k, existing) -> {
+            if (!now.isBefore(existing.expiresAt) || existing.count <= 1L) {
+                return null;
+            }
+            existing.count -= 1L;
+            return existing;
+        });
     }
 
     /**

@@ -157,6 +157,16 @@ class ApiContractAndSecurityHardeningIntegrationTest {
                 .andExpect(jsonPath("$.code").isNotEmpty())
                 .andReturn();
         assertNoInternalLeakage(notFound.getResponse().getContentAsString());
+
+        // 4. DEF-005 Regression: Missing required query parameter on public stream endpoint returns clean 400 GEN-002 (never 500)
+        MvcResult missingParam = mockMvc.perform(get("/api/v1/public/media/videos/nonexistent-guid/stream")
+                        .header("X-Correlation-Id", "qa008-missing-param-400"))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("X-Correlation-Id", "qa008-missing-param-400"))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value("GEN-002"))
+                .andReturn();
+        assertNoInternalLeakage(missingParam.getResponse().getContentAsString());
     }
 
     @Test

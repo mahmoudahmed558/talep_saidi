@@ -42,9 +42,16 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -795,5 +802,69 @@ class Wave07SuperAdminCommandCenterIntegrationTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.nameAr").value("الصف الثالث الثانوي (تالتة ثانوي)"));
+    }
+
+    @Test
+    @Order(10)
+    @DisplayName("10. DEF-006 Regression: Concurrent parallel broadcast requests with identical Idempotency-Key yield 1x202 + N-1x200 replays and zero 5xx")
+    void concurrentParallelBroadcastIdempotencyRaceReturnsZero5xx() throws Exception {
+        int threads = 8;
+        String sharedIdemKey = "wave07-race-idem-" + UUID.randomUUID();
+        String createBody = """
+                {
+                  "title": "اختبار سباق التزامن للبث الإداري",
+                  "body": "رسالة واحدة فقط يجب أن تُنشأ مهما تزامنت الطلبات.",
+                  "audienceType": "ALL_TEACHERS",
+                  "showAsBanner": false,
+                  "bannerSeverity": "INFO",
+                  "reason": "اختبار عدم تكرار البث تحت التزامن العالي"
+                }
+                """;
+
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        AtomicInteger accepted202 = new AtomicInteger(0);
+        AtomicInteger replay200 = new AtomicInteger(0);
+        AtomicInteger serverErrors = new AtomicInteger(0);
+        List<Future<?>> futures = new ArrayList<>();
+
+        for (int i = 0; i < threads; i++) {
+            futures.add(pool.submit(() -> {
+                ready.countDown();
+                go.await(10, TimeUnit.SECONDS);
+                MvcResult res = mockMvc.perform(post("/api/v1/admin/broadcasts")
+                                .header("Authorization", "Bearer " + adminJwt)
+                                .header("Idempotency-Key", sharedIdemKey)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(createBody))
+                        .andReturn();
+                int sc = res.getResponse().getStatus();
+                if (sc == 202) {
+                    accepted202.incrementAndGet();
+                } else if (sc == 200) {
+                    replay200.incrementAndGet();
+                } else if (sc >= 500) {
+                    serverErrors.incrementAndGet();
+                }
+                return sc;
+            }));
+        }
+
+        assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+        go.countDown();
+        for (Future<?> f : futures) {
+            f.get(20, TimeUnit.SECONDS);
+        }
+        pool.shutdownNow();
+
+        assertThat(serverErrors.get()).isZero();
+        assertThat(accepted202.get()).isEqualTo(1);
+        assertThat(replay200.get()).isEqualTo(threads - 1);
+
+        Long rowCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM admin_broadcasts WHERE idempotency_key = ?",
+                Long.class, sharedIdemKey);
+        assertThat(rowCount).isEqualTo(1L);
     }
 }

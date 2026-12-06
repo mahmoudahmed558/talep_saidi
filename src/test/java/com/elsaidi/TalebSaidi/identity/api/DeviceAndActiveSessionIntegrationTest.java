@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.identity.api;
 
+import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
 import com.elsaidi.TalebSaidi.common.testsupport.Postgres18TestServer;
 import com.elsaidi.TalebSaidi.identity.application.ActiveSessionStore;
 import com.elsaidi.TalebSaidi.identity.application.PasswordHashService;
@@ -56,6 +57,7 @@ class DeviceAndActiveSessionIntegrationTest {
     @Autowired private PasswordHashService passwordHashService;
     @Autowired private ActiveSessionStore activeSessionStore;
     @Autowired(required = false) private RedisTemplate<String, Object> originalRedisTemplate;
+    @Autowired private RateLimitStore rateLimitStore;
     @Autowired private JdbcTemplate jdbc;
 
     private MockMvc mockMvc;
@@ -91,6 +93,7 @@ class DeviceAndActiveSessionIntegrationTest {
         mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
                 .apply(springSecurity())
                 .build();
+        rateLimitStore.resetLocalCounters();
         activeSessionStore.setRedisTemplate(originalRedisTemplate);
     }
 

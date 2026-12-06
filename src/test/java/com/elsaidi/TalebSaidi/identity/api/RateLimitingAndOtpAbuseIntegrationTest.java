@@ -5,6 +5,8 @@ import com.elsaidi.TalebSaidi.common.security.CaptchaVerifier;
 import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
 import com.elsaidi.TalebSaidi.common.testsupport.Postgres18TestServer;
 import com.elsaidi.TalebSaidi.identity.application.OtpChallengeService;
+import com.elsaidi.TalebSaidi.identity.application.PasswordHashService;
+import com.elsaidi.TalebSaidi.identity.application.UserLifecycleService;
 import com.elsaidi.TalebSaidi.identity.domain.GradeLevel;
 import com.elsaidi.TalebSaidi.identity.infrastructure.sms.MockLoggingSmsProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -48,6 +50,8 @@ class RateLimitingAndOtpAbuseIntegrationTest {
     @Autowired private AppProperties appProperties;
     @Autowired private OtpChallengeService otpChallengeService;
     @Autowired private MockLoggingSmsProvider mockLoggingSmsProvider;
+    @Autowired private UserLifecycleService userLifecycleService;
+    @Autowired private PasswordHashService passwordHashService;
 
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -264,5 +268,43 @@ class RateLimitingAndOtpAbuseIntegrationTest {
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated());
         assertThat(mockLoggingSmsProvider.getDispatchCount("01512340906")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("DEF-003 Regression: Shared Egypt CGNAT / study-center IP allows >limit distinct valid student logins while still blocking password sprays")
+    void sharedCgnatIpAllowsDistinctValidStudentsWhileBlockingPasswordSpray() throws Exception {
+        appProperties.getRateLimit().setLoginPerIpPerMinute(4);
+        String sharedCgnatIp = "41.234.10.77";
+        String pass = "CgnatValid#2026";
+        String hash = passwordHashService.hash(pass);
+
+        for (int i = 1; i <= 12; i++) {
+            String phone = String.format(java.util.Locale.ROOT, "0129988%04d", i);
+            userLifecycleService.createStudentAccount(
+                    phone, null, hash, "طالب سنتر " + i, GradeLevel.SEC_3, "أسيوط", null, true);
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .header("X-Forwarded-For", sharedCgnatIp)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new LoginRequest(phone, pass, "cgnat-fp-" + i, "Android"))))
+                    .andExpect(status().isOk());
+        }
+
+        // Now spray 4 wrong-password attempts from the same CGNAT IP -> 401, and 5th wrong attempt -> 429 SEC-010
+        for (int i = 1; i <= 4; i++) {
+            String targetPhone = String.format(java.util.Locale.ROOT, "0107766%04d", i);
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .header("X-Forwarded-For", sharedCgnatIp)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new LoginRequest(targetPhone, "WrongSpray#99"))))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .header("X-Forwarded-For", sharedCgnatIp)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("01077669999", "WrongSpray#99"))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("SEC-010"));
     }
 }

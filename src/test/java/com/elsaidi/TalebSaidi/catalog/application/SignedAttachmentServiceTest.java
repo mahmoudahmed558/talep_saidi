@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,6 +121,28 @@ class SignedAttachmentServiceTest {
         assertThatThrownBy(() -> service.verifyDownloadToken(UUID.randomUUID(), lessonId, attachmentId, expires, viewerRef, token))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ATTACHMENT_SIGNATURE_INVALID);
+    }
+
+    @Test
+    @DisplayName("DEF-004 Regression: Mints strict ASCII epoch digits in downloadUrl even under Arabic JVM default locale (ar-SA)")
+    void mintsStrictAsciiEpochDigitsEvenUnderArabicDefaultJvmLocale() {
+        Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-SA"));
+            String viewerRef = UUID.randomUUID().toString();
+            AttachmentDownloadTicketView ticket = service.mintDownloadTicket(courseId, attachment, viewerRef);
+
+            assertThat(ticket.downloadUrl()).matches("^[\\x20-\\x7E]+$");
+            String expiresStr = extractQueryParam(ticket.downloadUrl(), "expires");
+            assertThat(expiresStr).matches("^[0-9]+$");
+
+            long expires = Long.parseLong(expiresStr);
+            String token = extractQueryParam(ticket.downloadUrl(), "token");
+            assertThatCode(() -> service.verifyDownloadToken(courseId, lessonId, attachmentId, expires, viewerRef, token))
+                    .doesNotThrowAnyException();
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 
     private String extractQueryParam(String url, String param) {

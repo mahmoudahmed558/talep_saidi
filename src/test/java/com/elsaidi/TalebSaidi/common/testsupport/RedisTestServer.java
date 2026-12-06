@@ -32,7 +32,7 @@ public final class RedisTestServer implements AutoCloseable {
     }
 
     public static boolean isLocalOrDockerRedisAvailable() {
-        return isDockerAvailable() || isTcpOpen("localhost", 6379, 150);
+        return isDockerAvailable() || isTcpOpen("127.0.0.1", 6379, 300) || isTcpOpen("localhost", 6379, 300);
     }
 
     @SuppressWarnings("resource")
@@ -48,7 +48,11 @@ public final class RedisTestServer implements AutoCloseable {
             return new RedisTestServer(sharedContainer.getHost(), sharedContainer.getMappedPort(6379));
         }
 
-        if (isTcpOpen("localhost", 6379, 150)) {
+        if (isTcpOpen("127.0.0.1", 6379, 300)) {
+            return new RedisTestServer("127.0.0.1", 6379);
+        }
+
+        if (isTcpOpen("localhost", 6379, 300)) {
             return new RedisTestServer("localhost", 6379);
         }
 

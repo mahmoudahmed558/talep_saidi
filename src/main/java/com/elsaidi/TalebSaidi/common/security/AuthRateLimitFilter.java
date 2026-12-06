@@ -43,12 +43,23 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String clientIp = resolveClientIp(request);
         RequestIpHolder.set(clientIp);
+        boolean releaseLoginSlotOnSuccess = false;
         try {
             AppProperties.RateLimitProperties props = appProperties.getRateLimit();
             if (props.isEnabled() && "POST".equalsIgnoreCase(request.getMethod())) {
                 String uri = request.getRequestURI();
 
                 if ("/api/v1/auth/login".equals(uri)) {
+                    long totalCeiling = Math.max((long) props.getLoginPerIpPerMinute() * 10L, 120L);
+                    RateLimitStore.RateLimitDecision totalDecision = rateLimitStore.tryConsume(
+                            "ip:login:total:" + clientIp, totalCeiling, Duration.ofMinutes(1));
+                    if (!totalDecision.allowed()) {
+                        log.warn("SECURITY_ALERT=RATE_LIMIT_EXCEEDED endpoint=/api/v1/auth/login bucket=total clientIp={} count={} limit={}",
+                                clientIp, totalDecision.currentCount(), totalDecision.limit());
+                        writeError(request, response, ErrorCode.RATE_LIMIT_EXCEEDED, totalDecision.retryAfterSeconds());
+                        return;
+                    }
+
                     RateLimitStore.RateLimitDecision decision = rateLimitStore.tryConsume(
                             "ip:login:" + clientIp, props.getLoginPerIpPerMinute(), Duration.ofMinutes(1));
                     if (!decision.allowed()) {
@@ -57,6 +68,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                         writeError(request, response, ErrorCode.RATE_LIMIT_EXCEEDED, decision.retryAfterSeconds());
                         return;
                     }
+                    releaseLoginSlotOnSuccess = true;
                 } else if ("/api/v1/auth/register".equals(uri) || "/api/v1/auth/register/student".equals(uri)) {
                     try {
                         captchaVerifier.verifyIfRequired(request.getHeader(CaptchaVerifier.CAPTCHA_HEADER), clientIp);
@@ -103,6 +115,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 }
             }
             chain.doFilter(request, response);
+            if (releaseLoginSlotOnSuccess && response.getStatus() == HttpServletResponse.SC_OK) {
+                rateLimitStore.release("ip:login:" + clientIp);
+            }
         } finally {
             RequestIpHolder.clear();
         }

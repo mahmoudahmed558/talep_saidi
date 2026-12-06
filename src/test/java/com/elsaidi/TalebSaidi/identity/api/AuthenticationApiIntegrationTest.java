@@ -1,5 +1,6 @@
 package com.elsaidi.TalebSaidi.identity.api;
 
+import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
 import com.elsaidi.TalebSaidi.common.testsupport.Postgres18TestServer;
 import com.elsaidi.TalebSaidi.identity.application.AuthenticationService;
 import com.elsaidi.TalebSaidi.identity.application.PasswordHashService;
@@ -63,6 +64,9 @@ class AuthenticationApiIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private RateLimitStore rateLimitStore;
+
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
     private Instant baseTime;
@@ -95,6 +99,7 @@ class AuthenticationApiIntegrationTest {
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper();
+        rateLimitStore.resetLocalCounters();
         mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
                 .apply(springSecurity())
                 .build();

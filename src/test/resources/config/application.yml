@@ -1,6 +1,9 @@
 spring:
   profiles:
     active: integration
+  data:
+    redis:
+      database: 15
 
 app:
   video:

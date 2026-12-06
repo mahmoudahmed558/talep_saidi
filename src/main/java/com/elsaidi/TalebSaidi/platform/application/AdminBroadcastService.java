@@ -84,65 +84,77 @@ public class AdminBroadcastService {
         );
     }
 
-    @Transactional
     public AdminBroadcastView createBroadcast(
             CreateBroadcastRequest request,
             String headerIdempotencyKey,
             UUID actorId) {
         String resolvedKey = resolveIdempotencyKey(headerIdempotencyKey, request.idempotencyKey());
+        validateAudienceCriteria(request.audienceType(), request.targetGrade(), request.targetTeacherId());
+        String normalizedGrade = normalizeGrade(request.targetGrade());
+
         Optional<AdminBroadcast> existing = broadcastRepository.findByIdempotencyKey(resolvedKey);
         if (existing.isPresent()) {
             return toView(existing.get(), true);
         }
 
-        validateAudienceCriteria(request.audienceType(), request.targetGrade(), request.targetTeacherId());
-        String normalizedGrade = normalizeGrade(request.targetGrade());
-        int estimated = (int) Math.min(
-                Integer.MAX_VALUE,
-                countEligibleRecipients(request.audienceType(), normalizedGrade, request.targetTeacherId())
-        );
-
-        Instant now = Instant.now();
-        AdminBroadcast broadcast = AdminBroadcast.create(
-                resolvedKey,
-                request.title(),
-                request.body(),
-                request.audienceType(),
-                normalizedGrade,
-                request.targetTeacherId(),
-                Boolean.TRUE.equals(request.showAsBanner()),
-                request.bannerSeverity(),
-                request.scheduledAt(),
-                request.expiresAt(),
-                estimated,
-                request.reason(),
-                actorId,
-                now
-        );
-
-        AdminBroadcast saved;
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
         try {
-            saved = broadcastRepository.saveAndFlush(broadcast);
+            AdminBroadcast saved = tx.execute(status -> {
+                if (broadcastRepository.findByIdempotencyKey(resolvedKey).isPresent()) {
+                    return null;
+                }
+
+                int estimated = (int) Math.min(
+                        Integer.MAX_VALUE,
+                        countEligibleRecipients(request.audienceType(), normalizedGrade, request.targetTeacherId())
+                );
+
+                Instant now = Instant.now();
+                AdminBroadcast broadcast = AdminBroadcast.create(
+                        resolvedKey,
+                        request.title(),
+                        request.body(),
+                        request.audienceType(),
+                        normalizedGrade,
+                        request.targetTeacherId(),
+                        Boolean.TRUE.equals(request.showAsBanner()),
+                        request.bannerSeverity(),
+                        request.scheduledAt(),
+                        request.expiresAt(),
+                        estimated,
+                        request.reason(),
+                        actorId,
+                        now
+                );
+
+                AdminBroadcast persisted = broadcastRepository.saveAndFlush(broadcast);
+
+                Map<String, Object> auditMeta = new LinkedHashMap<>();
+                auditMeta.put("idempotencyKey", persisted.getIdempotencyKey());
+                auditMeta.put("audienceType", persisted.getAudienceType().name());
+                auditMeta.put("estimatedRecipients", persisted.getEstimatedRecipients());
+                auditMeta.put("showAsBanner", persisted.isShowAsBanner());
+                auditMeta.put("status", persisted.getStatus().name());
+                auditMeta.put("reason", persisted.getReason());
+                auditTrailPublisher.publish("ADMIN_BROADCAST_CREATED", "ADMIN_BROADCAST", persisted.getId().toString(), auditMeta);
+
+                if (persisted.getStatus() == AdminBroadcast.BroadcastStatus.QUEUED) {
+                    scheduleAsyncDeliveryAfterCommit(persisted.getId());
+                }
+                return persisted;
+            });
+
+            if (saved != null) {
+                return toView(saved, false);
+            }
+            return broadcastRepository.findByIdempotencyKey(resolvedKey)
+                    .map(found -> toView(found, true))
+                    .orElseThrow(() -> new BusinessException(ErrorCode.BROADCAST_NOT_FOUND));
         } catch (DataIntegrityViolationException ex) {
             return broadcastRepository.findByIdempotencyKey(resolvedKey)
                     .map(found -> toView(found, true))
                     .orElseThrow(() -> ex);
         }
-
-        Map<String, Object> auditMeta = new LinkedHashMap<>();
-        auditMeta.put("idempotencyKey", saved.getIdempotencyKey());
-        auditMeta.put("audienceType", saved.getAudienceType().name());
-        auditMeta.put("estimatedRecipients", saved.getEstimatedRecipients());
-        auditMeta.put("showAsBanner", saved.isShowAsBanner());
-        auditMeta.put("status", saved.getStatus().name());
-        auditMeta.put("reason", saved.getReason());
-        auditTrailPublisher.publish("ADMIN_BROADCAST_CREATED", "ADMIN_BROADCAST", saved.getId().toString(), auditMeta);
-
-        if (saved.getStatus() == AdminBroadcast.BroadcastStatus.QUEUED) {
-            scheduleAsyncDeliveryAfterCommit(saved.getId());
-        }
-
-        return toView(saved, false);
     }
 
     @Transactional(readOnly = true)
