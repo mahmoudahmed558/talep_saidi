@@ -36,9 +36,18 @@ build/
 *.log
 *.env
 .env.*
+.env.qa
 !.env.example
+!.env.qa.example
 docker-compose.override.yml
 data/
+
+# Raw QA audit artifacts (retained locally / external archive; indexed via SHA-256 in EVIDENCE_INDEX.md)
+docs/qa/**/evidence/backend/surefire/
+docs/qa/**/evidence/**/TEST-*.xml
+docs/qa/**/*.dump
+docs/qa/**/evidence/frontend/browser/traces/
+docs/qa/**/evidence/frontend/browser/screenshots/
 
 
 # Local isolated dev PostgreSQL cluster & demo attachments
