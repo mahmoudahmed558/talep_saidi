@@ -1,0 +1,64 @@
+{
+  "executedAt": "2026-12-06T17:27:42.851Z",
+  "races": {
+    "activationCodeRedemption": {
+      "workers": 15,
+      "requests": 15,
+      "winners200": 1,
+      "rejected409": 14,
+      "errors5xx": 0,
+      "verdict": "PASS",
+      "latency": {
+        "count": 15,
+        "minMs": 188.11,
+        "p50Ms": 235.08,
+        "p95Ms": 262.81,
+        "p99Ms": 262.81,
+        "maxMs": 262.81,
+        "avgMs": 233.2
+      }
+    },
+    "examStartSingleAttempt": {
+      "workers": 10,
+      "requests": 10,
+      "created200_201": 1,
+      "rejected409": 9,
+      "errors5xx": 0,
+      "verdict": "PASS",
+      "latency": {
+        "count": 10,
+        "minMs": 121.36,
+        "p50Ms": 163.01,
+        "p95Ms": 208.85,
+        "p99Ms": 208.85,
+        "maxMs": 208.85,
+        "avgMs": 156.7
+      }
+    },
+    "examConcurrentSubmit": {
+      "workers": 8,
+      "requests": 8,
+      "ok200": 8,
+      "conflict400_409": 0,
+      "errors5xx": 0,
+      "verdict": "PASS",
+      "latency": {
+        "count": 8,
+        "minMs": 92.63,
+        "p50Ms": 135.07,
+        "p95Ms": 169.91,
+        "p99Ms": 169.91,
+        "maxMs": 169.91,
+        "avgMs": 130.65
+      }
+    },
+    "broadcastIdempotencyRace": {
+      "workers": 6,
+      "requests": 6,
+      "accepted202": 1,
+      "replayed200": 0,
+      "errors5xx": 5,
+      "verdict": "FAIL"
+    }
+  }
+}

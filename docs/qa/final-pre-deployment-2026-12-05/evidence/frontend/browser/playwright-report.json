@@ -1,0 +1,128 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "D:\\elsaidi_ya_3am\\TalebSaidi\\frontend\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "--list"
+    ],
+    "configFile": "D:\\elsaidi_ya_3am\\TalebSaidi\\frontend\\playwright.config.ts",
+    "rootDir": "D:/elsaidi_ya_3am/TalebSaidi/frontend/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {},
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "D:/elsaidi_ya_3am/TalebSaidi/docs/qa/final-pre-deployment-2026-12-05/evidence/frontend/browser/traces",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "D:/elsaidi_ya_3am/TalebSaidi/frontend/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.pw.ts"
+        ],
+        "timeout": 90000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "D:\\elsaidi_ya_3am\\TalebSaidi\\docs\\qa\\final-pre-deployment-2026-12-05\\evidence\\frontend\\browser\\traces",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "chromium",
+        "testDir": "D:\\elsaidi_ya_3am\\TalebSaidi\\frontend\\e2e",
+        "snapshotDir": "D:\\elsaidi_ya_3am\\TalebSaidi\\frontend\\e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.pw.ts",
+        "timeout": 90000,
+        "use": {
+          "baseURL": "http://localhost:5173",
+          "locale": "ar-EG",
+          "timezoneId": "Africa/Cairo",
+          "trace": "retain-on-failure",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "D:\\elsaidi_ya_3am\\TalebSaidi\\docs\\qa\\final-pre-deployment-2026-12-05\\evidence\\frontend\\browser\\playwright-report.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.65.2",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [],
+  "errors": [
+    {
+      "message": "Error: Missing required environment variable QA_TEST_PASSWORD. Copy .env.qa.example to .env.qa (gitignored) and export QA_TEST_PASSWORD before running Playwright E2E tests.",
+      "stack": "Error: Missing required environment variable QA_TEST_PASSWORD. Copy .env.qa.example to .env.qa (gitignored) and export QA_TEST_PASSWORD before running Playwright E2E tests.\n    at D:\\elsaidi_ya_3am\\TalebSaidi\\frontend\\e2e\\role-journeys.pw.ts:8:9",
+      "location": {
+        "file": "D:\\elsaidi_ya_3am\\TalebSaidi\\frontend\\e2e\\role-journeys.pw.ts",
+        "column": 9,
+        "line": 8
+      },
+      "snippet": "\u001b[90m   at \u001b[39mrole-journeys.pw.ts:8\n\n \u001b[90m  6 |\u001b[39m \u001b[36mconst\u001b[39m \u001b[33mQA_PASS\u001b[39m \u001b[33m=\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mQA_TEST_PASSWORD\u001b[39m\u001b[33m?.\u001b[39mtrim() \u001b[33m||\u001b[39m \u001b[32m''\u001b[39m\n \u001b[90m  7 |\u001b[39m \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39m\u001b[33mQA_PASS\u001b[39m) {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m  8 |\u001b[39m   \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m         \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m  9 |\u001b[39m     \u001b[32m'Missing required environment variable QA_TEST_PASSWORD. Copy .env.qa.example to .env.qa (gitignored) and export QA_TEST_PASSWORD before running Playwright E2E tests.'\u001b[39m\u001b[33m,\u001b[39m\n \u001b[90m 10 |\u001b[39m   )\n \u001b[90m 11 |\u001b[39m }"
+    },
+    {
+      "message": "Error: No tests found",
+      "stack": "Error: No tests found"
+    }
+  ],
+  "stats": {
+    "startTime": "2026-12-06T22:08:00.744Z",
+    "duration": 557.8340000000001,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

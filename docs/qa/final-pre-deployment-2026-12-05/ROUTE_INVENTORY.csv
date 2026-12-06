@@ -1,0 +1,72 @@
+﻿RouteID,Path,LayoutGuard,Component,AllowedRoles,RequiredPermission,Journeys,VitestCoverage,BrowserE2EStatus
+RT-001,/,PublicLayout,HomePage,PUBLIC,NONE,RJ-06,wave1-smoke; wave8,BROWSER_E2E_VERIFIED
+RT-002,/courses,PublicLayout,CatalogPage,PUBLIC,NONE,RJ-06,wave2-public-catalog,BROWSER_E2E_VERIFIED
+RT-003,/courses/:courseId,PublicLayout,CourseDetailPage,PUBLIC,NONE,RJ-06,wave2-public-catalog,VITEST_ONLY_OR_PHASE5
+RT-004,/teachers,PublicLayout,TeachersDirectoryPage,PUBLIC,NONE,RJ-06,wave2-public-catalog,BROWSER_E2E_VERIFIED
+RT-005,/teachers/:slug,PublicLayout,TeacherStorefrontPage,PUBLIC,NONE,RJ-06,wave2-public-catalog,BROWSER_E2E_VERIFIED
+RT-006,/paths/:pathId,PublicLayout,PathDetailPage,PUBLIC,NONE,RJ-02|RJ-06,wave2-public-catalog,VITEST_ONLY_OR_PHASE5
+RT-007,/privacy,PublicLayout,LegalPolicyPage,PUBLIC,NONE,RJ-12,wave2-core-blockers,BROWSER_E2E_VERIFIED
+RT-008,/terms,PublicLayout,LegalPolicyPage,PUBLIC,NONE,RJ-12,wave2-core-blockers,BROWSER_E2E_VERIFIED
+RT-009,/forbidden,PublicLayout,ForbiddenPage,PUBLIC,NONE,ALL,wave8-full-regression,BROWSER_E2E_VERIFIED
+RT-010,/session-expired,PublicLayout,SessionExpiredPage,PUBLIC,NONE,ALL,wave8-full-regression,VITEST_ONLY_OR_PHASE5
+RT-011,/device-blocked,PublicLayout,DeviceBlockedPage,PUBLIC,NONE,RJ-06|RJ-11,wave8-full-regression,VITEST_ONLY_OR_PHASE5
+RT-012,/offline,PublicLayout,OfflinePage,PUBLIC,NONE,RJ-08,wave8-full-regression,BROWSER_E2E_VERIFIED
+RT-013,/server-error,PublicLayout,ServerErrorPage,PUBLIC,NONE,ALL,wave8-full-regression,VITEST_ONLY_OR_PHASE5
+RT-014,/login,AuthLayout,LoginPage,PUBLIC,NONE,ALL,wave1-auth; wave8,BROWSER_E2E_VERIFIED
+RT-015,/register,AuthLayout,RegisterPage,PUBLIC,NONE,RJ-05,wave1-auth,VITEST_ONLY_OR_PHASE5
+RT-016,/register/verify,AuthLayout,VerifyOtpPage,PUBLIC,NONE,RJ-05,wave1-auth,VITEST_ONLY_OR_PHASE5
+RT-017,/forgot-password,AuthLayout,ForgotPasswordPage,PUBLIC,NONE,AUTH,wave1-auth,VITEST_ONLY_OR_PHASE5
+RT-018,/reset-password,AuthLayout,ResetPasswordPage,PUBLIC,NONE,AUTH,wave1-auth,VITEST_ONLY_OR_PHASE5
+RT-019,/profile,RequireAuth+PublicLayout,ProfilePage,ALL_5_ROLES,NONE,RJ-02|RJ-12,wave4-media-and-uploads,BROWSER_E2E_VERIFIED
+RT-020,/settings/security,RequireAuth+PublicLayout,SecuritySettingsPage,ALL_5_ROLES,NONE,RJ-12,wave1-auth,BROWSER_E2E_VERIFIED
+RT-021,/notifications,RequireAuth+PublicLayout,NotificationsPage,ALL_5_ROLES,NONE,RJ-09|RJ-12,wave3-learning-and-notifications,BROWSER_E2E_VERIFIED
+RT-022,/student/dashboard,StudentLayout,StudentDashboardPage,STUDENT,NONE,RJ-05|RJ-06,wave3-learning-and-notifications; wave8,BROWSER_E2E_VERIFIED
+RT-023,/student/courses,StudentLayout,MyCoursesPage,STUDENT,NONE,RJ-05|RJ-06,wave3-learning-and-notifications,BROWSER_E2E_VERIFIED
+RT-024,/student/courses/:courseId,StudentLayout,StudentCourseCurriculumPage,STUDENT,NONE,RJ-06,wave3-learning-and-notifications,BROWSER_E2E_VERIFIED
+RT-025,/student/courses/:courseId/lessons/:lessonId,StudentLayout,LessonViewerPage,STUDENT,NONE,RJ-06,wave3-learning-and-notifications; wave4,BROWSER_E2E_VERIFIED
+RT-026,/student/courses/:courseId/homeworks/:homeworkId,StudentLayout,HomeworkPage,STUDENT,NONE,RJ-08|RJ-10,wave5-assessments,VITEST_ONLY_OR_PHASE5
+RT-027,/student/exams,StudentLayout,StudentExamCenterPage,STUDENT,NONE,RJ-08,wave4-exam-runner,BROWSER_E2E_VERIFIED
+RT-028,/student/courses/:courseId/exams/:examId/attempt,StudentLayout,ExamRunnerPage,STUDENT,NONE,RJ-08,wave4-exam-runner,BROWSER_E2E_VERIFIED
+RT-029,/student/results,StudentLayout,ResultsListPage,STUDENT,NONE,RJ-09|RJ-10,wave5-assessments,BROWSER_E2E_VERIFIED
+RT-030,/student/results/:attemptId,StudentLayout,ResultDetailPage,STUDENT,NONE,RJ-09|RJ-10,wave1-repair; wave5,VITEST_ONLY_OR_PHASE5
+RT-031,/teacher/dashboard,TeacherLayout,TeacherDashboardPage,TEACHER,OWNER,RJ-02,wave5-teacher-moderator; wave8,BROWSER_E2E_VERIFIED
+RT-032,/teacher/courses,TeacherLayout,TeacherCoursesPage,TEACHER,OWNER,RJ-02|RJ-04,wave5-teacher-moderator; wave4,BROWSER_E2E_VERIFIED
+RT-033,/teacher/courses/:courseId/builder,TeacherLayout,CourseBuilderPage,TEACHER,OWNER,RJ-02|RJ-04|RJ-07,wave4; wave5-assessments,BROWSER_E2E_VERIFIED
+RT-034,/teacher/videos,TeacherLayout,TeacherVideosPage,TEACHER,OWNER,RJ-02,wave4-media-and-uploads,BROWSER_E2E_VERIFIED
+RT-035,/teacher/paths,TeacherLayout,TeacherPathsPage,TEACHER,OWNER,RJ-02,wave5-teacher-moderator,BROWSER_E2E_VERIFIED
+RT-036,/teacher/reviews,TeacherLayout,TeacherReviewsPage,TEACHER,OWNER,RJ-03|RJ-04,wave4; wave5-teacher-moderator,BROWSER_E2E_VERIFIED
+RT-037,/teacher/questions,TeacherLayout,TeacherQuestionsPage,TEACHER,OWNER,RJ-02|RJ-07,wave6-question-groups,BROWSER_E2E_VERIFIED
+RT-038,/teacher/exams,TeacherLayout,TeacherExamsPage,TEACHER,OWNER,RJ-07|RJ-10,wave5-assessments,BROWSER_E2E_VERIFIED
+RT-039,/teacher/grading,TeacherLayout,ManualGradingQueuePage,TEACHER,OWNER,RJ-09,wave5-teacher-moderator,VITEST_ONLY_OR_PHASE5
+RT-040,/teacher/grading/:attemptId,TeacherLayout,ManualGradingDetailPage,TEACHER,OWNER,RJ-09,wave5-teacher-moderator,VITEST_ONLY_OR_PHASE5
+RT-041,/teacher/codes,TeacherLayout,TeacherCodesPage,TEACHER,OWNER,RJ-05,wave5-teacher-moderator,BROWSER_E2E_VERIFIED
+RT-042,/teacher/students,TeacherLayout,TeacherStudentsPage,TEACHER,OWNER,RJ-05|RJ-06,wave5-teacher-moderator,BROWSER_E2E_VERIFIED
+RT-043,/teacher/staff,TeacherLayout,TeacherStaffPage,TEACHER,OWNER,RJ-03,wave1; wave3-moderator-matrix,BROWSER_E2E_VERIFIED
+RT-044,/teacher/reports,TeacherLayout,TeacherReportsPage,TEACHER,OWNER,RJ-10,wave5-assessments,BROWSER_E2E_VERIFIED
+RT-045,/teacher/settings,TeacherLayout,TeacherSettingsPage,TEACHER,OWNER,RJ-02,wave5-teacher-moderator,BROWSER_E2E_VERIFIED
+RT-046,/moderator/dashboard,ModeratorLayout,ModeratorDashboardPage,MODERATOR,ANY_BOUND,RJ-03,wave3-moderator-matrix; wave8,BROWSER_E2E_VERIFIED
+RT-047,/moderator/content,ModeratorLayout,ModeratorContentPage,MODERATOR,CONTENT_WRITE,RJ-03,wave3-moderator-matrix,BROWSER_E2E_VERIFIED
+RT-048,/moderator/content/:courseId/builder,ModeratorLayout,CourseBuilderPage(moderator),MODERATOR,CONTENT_WRITE,RJ-03,wave3-moderator-matrix,VITEST_ONLY_OR_PHASE5
+RT-049,/moderator/paths,ModeratorLayout,ModeratorPathsPage,MODERATOR,CONTENT_WRITE,RJ-03,wave3-moderator-matrix,VITEST_ONLY_OR_PHASE5
+RT-050,/moderator/videos,ModeratorLayout,ModeratorVideosPage,MODERATOR,VIDEO_UPLOAD,RJ-03,wave3-moderator-matrix; wave4; wave8,BROWSER_E2E_VERIFIED
+RT-051,/moderator/questions,ModeratorLayout,ModeratorQuestionsPage,MODERATOR,QUESTION_WRITE,RJ-03|RJ-07,wave3-moderator-matrix,VITEST_ONLY_OR_PHASE5
+RT-052,/moderator/exams,ModeratorLayout,ModeratorExamsPage,MODERATOR,EXAM_DRAFT,RJ-07,wave3-moderator-matrix,VITEST_ONLY_OR_PHASE5
+RT-053,/moderator/assessments,ModeratorLayout,ModeratorAssessmentsPage,MODERATOR,EXAM_DRAFT,RJ-07,wave3-moderator-matrix,VITEST_ONLY_OR_PHASE5
+RT-054,/moderator/grading,ModeratorLayout,ManualGradingQueuePage,MODERATOR,ESSAY_GRADE,RJ-09,wave3-moderator-matrix,BROWSER_E2E_VERIFIED
+RT-055,/moderator/grading/:attemptId,ModeratorLayout,ManualGradingDetailPage,MODERATOR,ESSAY_GRADE,RJ-09,wave3-moderator-matrix,VITEST_ONLY_OR_PHASE5
+RT-056,/moderator/students,ModeratorLayout,ModeratorStudentsPage,MODERATOR,STUDENTS_VIEW,RJ-03,wave3-moderator-matrix,BROWSER_E2E_VERIFIED
+RT-057,/moderator/reports,ModeratorLayout,ModeratorReportsPage,MODERATOR,REPORTS_VIEW,RJ-10,wave3-moderator-matrix,BROWSER_E2E_VERIFIED
+RT-058,/admin/dashboard,AdminLayout,AdminHealthPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-01|RJ-12,wave6-admin-support; wave7; wave8,BROWSER_E2E_VERIFIED
+RT-059,/admin/users,AdminLayout,AdminUsersPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-01|RJ-12,wave7-super-admin,BROWSER_E2E_VERIFIED
+RT-060,/admin/teachers,AdminLayout,AdminTeachersPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-01,wave6-admin-support; wave7,BROWSER_E2E_VERIFIED
+RT-061,/admin/courses,AdminLayout,AdminCoursesPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-12,wave7-super-admin,BROWSER_E2E_VERIFIED
+RT-062,/admin/enrollments,AdminLayout,AdminEnrollmentsAndCodesPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-05|RJ-12,wave7-super-admin,BROWSER_E2E_VERIFIED
+RT-063,/admin/broadcasts,AdminLayout,AdminBroadcastsPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-12,wave7-super-admin,BROWSER_E2E_VERIFIED
+RT-064,/admin/media,AdminLayout,AdminMediaMonitorPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-12,wave7-super-admin,BROWSER_E2E_VERIFIED
+RT-065,/admin/settings,AdminLayout,AdminSettingsPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-12,wave6-admin-support; wave7,BROWSER_E2E_VERIFIED
+RT-066,/admin/audit-log,AdminLayout,AdminAuditLogPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-11|RJ-12,wave6-admin-support; wave7,BROWSER_E2E_VERIFIED
+RT-067,/admin/security-controls,AdminLayout,AdminSecurityControlsPage,SUPER_ADMIN,PLATFORM_ADMIN,RJ-12,wave6-admin-support,BROWSER_E2E_VERIFIED
+RT-068,/support/students,SupportLayout,SupportStudentsPage,SUPPORT|SUPER_ADMIN,SUPPORT,RJ-11,wave6-admin-support; wave8,BROWSER_E2E_VERIFIED
+RT-069,/support/students/:studentId,SupportLayout,SupportStudentDetailPage,SUPPORT|SUPER_ADMIN,SUPPORT,RJ-11,wave6-admin-support,VITEST_ONLY_OR_PHASE5
+RT-070,/support/diagnostics,SupportLayout,SupportDiagnosticsPage,SUPPORT|SUPER_ADMIN,SUPPORT,RJ-11,wave6-admin-support,BROWSER_E2E_VERIFIED
+RT-071,*,PublicLayout,NotFoundPage,PUBLIC,NONE,ALL,wave8-full-regression,VITEST_ONLY_OR_PHASE5

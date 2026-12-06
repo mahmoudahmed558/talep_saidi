@@ -1,0 +1,118 @@
+{
+  "executedAt": "2026-12-06T18:30:19.922Z",
+  "routesVisitedCount": 50,
+  "routesVisited": [
+    "/",
+    "/admin/audit-log",
+    "/admin/broadcasts",
+    "/admin/courses",
+    "/admin/dashboard",
+    "/admin/enrollments",
+    "/admin/media",
+    "/admin/security-controls",
+    "/admin/settings",
+    "/admin/teachers",
+    "/admin/users",
+    "/courses",
+    "/forbidden",
+    "/login",
+    "/moderator/content",
+    "/moderator/dashboard",
+    "/moderator/grading",
+    "/moderator/reports",
+    "/moderator/students",
+    "/moderator/videos",
+    "/notifications",
+    "/offline",
+    "/privacy",
+    "/profile",
+    "/settings/security",
+    "/student/courses",
+    "/student/courses/01a24c9d-cccc-73eb-9818-07a6bd264d43",
+    "/student/courses/01a24c9d-cccc-73eb-9818-07a6bd264d43/exams/01a24c9e-8603-71e1-83f4-e497d821fdfe/attempt",
+    "/student/courses/01a24c9d-cccc-73eb-9818-07a6bd264d43/lessons/01a24c9d-cd3a-7820-a322-b01a1f15db66",
+    "/student/dashboard",
+    "/student/exams",
+    "/student/results",
+    "/support/diagnostics",
+    "/support/students",
+    "/teacher/codes",
+    "/teacher/courses",
+    "/teacher/courses/01a24c9d-cccc-73eb-9818-07a6bd264d43/builder",
+    "/teacher/dashboard",
+    "/teacher/exams",
+    "/teacher/paths",
+    "/teacher/questions",
+    "/teacher/reports",
+    "/teacher/reviews",
+    "/teacher/settings",
+    "/teacher/staff",
+    "/teacher/students",
+    "/teacher/videos",
+    "/teachers",
+    "/teachers/qa-20261205-teacher-a",
+    "/terms"
+  ],
+  "journeys": [
+    {
+      "journey": "RJ-01",
+      "status": "PASS",
+      "screenshot": "rj01-admin-dashboard.png"
+    },
+    {
+      "journey": "RJ-02",
+      "status": "PASS",
+      "screenshot": "rj02-teacher-course-builder.png"
+    },
+    {
+      "journey": "RJ-04",
+      "status": "PASS",
+      "screenshot": "rj02-teacher-course-builder.png"
+    },
+    {
+      "journey": "RJ-03",
+      "status": "PASS",
+      "screenshot": "rj03-mod-content.png"
+    },
+    {
+      "journey": "RJ-05",
+      "status": "PASS",
+      "screenshot": "rj05-student-dashboard.png"
+    },
+    {
+      "journey": "RJ-06",
+      "status": "PASS",
+      "screenshot": "rj06-student-lesson-viewer.png"
+    },
+    {
+      "journey": "RJ-07",
+      "status": "PASS",
+      "screenshot": "rj08-exam-runner-active.png"
+    },
+    {
+      "journey": "RJ-08",
+      "status": "PASS",
+      "screenshot": "rj08-student-exam-center.png"
+    },
+    {
+      "journey": "RJ-09",
+      "status": "PASS",
+      "screenshot": "rj09-mod-essay-queue.png"
+    },
+    {
+      "journey": "RJ-10",
+      "status": "PASS",
+      "screenshot": "rj10-mod-reports.png"
+    },
+    {
+      "journey": "RJ-11",
+      "status": "PASS",
+      "screenshot": "rj11-support-students.png"
+    },
+    {
+      "journey": "RJ-12",
+      "status": "PASS",
+      "screenshot": "rj12-student-security-settings.png"
+    }
+  ]
+}

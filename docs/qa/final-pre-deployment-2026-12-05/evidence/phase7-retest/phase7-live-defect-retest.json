@@ -1,0 +1,49 @@
+{
+  "executedAt": "2026-12-06T18:22:27.758Z",
+  "checks": {
+    "DEF_005_EP194_missingQueryParam": {
+      "endpoint": "GET /api/v1/public/media/videos/nonexistent-guid/stream",
+      "expectedStatus": 400,
+      "expectedCode": "GEN-002",
+      "actualStatus": 400,
+      "actualCode": "GEN-002",
+      "correlationIdPresent": true,
+      "verdict": "PASS"
+    },
+    "DEF_006_parallelBroadcastIdempotency": {
+      "workers": 10,
+      "accepted202": 1,
+      "replayed200": 9,
+      "errors5xx": 0,
+      "statuses": [
+        202,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "verdict": "PASS"
+    },
+    "DEF_003_sharedCgnatValidCohort34Logins": {
+      "sharedIp": "41.234.77.88",
+      "distinctValidStudents": 34,
+      "ok200": 34,
+      "rateLimited429": 0,
+      "otherStatuses": 0,
+      "verdict": "PASS"
+    },
+    "DEF_004_signedAttachmentAsciiUrl": {
+      "ticketStatus": 200,
+      "downloadUrlSample": "/api/v1/courses/01a24afe-e617-7563-b94d-78a10a4fbaa9/lessons/01a24afe-e665-73bc-ab86-769fb5cfbe74/attachments/01a24afe-e67e-75f7-a477-349458798887/download?expires=1796581665&viewer=01a2485c-66da-76db-aa6b-6738757c6b0e&token=[REDACTED]",
+      "strictAsciiDigits": true,
+      "downloadHttpStatus": 200,
+      "verdict": "PASS"
+    }
+  },
+  "allPassed": true
+}

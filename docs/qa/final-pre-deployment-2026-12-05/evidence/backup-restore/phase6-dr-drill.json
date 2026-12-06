@@ -1,0 +1,16 @@
+﻿{
+    "sourceDb":  "127.0.0.1:5544/taleb_qa_20261205",
+    "restoreExit":  0,
+    "executedAt":  "2026-12-06T19:29:36.2721952+02:00",
+    "backupDurationMs":  423,
+    "meetsSlo":  true,
+    "parityMatch":  true,
+    "restoredParity":  "37|21|48|17|7|501",
+    "rpoDataLossRows":  0,
+    "rtoRestoreDurationMs":  1638,
+    "backupSha256":  "484D8FFEC9081B7AB5B545C92C4933378A7428EF5C537DFF58871850A56A4453",
+    "backupSizeBytes":  236676,
+    "parityColumns":  "tables|migrations|users|courses|exam_attempts|audit_log",
+    "sourceParity":  "37|21|48|17|7|501",
+    "backupExit":  0
+}

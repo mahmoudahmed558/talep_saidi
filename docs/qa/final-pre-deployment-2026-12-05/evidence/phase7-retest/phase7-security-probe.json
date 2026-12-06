@@ -1,0 +1,15 @@
+{
+  "executedAt": "2026-12-06T18:32:28.060Z",
+  "totalChecks": 83,
+  "passCount": 83,
+  "failCount": 0,
+  "securityHeadersAndExposure": {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
+    "x-correlation-id": "11055997-bbfa-4978-a520-1fd9caad28bf",
+    "swagger_v3_api_docs_status": 200,
+    "swagger_ui_status": 200
+  },
+  "failedChecks": []
+}

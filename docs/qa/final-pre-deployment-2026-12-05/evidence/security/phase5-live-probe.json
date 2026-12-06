@@ -1,0 +1,35 @@
+{
+  "executedAt": "2026-12-06T17:10:54.973Z",
+  "totalChecks": 83,
+  "passCount": 82,
+  "failCount": 1,
+  "securityHeadersAndExposure": {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
+    "x-correlation-id": "4f652801-bbed-43a9-9aba-427b0cf5e929",
+    "swagger_v3_api_docs_status": 200,
+    "swagger_ui_status": 200
+  },
+  "failedChecks": [
+    {
+      "role": "ANONYMOUS",
+      "perm": "GAP03_EP194",
+      "endpoint": "/api/v1/public/media/videos/{id}/stream",
+      "method": "GET",
+      "expectedAccess": "DENY",
+      "expectedHttp": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "actualHttp": 500,
+      "tenant": "Public",
+      "posNeg": "NEGATIVE",
+      "notes": "EP-194 unsigned stream request rejected",
+      "raw": "{\"code\":\"GEN-001\",\"correlationId\":\"a67c23d3-888b-4599-8168-29c51dd6500b\",\"message\":\"An unexpected error occurred\",\"path\":\"/api/v1/public/media/videos/nonexistent-guid/stream\",\"status\":500,\"timestamp\":\"2026-12-06T17:10:54.969205800Z\"}",
+      "actualBodySample": "{\"code\":\"GEN-001\",\"correlationId\":\"a67c23d3-888b-4599-8168-29c51dd6500b\",\"message\":\"An unexpected error occurred\",\"path\":\"/api/v1/public/media/videos/nonexistent-guid/stream\",\"status\":500,\"timestamp\":\"2026-12-06T17:10:54"
+    }
+  ]
+}

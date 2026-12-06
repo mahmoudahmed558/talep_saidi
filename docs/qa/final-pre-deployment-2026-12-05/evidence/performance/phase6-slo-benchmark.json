@@ -1,0 +1,78 @@
+{
+  "executedAt": "2026-12-06T17:27:42.851Z",
+  "environment": "Local QA Stack (Windows 11, PG18 :5544, Spring Boot 4.1.2 :8080, k6 binary not installed -> Node.js HTTP benchmark)",
+  "note": "Local hardware controlled benchmark; full 2,000-3,000 VU k6 scale validation remains a Staging Cutover prerequisite per TEST_STRATEGY.md:32. Live Bunny 4G CDN startup (<3s) is BLOCKED per Decision C.",
+  "slos": {
+    "catalogReads": {
+      "sloTarget": "p95 < 300ms, p99 < 800ms, errorRate < 0.5%",
+      "requests": 300,
+      "durationSec": 1.09,
+      "reqPerSec": 275.18,
+      "failures": 0,
+      "errors5xx": 0,
+      "errorRatePct": 0,
+      "count": 300,
+      "minMs": 10.9,
+      "p50Ms": 58.25,
+      "p95Ms": 151.3,
+      "p99Ms": 212.04,
+      "maxMs": 240.04,
+      "avgMs": 69.25,
+      "meetsSlo": true
+    },
+    "examAutosave": {
+      "sloTarget": "p95 < 150ms, 0 5xx",
+      "requests": 100,
+      "failures": 0,
+      "errors5xx": 0,
+      "count": 100,
+      "minMs": 16.44,
+      "p50Ms": 34.82,
+      "p95Ms": 52.85,
+      "p99Ms": 101.33,
+      "maxMs": 101.33,
+      "avgMs": 35.29,
+      "meetsSlo": true
+    },
+    "examStartAttempt": {
+      "sloTarget": "p95 < 500ms, 0 5xx",
+      "requests": 10,
+      "errors5xx": 0,
+      "count": 10,
+      "minMs": 121.36,
+      "p50Ms": 163.01,
+      "p95Ms": 208.85,
+      "p99Ms": 208.85,
+      "maxMs": 208.85,
+      "avgMs": 156.7,
+      "meetsSlo": true
+    },
+    "examSubmit": {
+      "sloTarget": "p95 < 500ms, 0 5xx",
+      "requests": 8,
+      "errors5xx": 0,
+      "count": 8,
+      "minMs": 92.63,
+      "p50Ms": 135.07,
+      "p95Ms": 169.91,
+      "p99Ms": 169.91,
+      "maxMs": 169.91,
+      "avgMs": 130.65,
+      "meetsSlo": true
+    },
+    "signedMediaTicketIssuance": {
+      "sloTarget": "p95 < 300ms, 0 5xx",
+      "requests": 60,
+      "failures": 0,
+      "errors5xx": 0,
+      "count": 60,
+      "minMs": 43.81,
+      "p50Ms": 100.44,
+      "p95Ms": 202.82,
+      "p99Ms": 248.37,
+      "maxMs": 248.37,
+      "avgMs": 108.81,
+      "meetsSlo": true
+    }
+  }
+}
