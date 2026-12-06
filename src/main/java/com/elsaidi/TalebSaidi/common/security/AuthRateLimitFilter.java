@@ -13,10 +13,13 @@ import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * HTTP filter resolving the caller's client IP into {@link RequestIpHolder} and enforcing
@@ -24,6 +27,16 @@ import java.util.Objects;
  */
 @Slf4j
 public class AuthRateLimitFilter extends OncePerRequestFilter {
+
+    private static final Pattern IPV4_LITERAL = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
+    private static final Pattern IPV6_LITERAL = Pattern.compile("^[0-9a-fA-F:]+$");
+    private static final List<String> DEFAULT_TRUSTED_PROXIES = List.of(
+            "127.0.0.1/32",
+            "::1/128",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16"
+    );
 
     private final RateLimitStore rateLimitStore;
     private final CaptchaVerifier captchaVerifier;
@@ -41,11 +54,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String clientIp = resolveClientIp(request);
+        AppProperties.RateLimitProperties props = appProperties.getRateLimit();
+        String clientIp = resolveClientIp(request, props.getTrustedProxies());
         RequestIpHolder.set(clientIp);
         boolean releaseLoginSlotOnSuccess = false;
         try {
-            AppProperties.RateLimitProperties props = appProperties.getRateLimit();
             if (props.isEnabled() && "POST".equalsIgnoreCase(request.getMethod())) {
                 String uri = request.getRequestURI();
 
@@ -124,16 +137,139 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     }
 
     static String resolveClientIp(HttpServletRequest request) {
+        return resolveClientIp(request, DEFAULT_TRUSTED_PROXIES);
+    }
+
+    /**
+     * Resolves the caller's client IP safely against {@code X-Forwarded-For} spoofing (PROD-CFG-01):
+     * <ul>
+     *   <li>If {@code request.getRemoteAddr()} is NOT inside {@code trustedProxyCidrs}, all forwarded
+     *       headers ({@code X-Forwarded-For}, {@code X-Real-IP}) are ignored and {@code remoteAddr} is returned.</li>
+     *   <li>If {@code request.getRemoteAddr()} IS a trusted reverse proxy (e.g. Nginx on Docker internal_net),
+     *       {@code X-Forwarded-For} is walked right-to-left to select the rightmost non-proxy client IP,
+     *       preventing attackers from prepending forged IPs on the left.</li>
+     * </ul>
+     */
+    static String resolveClientIp(HttpServletRequest request, List<String> trustedProxyCidrs) {
+        String remote = normalizeIp(request.getRemoteAddr());
+        if (remote == null) {
+            return "unknown";
+        }
+        List<String> trusted = (trustedProxyCidrs != null && !trustedProxyCidrs.isEmpty())
+                ? trustedProxyCidrs
+                : DEFAULT_TRUSTED_PROXIES;
+
+        if (!isTrustedProxy(remote, trusted)) {
+            return remote;
+        }
+
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            String first = (comma >= 0 ? forwarded.substring(0, comma) : forwarded).trim();
-            if (!first.isEmpty()) {
-                return first;
+            String[] hops = forwarded.split(",");
+            String fallbackValid = null;
+            for (int i = hops.length - 1; i >= 0; i--) {
+                String candidate = normalizeIp(hops[i]);
+                if (candidate == null) {
+                    continue;
+                }
+                fallbackValid = candidate;
+                if (!isTrustedProxy(candidate, trusted)) {
+                    return candidate;
+                }
+            }
+            if (fallbackValid != null) {
+                return fallbackValid;
             }
         }
-        String remote = request.getRemoteAddr();
-        return (remote != null && !remote.isBlank()) ? remote : "unknown";
+
+        String realIp = normalizeIp(request.getHeader("X-Real-IP"));
+        if (realIp != null) {
+            return realIp;
+        }
+        return remote;
+    }
+
+    static boolean isTrustedProxy(String ip, List<String> cidrs) {
+        if (ip == null || cidrs == null || cidrs.isEmpty()) {
+            return false;
+        }
+        byte[] ipBytes = parseIpLiteral(ip);
+        if (ipBytes == null) {
+            return false;
+        }
+        for (String rawCidr : cidrs) {
+            if (rawCidr != null && matchesCidr(ipBytes, rawCidr.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesCidr(byte[] ipBytes, String cidr) {
+        if (cidr.isEmpty()) {
+            return false;
+        }
+        int slash = cidr.indexOf('/');
+        String networkPart = slash >= 0 ? cidr.substring(0, slash).trim() : cidr;
+        byte[] netBytes = parseIpLiteral(networkPart);
+        if (netBytes == null || netBytes.length != ipBytes.length) {
+            return false;
+        }
+        int maxBits = netBytes.length * 8;
+        int prefixLen = maxBits;
+        if (slash >= 0) {
+            try {
+                prefixLen = Integer.parseInt(cidr.substring(slash + 1).trim());
+            } catch (NumberFormatException ex) {
+                return false;
+            }
+        }
+        if (prefixLen < 0 || prefixLen > maxBits) {
+            return false;
+        }
+        int fullBytes = prefixLen / 8;
+        for (int i = 0; i < fullBytes; i++) {
+            if (ipBytes[i] != netBytes[i]) {
+                return false;
+            }
+        }
+        int remBits = prefixLen % 8;
+        if (remBits > 0) {
+            int mask = 0xFF << (8 - remBits);
+            return (ipBytes[fullBytes] & mask) == (netBytes[fullBytes] & mask);
+        }
+        return true;
+    }
+
+    private static String normalizeIp(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.isEmpty()) {
+            return null;
+        }
+        // Strip IPv6 brackets if present
+        if (s.startsWith("[") && s.endsWith("]")) {
+            s = s.substring(1, s.length() - 1).trim();
+        }
+        return parseIpLiteral(s) != null ? s : null;
+    }
+
+    private static byte[] parseIpLiteral(String ip) {
+        if (ip == null || ip.isEmpty()) {
+            return null;
+        }
+        boolean looksIpv4 = IPV4_LITERAL.matcher(ip).matches();
+        boolean looksIpv6 = !looksIpv4 && ip.contains(":") && IPV6_LITERAL.matcher(ip).matches();
+        if (!looksIpv4 && !looksIpv6) {
+            return null;
+        }
+        try {
+            return InetAddress.getByName(ip).getAddress();
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     private static void writeError(HttpServletRequest request, HttpServletResponse response, ErrorCode code, long retryAfter)

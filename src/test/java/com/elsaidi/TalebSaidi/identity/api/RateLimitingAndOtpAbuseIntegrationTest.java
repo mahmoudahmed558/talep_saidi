@@ -307,4 +307,38 @@ class RateLimitingAndOtpAbuseIntegrationTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("SEC-010"));
     }
+
+    @Test
+    @DisplayName("PROD-CFG-01 Regression: Untrusted remote peer rotating forged X-Forwarded-For headers CANNOT bypass login rate limit")
+    void forgedXForwardedForFromUntrustedClientCannotBypassRateLimit() throws Exception {
+        appProperties.getRateLimit().setLoginPerIpPerMinute(3);
+        String body = objectMapper.writeValueAsString(new LoginRequest("01099998877", "WrongPass#123"));
+
+        for (int i = 1; i <= 3; i++) {
+            final int attempt = i;
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .with(req -> {
+                                req.setRemoteAddr("203.0.113.77"); // Untrusted public internet peer
+                                return req;
+                            })
+                            .header("X-Forwarded-For", "198.51.100." + attempt) // Rotating forged header!
+                            .header("X-Real-IP", "192.0.2." + attempt)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // 4th attempt from SAME untrusted peer with ANOTHER forged XFF -> MUST still be blocked with 429 SEC-010!
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .with(req -> {
+                            req.setRemoteAddr("203.0.113.77");
+                            return req;
+                        })
+                        .header("X-Forwarded-For", "198.51.100.250")
+                        .header("X-Real-IP", "192.0.2.250")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("SEC-010"));
+    }
 }

@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.validation.annotation.Validated;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Getter
@@ -276,6 +277,13 @@ public class AppProperties {
         private int registerPerIpPerHour = 20;
         private boolean captchaEnabled = false;
         private String captchaSecret = "";
+        private List<String> trustedProxies = new ArrayList<>(List.of(
+                "127.0.0.1/32",
+                "::1/128",
+                "10.0.0.0/8",
+                "172.16.0.0/12",
+                "192.168.0.0/16"
+        ));
     }
 
     @Getter
