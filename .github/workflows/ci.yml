@@ -14,6 +14,8 @@ jobs:
     name: Backend Test Pyramid (ArchUnit, Domain, PG18/Redis Integration, Cross-Tenant & Concurrency)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      DOCKER_API_VERSION: "1.44"
 
     steps:
       - name: Checkout Code
