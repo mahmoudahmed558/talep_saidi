@@ -39,6 +39,7 @@ build/
 .env.qa
 !.env.example
 !.env.qa.example
+!.env.staging.example
 docker-compose.override.yml
 data/
 

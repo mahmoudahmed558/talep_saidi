@@ -23,6 +23,7 @@ tags = ["secret", "jwt", "backup"]
 description = "Allow documented non-secret local defaults and test fixtures"
 paths = [
     '''^\.env\.example$''',
+    '''^\.env\.staging\.example$''',
     '''^src/test/.*''',
     '''^frontend/src/test/.*''',
     '''^docs/.*\.md$'''
