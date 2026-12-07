@@ -138,7 +138,7 @@ class ChaosAndResilienceIntegrationTest {
     @Test
     @DisplayName("Chaos 1 & 3: Total Redis Outage + Mid-Exam Stateless Failover -> 0 5xx, Readiness UP, Draft Preserved & Graded")
     void chaos1And3_redisTotalOutageAndStatelessFailoverMidExam_zero5xxAndExactScore() throws Exception {
-        String suffix = String.valueOf(System.nanoTime()).substring(7, 13);
+        String suffix = String.format("%06d", Math.floorMod(System.nanoTime(), 1_000_000L));
         String hash = passwordHashService.hash(PASSWORD);
 
         // 1. Verify Actuator liveness & readiness BOTH stay 200 UP despite Redis being completely unreachable (OPS-006)

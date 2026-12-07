@@ -670,7 +670,7 @@ class WaveZeroDashboardsAndGapsIntegrationTest {
     @Test
     @DisplayName("D-012: Student self-service account deletion verifies password, erases activity/PII, evicts session, and preserves enrollment FK")
     void studentSelfAccountDeletion_verifiesPasswordAndErasesPiiPerD012() throws Exception {
-        String runId = String.valueOf(System.nanoTime()).substring(7, 13);
+        String runId = String.format("%06d", Math.floorMod(System.nanoTime(), 1_000_000L));
         String disposablePhone = "01512" + runId;
         String hash = passwordHashService.hash(DEFAULT_PASSWORD);
 
