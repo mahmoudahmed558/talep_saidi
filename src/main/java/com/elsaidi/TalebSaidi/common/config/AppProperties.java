@@ -30,6 +30,7 @@ public class AppProperties {
     private RateLimitProperties rateLimit = new RateLimitProperties();
     private AssessmentProperties assessment = new AssessmentProperties();
     private QuestionImportProperties questionImport = new QuestionImportProperties();
+    private FlywayProperties flyway = new FlywayProperties();
 
     @Getter
     @Setter
@@ -366,5 +367,22 @@ public class AppProperties {
                     + ", extractionsPerTeacherPerHour=" + extractionsPerTeacherPerHour
                     + '}';
         }
+    }
+
+    @Getter
+    @Setter
+    public static class FlywayProperties {
+        /**
+         * Flyway execution mode: {@code migrate} (local/test/db-migrate job) or {@code validate-only}
+         * (production/staging runtime replicas using least-privilege {@code lms_app}).
+         */
+        @NotBlank
+        private String mode = "migrate";
+
+        /**
+         * Closes the Spring context immediately after Flyway migration & validation succeed
+         * (enabled in {@code application-migrate.yml} for one-shot {@code db-migrate} jobs).
+         */
+        private boolean exitAfterMigrate = false;
     }
 }

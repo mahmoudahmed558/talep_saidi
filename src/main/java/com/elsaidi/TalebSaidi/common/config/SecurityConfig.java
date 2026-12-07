@@ -10,6 +10,7 @@ import com.elsaidi.TalebSaidi.common.security.PlatformRoles;
 import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
 import com.elsaidi.TalebSaidi.common.security.TeacherScopeFilter;
 import com.elsaidi.TalebSaidi.common.security.TeacherScopeResolver;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -26,7 +27,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
-@EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
 
@@ -47,60 +47,66 @@ public class SecurityConfig {
         };
     }
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http,
-            AccessTokenAuthenticator accessTokenAuthenticator,
-            TeacherScopeResolver teacherScopeResolver,
-            RateLimitStore rateLimitStore,
-            CaptchaVerifier captchaVerifier,
-            AppProperties appProperties) throws Exception {
-        JsonSecurityErrorHandler errorHandler = new JsonSecurityErrorHandler();
-        // Filters are intentionally NOT Spring beans to avoid double registration as servlet filters.
-        CorrelationIdFilter correlationIdFilter = new CorrelationIdFilter();
-        AuthRateLimitFilter rateLimitFilter = new AuthRateLimitFilter(rateLimitStore, captchaVerifier, appProperties);
-        BearerTokenAuthenticationFilter bearerFilter = new BearerTokenAuthenticationFilter(accessTokenAuthenticator);
-        TeacherScopeFilter teacherScopeFilter = new TeacherScopeFilter(teacherScopeResolver);
-        return http
-                .cors(Customizer.withDefaults())
-                .csrf(AbstractHttpConfigurer::disable)
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(errorHandler)
-                        .accessDeniedHandler(errorHandler))
-                .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(rateLimitFilter, BearerTokenAuthenticationFilter.class)
-                .addFilterBefore(correlationIdFilter, AuthRateLimitFilter.class)
-                .addFilterAfter(teacherScopeFilter, BearerTokenAuthenticationFilter.class)
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/api/v1/ping/**",
-                                "/api/v1/auth/register/**",
-                                "/api/v1/auth/login",
-                                "/api/v1/auth/refresh",
-                                "/api/v1/auth/logout",
-                                "/api/v1/auth/password/forgot",
-                                "/api/v1/auth/password/reset",
-                                "/api/v1/teachers/slug/**",
-                                "/api/v1/courses/**",
-                                "/api/v1/learning-paths/**",
-                                "/api/v1/public/**",
-                                "/api/v1/webhooks/**",
-                                "/actuator/health",
-                                "/actuator/health/**",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html",
-                                "/v3/api-docs/**"
-                        ).permitAll()
-                        // Restrict non-health actuator endpoints (metrics/info) to SUPER_ADMIN (ID-014)
-                        .requestMatchers("/actuator/**").hasRole(PlatformRoles.SUPER_ADMIN)
-                        // Strict RBAC route namespaces (ID-011): SUPER_ADMIN separated from SUPPORT
-                        .requestMatchers("/api/v1/admin/**").hasRole(PlatformRoles.SUPER_ADMIN)
-                        .requestMatchers("/api/v1/support/**").hasAnyRole(PlatformRoles.SUPER_ADMIN, PlatformRoles.SUPPORT)
-                        .requestMatchers("/api/v1/teacher/**").hasAnyRole(PlatformRoles.TEACHER, PlatformRoles.MODERATOR)
-                        .requestMatchers("/api/v1/student/**").hasRole(PlatformRoles.STUDENT)
-                        .anyRequest().authenticated()
-                )
-                .build();
+    @Configuration
+    @EnableWebSecurity
+    @ConditionalOnWebApplication
+    static class WebSecurityFilterChainConfig {
+
+        @Bean
+        public SecurityFilterChain securityFilterChain(
+                HttpSecurity http,
+                AccessTokenAuthenticator accessTokenAuthenticator,
+                TeacherScopeResolver teacherScopeResolver,
+                RateLimitStore rateLimitStore,
+                CaptchaVerifier captchaVerifier,
+                AppProperties appProperties) throws Exception {
+            JsonSecurityErrorHandler errorHandler = new JsonSecurityErrorHandler();
+            // Filters are intentionally NOT Spring beans to avoid double registration as servlet filters.
+            CorrelationIdFilter correlationIdFilter = new CorrelationIdFilter();
+            AuthRateLimitFilter rateLimitFilter = new AuthRateLimitFilter(rateLimitStore, captchaVerifier, appProperties);
+            BearerTokenAuthenticationFilter bearerFilter = new BearerTokenAuthenticationFilter(accessTokenAuthenticator);
+            TeacherScopeFilter teacherScopeFilter = new TeacherScopeFilter(teacherScopeResolver);
+            return http
+                    .cors(Customizer.withDefaults())
+                    .csrf(AbstractHttpConfigurer::disable)
+                    .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                    .exceptionHandling(ex -> ex
+                            .authenticationEntryPoint(errorHandler)
+                            .accessDeniedHandler(errorHandler))
+                    .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
+                    .addFilterBefore(rateLimitFilter, BearerTokenAuthenticationFilter.class)
+                    .addFilterBefore(correlationIdFilter, AuthRateLimitFilter.class)
+                    .addFilterAfter(teacherScopeFilter, BearerTokenAuthenticationFilter.class)
+                    .authorizeHttpRequests(auth -> auth
+                            .requestMatchers(
+                                    "/api/v1/ping/**",
+                                    "/api/v1/auth/register/**",
+                                    "/api/v1/auth/login",
+                                    "/api/v1/auth/refresh",
+                                    "/api/v1/auth/logout",
+                                    "/api/v1/auth/password/forgot",
+                                    "/api/v1/auth/password/reset",
+                                    "/api/v1/teachers/slug/**",
+                                    "/api/v1/courses/**",
+                                    "/api/v1/learning-paths/**",
+                                    "/api/v1/public/**",
+                                    "/api/v1/webhooks/**",
+                                    "/actuator/health",
+                                    "/actuator/health/**",
+                                    "/swagger-ui/**",
+                                    "/swagger-ui.html",
+                                    "/v3/api-docs/**"
+                            ).permitAll()
+                            // Restrict non-health actuator endpoints (metrics/info) to SUPER_ADMIN (ID-014)
+                            .requestMatchers("/actuator/**").hasRole(PlatformRoles.SUPER_ADMIN)
+                            // Strict RBAC route namespaces (ID-011): SUPER_ADMIN separated from SUPPORT
+                            .requestMatchers("/api/v1/admin/**").hasRole(PlatformRoles.SUPER_ADMIN)
+                            .requestMatchers("/api/v1/support/**").hasAnyRole(PlatformRoles.SUPER_ADMIN, PlatformRoles.SUPPORT)
+                            .requestMatchers("/api/v1/teacher/**").hasAnyRole(PlatformRoles.TEACHER, PlatformRoles.MODERATOR)
+                            .requestMatchers("/api/v1/student/**").hasRole(PlatformRoles.STUDENT)
+                            .anyRequest().authenticated()
+                    )
+                    .build();
+        }
     }
 }

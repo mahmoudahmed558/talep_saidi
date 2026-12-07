@@ -213,3 +213,6 @@ app:
     connect-timeout-ms: ${QUESTION_IMPORT_CONNECT_TIMEOUT_MS:5000}
     read-timeout-ms: ${QUESTION_IMPORT_READ_TIMEOUT_MS:25000}
     extractions-per-teacher-per-hour: ${QUESTION_IMPORT_RATE_LIMIT_PER_HOUR:30}
+  flyway:
+    mode: ${APP_FLYWAY_MODE:migrate}
+    exit-after-migrate: ${APP_FLYWAY_EXIT_AFTER_MIGRATE:false}

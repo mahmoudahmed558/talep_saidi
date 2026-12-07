@@ -25,9 +25,9 @@ LABEL org.opencontainers.image.title="Taleb Saidi LMS Backend" \
 
 RUN groupadd --system --gid 10001 appgroup \
     && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin appuser \
-    && mkdir -p /app/data/attachments /app/data/temp-code-exports /app/logs \
+    && mkdir -p /app/data/attachments /app/data/media /app/data/temp-code-exports /app/logs \
     && chown -R 10001:10001 /app \
-    && chmod 0750 /app /app/data /app/data/attachments /app/data/temp-code-exports /app/logs
+    && chmod 0750 /app /app/data /app/data/attachments /app/data/media /app/data/temp-code-exports /app/logs
 
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /app.jar /app/app.jar

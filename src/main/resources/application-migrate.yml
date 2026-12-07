@@ -1,0 +1,47 @@
+# ==============================================================================
+# Taleb Saidi LMS — Isolated Flyway Migration Job Profile (PROD-CFG-05)
+# Activated exclusively by the one-shot `db-migrate` container using `lms_owner`.
+# Never binds HTTP ports, never starts schedulers, never holds app runtime secrets.
+# ==============================================================================
+spring:
+  main:
+    web-application-type: none
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME:taleb_saidi_prod}
+    username: ${DB_MIGRATOR_USER:${POSTGRES_OWNER_USER:lms_owner}}
+    password: ${DB_MIGRATOR_PASSWORD:${POSTGRES_PASSWORD}}
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 1
+      connection-timeout: 5000
+  jpa:
+    show-sql: false
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    clean-disabled: true
+    out-of-order: false
+  task:
+    scheduling:
+      pool:
+        size: 1
+
+app:
+  flyway:
+    mode: migrate
+    exit-after-migrate: true
+  assessment:
+    auto-submit-enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.elsaidi.TalebSaidi: INFO
+    org.flywaydb: INFO
+    org.hibernate: WARN

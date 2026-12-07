@@ -72,7 +72,13 @@ fi
 echo "== 2) Pulling release image version ${APP_VERSION}"
 compose_cmd pull "${SERVICES[@]}"
 
-echo "== 3) Rolling update one replica at a time (zero student downtime)"
+echo "== 3) Running isolated Flyway migrations as lms_owner (db-migrate job)"
+if ! compose_cmd --profile migrate run --rm db-migrate; then
+  echo "!! MIGRATION FAILED for version ${APP_VERSION}. Aborting rollout before touching ${SERVICES[*]}." >&2
+  exit 1
+fi
+
+echo "== 4) Rolling update one replica at a time (zero student downtime; runtime runs as lms_app in validate-only mode)"
 for svc in "${SERVICES[@]}"; do
   echo "   -> Updating ${svc} to ${APP_VERSION}"
   compose_cmd up -d --no-deps "$svc"
@@ -80,7 +86,7 @@ for svc in "${SERVICES[@]}"; do
 done
 
 if [ -n "$SMOKE_URL" ]; then
-  echo "== 4) Running post-deploy smoke test: ${SMOKE_URL}"
+  echo "== 5) Running post-deploy smoke test: ${SMOKE_URL}"
   curl -fsS --max-time 10 "$SMOKE_URL" >/dev/null || rollback
 fi
 

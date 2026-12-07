@@ -55,4 +55,19 @@
             <appender-ref ref="ROLLING_JSON_FILE"/>
         </root>
     </springProfile>
+
+    <springProfile name="migrate">
+        <appender name="MIGRATE_CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+                <charset>UTF-8</charset>
+                <layout class="com.elsaidi.TalebSaidi.common.observability.MaskedJsonLogLayout">
+                    <serviceName>${APP_NAME}</serviceName>
+                </layout>
+            </encoder>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="MIGRATE_CONSOLE_JSON"/>
+        </root>
+    </springProfile>
 </configuration>

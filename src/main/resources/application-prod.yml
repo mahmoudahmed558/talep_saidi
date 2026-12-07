@@ -21,6 +21,13 @@ springdoc:
   swagger-ui:
     enabled: false
 
+# Runtime replicas run as least-privilege `lms_app` (DML only) and validate Flyway schema
+# without executing DDL; migrations run strictly via the isolated `db-migrate` job (`lms_owner`).
+app:
+  flyway:
+    mode: ${APP_FLYWAY_MODE:validate-only}
+    exit-after-migrate: false
+
 logging:
   level:
     root: INFO

@@ -29,6 +29,26 @@ services:
       - internal_net
     restart: always
 
+  # One-shot Flyway migration job (PROD-CFG-05): runs ONLY during deploy via `--profile migrate`
+  # using privileged `lms_owner` credentials that are NEVER mounted into runtime app-1/app-2.
+  db-migrate:
+    image: ${APP_IMAGE:-ghcr.io/mahmoudahmed558/talep_saidi/backend}:${APP_VERSION:?APP_VERSION is required}
+    profiles: ["migrate"]
+    environment:
+      SPRING_PROFILES_ACTIVE: migrate
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-taleb_saidi_prod}
+      DB_MIGRATOR_USER: ${DB_MIGRATOR_USER:-${POSTGRES_OWNER_USER:-lms_owner}}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}}
+      JAVA_OPTS: "-XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Duser.timezone=UTC"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal_net
+    restart: "no"
+
   app-1: &prod_app
     image: ${APP_IMAGE:-ghcr.io/mahmoudahmed558/talep_saidi/backend}:${APP_VERSION:?APP_VERSION is required}
     env_file:
@@ -40,8 +60,17 @@ services:
       DB_NAME: ${DB_NAME:-taleb_saidi_prod}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      MEDIA_STORAGE_PATH: /app/data/media
+      ATTACHMENT_STORAGE_PATH: /app/data/attachments
+      ACTIVATION_CODE_EXPORT_TEMP_STORAGE_PATH: /app/data/temp-code-exports
+      # Explicitly scrub owner/migrator credentials from runtime app replicas (PROD-CFG-05)
+      POSTGRES_OWNER_USER: ""
+      POSTGRES_PASSWORD: ""
+      DB_MIGRATOR_USER: ""
+      DB_MIGRATOR_PASSWORD: ""
     volumes:
       - prod_attachments:/app/data/attachments
+      - prod_media:/app/data/media
       - prod_exports:/app/data/temp-code-exports
       - prod_applogs:/app/logs
     depends_on:
@@ -165,6 +194,7 @@ volumes:
   wal_archive:
   redisdata:
   prod_attachments:
+  prod_media:
   prod_exports:
   prod_applogs:
   promdata:
