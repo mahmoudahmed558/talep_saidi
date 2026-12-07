@@ -64,11 +64,17 @@ services:
       MEDIA_STORAGE_PATH: /app/data/media
       ATTACHMENT_STORAGE_PATH: /app/data/attachments
       ACTIVATION_CODE_EXPORT_TEMP_STORAGE_PATH: /app/data/temp-code-exports
+      # Dedicated Prometheus metrics-only scraper token via read-only Docker Secret (PROD-CFG-09)
+      PROMETHEUS_SCRAPE_TOKEN_FILE: /run/secrets/prometheus_scrape_token
+      PROMETHEUS_SCRAPE_TOKEN: ""
       # Explicitly scrub owner/migrator credentials from runtime app replicas (PROD-CFG-05)
       POSTGRES_OWNER_USER: ""
       POSTGRES_PASSWORD: ""
       DB_MIGRATOR_USER: ""
       DB_MIGRATOR_PASSWORD: ""
+    secrets:
+      - source: prometheus_scrape_token
+        target: /run/secrets/prometheus_scrape_token
     volumes:
       - prod_attachments:/app/data/attachments
       - prod_media:/app/data/media
@@ -92,8 +98,10 @@ services:
     <<: *prod_app
 
   postgres:
-    image: postgres:18.0-bookworm
+    image: postgres:18-bookworm
     container_name: taleb_prod_postgres
+    entrypoint: ["/bin/sh", "/etc/postgresql/entrypoint-wal.sh"]
+    command: ["postgres"]
     environment:
       POSTGRES_DB: ${DB_NAME:-taleb_saidi_prod}
       POSTGRES_USER: ${POSTGRES_OWNER_USER:-lms_owner}
@@ -102,6 +110,9 @@ services:
       # PostgreSQL 18+ mounts the parent directory /var/lib/postgresql (final.pdf p. 109, 111)
       - pgdata:/var/lib/postgresql
       - wal_archive:/var/lib/postgresql/wal_archive
+      - ./postgres/postgresql-wal-pitr.conf:/etc/postgresql/postgresql-wal-pitr.conf:ro
+      - ./postgres/entrypoint-wal.sh:/etc/postgresql/entrypoint-wal.sh:ro
+      - ./postgres/00-include-wal-pitr.sh:/docker-entrypoint-initdb.d/00-include-wal-pitr.sh:ro
     networks:
       - internal_net
     healthcheck:
@@ -156,6 +167,9 @@ services:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
       - promdata:/prometheus
+    secrets:
+      - source: prometheus_scrape_token
+        target: /etc/prometheus/scraper_token
     networks:
       - internal_net
     restart: always
@@ -163,10 +177,17 @@ services:
   alertmanager:
     image: prom/alertmanager:v0.27.0
     container_name: taleb_prod_alertmanager
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
     ports:
       - "127.0.0.1:9093:9093"
+    environment:
+      ALERT_WEBHOOK_URL_FILE: /run/secrets/alert_webhook_url
     volumes:
-      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml.tmpl:ro
+      - ./observability/alertmanager-entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
+    secrets:
+      - source: alert_webhook_url
+        target: /run/secrets/alert_webhook_url
     networks:
       - internal_net
       - egress_net
@@ -189,6 +210,12 @@ services:
     networks:
       - internal_net
     restart: always
+
+secrets:
+  prometheus_scrape_token:
+    file: ${PROMETHEUS_SCRAPE_TOKEN_FILE_HOST:-./secrets/prometheus_scrape_token}
+  alert_webhook_url:
+    file: ${ALERT_WEBHOOK_URL_FILE_HOST:-./secrets/alert_webhook_url}
 
 volumes:
   pgdata:

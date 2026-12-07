@@ -31,6 +31,7 @@ public class AppProperties {
     private AssessmentProperties assessment = new AssessmentProperties();
     private QuestionImportProperties questionImport = new QuestionImportProperties();
     private FlywayProperties flyway = new FlywayProperties();
+    private ObservabilityProperties observability = new ObservabilityProperties();
 
     @Getter
     @Setter
@@ -384,5 +385,29 @@ public class AppProperties {
          * (enabled in {@code application-migrate.yml} for one-shot {@code db-migrate} jobs).
          */
         private boolean exitAfterMigrate = false;
+    }
+
+    @Getter
+    @Setter
+    public static class ObservabilityProperties {
+        /**
+         * Dedicated bearer token for Prometheus scraping of {@code /actuator/prometheus} (PROD-CFG-09).
+         * Prefer {@link #prometheusScrapeTokenFile} backed by a read-only Docker Secret in production.
+         */
+        private String prometheusScrapeToken = "";
+
+        /**
+         * Path to a read-only secret file (e.g. {@code /run/secrets/prometheus_scrape_token}) containing
+         * the Prometheus scraper bearer token. Reloaded dynamically on file modification for zero-downtime rotation.
+         */
+        private String prometheusScrapeTokenFile = "";
+
+        @Override
+        public String toString() {
+            return "ObservabilityProperties{"
+                    + "prometheusScrapeToken='[REDACTED]'"
+                    + ", prometheusScrapeTokenFile='" + (prometheusScrapeTokenFile == null || prometheusScrapeTokenFile.isBlank() ? "" : "[CONFIGURED]") + '\''
+                    + '}';
+        }
     }
 }

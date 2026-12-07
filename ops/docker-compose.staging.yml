@@ -64,11 +64,17 @@ services:
       MEDIA_STORAGE_PATH: /app/data/media
       ATTACHMENT_STORAGE_PATH: /app/data/attachments
       ACTIVATION_CODE_EXPORT_TEMP_STORAGE_PATH: /app/data/temp-code-exports
+      # Dedicated Prometheus metrics-only scraper token via read-only Docker Secret (PROD-CFG-09)
+      PROMETHEUS_SCRAPE_TOKEN_FILE: /run/secrets/prometheus_scrape_token
+      PROMETHEUS_SCRAPE_TOKEN: ""
       # Explicitly scrub owner/migrator credentials from runtime staging replicas (PROD-CFG-05)
       POSTGRES_OWNER_USER: ""
       POSTGRES_PASSWORD: ""
       DB_MIGRATOR_USER: ""
       DB_MIGRATOR_PASSWORD: ""
+    secrets:
+      - source: prometheus_scrape_token
+        target: /run/secrets/prometheus_scrape_token
     volumes:
       - staging_attachments:/app/data/attachments
       - staging_media:/app/data/media
@@ -90,7 +96,7 @@ services:
     <<: *staging_app
 
   postgres:
-    image: postgres:18.0-bookworm
+    image: postgres:18-bookworm
     container_name: taleb_staging_postgres
     environment:
       POSTGRES_DB: ${DB_NAME:-taleb_saidi_staging}
@@ -144,6 +150,9 @@ services:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
       - staging_promdata:/prometheus
+    secrets:
+      - source: prometheus_scrape_token
+        target: /etc/prometheus/scraper_token
     networks:
       - internal_net
     restart: always
@@ -164,6 +173,10 @@ services:
     networks:
       - internal_net
     restart: always
+
+secrets:
+  prometheus_scrape_token:
+    file: ${PROMETHEUS_SCRAPE_TOKEN_FILE_HOST:-./secrets/prometheus_scrape_token}
 
 volumes:
   staging_pgdata:

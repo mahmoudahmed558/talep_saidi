@@ -1,6 +1,12 @@
 # ==============================================================================
-# Taleb Saidi LMS — Alertmanager Routing Configuration (OPS-008)
-# P1 wakes on-call immediately; P2 routes to standard engineering channel.
+# Taleb Saidi LMS — Alertmanager Routing Template (OPS-008, PROD-CFG-09)
+# IMPORTANT:
+#   Alertmanager does NOT expand shell ${VAR:-default} syntax natively.
+#   This template is rendered safely at container startup by
+#   `ops/observability/alertmanager-entrypoint.sh` into /tmp/alertmanager.generated.yml
+#   (mode 0600) from Docker Secret /run/secrets/alert_webhook_url (or ALERT_WEBHOOK_URL),
+#   then validated via `amtool check-config` before Alertmanager starts.
+#   P1 wakes on-call immediately; P2 routes to standard engineering channel.
 # ==============================================================================
 global:
   resolve_timeout: 5m
@@ -12,8 +18,8 @@ route:
   repeat_interval: 2h
   receiver: "ops-channel-webhook"
   routes:
-    - match:
-        severity: P1
+    - matchers:
+        - severity="P1"
       receiver: "oncall-urgent-webhook"
       group_wait: 5s
       repeat_interval: 30m
@@ -21,9 +27,9 @@ route:
 receivers:
   - name: "oncall-urgent-webhook"
     webhook_configs:
-      - url: "${ALERT_WEBHOOK_URL:-http://localhost:9999/alerts/urgent}"
+      - url: "__ALERT_URGENT_WEBHOOK_URL__"
         send_resolved: true
   - name: "ops-channel-webhook"
     webhook_configs:
-      - url: "${ALERT_WEBHOOK_URL:-http://localhost:9999/alerts/ops}"
+      - url: "__ALERT_OPS_WEBHOOK_URL__"
         send_resolved: true

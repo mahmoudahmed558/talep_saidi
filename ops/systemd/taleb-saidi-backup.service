@@ -1,5 +1,5 @@
 [Unit]
-Description=Taleb Saidi LMS Encrypted Daily PostgreSQL Backup (OPS-009)
+Description=Taleb Saidi LMS Encrypted PostgreSQL (Logical + PITR Base/WAL) & Media Backup (OPS-009, PROD-CFG-10)
 After=docker.service network-online.target
 Wants=network-online.target
 
@@ -7,6 +7,10 @@ Wants=network-online.target
 Type=oneshot
 User=root
 EnvironmentFile=/opt/taleb-saidi/.env
+Environment=BACKUP_MODE=docker
+Environment=PG_CONTAINER=taleb_prod_postgres
+Environment=INCLUDE_BASEBACKUP=true
+Environment=INCLUDE_MEDIA_BACKUP=true
 ExecStart=/usr/bin/flock -n /var/lock/taleb-saidi-backup.lock /opt/taleb-saidi/ops/scripts/backup.sh
 StandardOutput=journal
 StandardError=journal

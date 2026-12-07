@@ -6,8 +6,11 @@ import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -185,7 +188,10 @@ public class ProdSecurityBootValidator implements InitializingBean {
         // 5. Production CORS strict HTTPS origin enforcement (PROD-CFG-11)
         validateProductionCors(props.getCors(), violations);
 
-        // 6. Optional feature-gated external services (validated ONLY when explicitly enabled/configured)
+        // 6. Dedicated Prometheus scraper token (PROD-CFG-09)
+        validatePrometheusScraperToken(props.getObservability(), seenSecretFingerprints, violations);
+
+        // 7. Optional feature-gated external services (validated ONLY when explicitly enabled/configured)
         validateOptionalExternalFeatures(props, violations);
 
         return violations;
@@ -346,6 +352,35 @@ public class ProdSecurityBootValidator implements InitializingBean {
         if (validCount == 0 && violations.stream().noneMatch(v -> v.contains("CORS_ALLOWED_ORIGINS"))) {
             violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) must contain at least one valid HTTPS production origin");
         }
+    }
+
+    private void validatePrometheusScraperToken(
+            AppProperties.ObservabilityProperties obs,
+            Map<String, String> seenFingerprints,
+            List<String> violations) {
+        String label = "app.observability.prometheus-scrape-token (PROMETHEUS_SCRAPE_TOKEN / PROMETHEUS_SCRAPE_TOKEN_FILE)";
+        if (obs == null) {
+            violations.add(label + " must be configured in prod");
+            return;
+        }
+        String filePath = obs.getPrometheusScrapeTokenFile();
+        String effectiveToken = null;
+        if (!isBlank(filePath)) {
+            Path p = Path.of(filePath.trim());
+            if (!Files.isRegularFile(p) || !Files.isReadable(p)) {
+                violations.add(label + " file does not exist or is not readable");
+                return;
+            }
+            try {
+                effectiveToken = Files.readString(p, StandardCharsets.UTF_8).trim();
+            } catch (IOException ex) {
+                violations.add(label + " file could not be read");
+                return;
+            }
+        } else {
+            effectiveToken = obs.getPrometheusScrapeToken();
+        }
+        validateCoreUtf8Secret(label, effectiveToken, seenFingerprints, violations);
     }
 
     private void validateOptionalExternalFeatures(AppProperties props, List<String> violations) {

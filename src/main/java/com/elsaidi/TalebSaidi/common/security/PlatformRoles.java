@@ -12,6 +12,11 @@ public final class PlatformRoles {
     public static final String MODERATOR = "MODERATOR";
     public static final String STUDENT = "STUDENT";
     public static final String PARENT = "PARENT";
+    /**
+     * Dedicated non-human service identity granted strictly read-only access to {@code /actuator/prometheus}
+     * (PROD-CFG-09). Never shares credentials with {@link #SUPER_ADMIN} or interactive JWT sessions.
+     */
+    public static final String METRICS_SCRAPER = "METRICS_SCRAPER";
 
     private PlatformRoles() {
     }

@@ -214,3 +214,6 @@ app:
   flyway:
     mode: ${APP_FLYWAY_MODE:migrate}
     exit-after-migrate: ${APP_FLYWAY_EXIT_AFTER_MIGRATE:false}
+  observability:
+    prometheus-scrape-token: ${PROMETHEUS_SCRAPE_TOKEN:}
+    prometheus-scrape-token-file: ${PROMETHEUS_SCRAPE_TOKEN_FILE:}

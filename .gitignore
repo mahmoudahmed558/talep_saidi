@@ -53,3 +53,7 @@ docs/qa/**/evidence/frontend/browser/screenshots/
 # Local isolated dev PostgreSQL cluster & demo attachments
 .local-dev/
 data/
+
+# Host-mounted Docker Secrets (PROD-CFG-09 — NEVER commit real secret files)
+ops/secrets/*
+!ops/secrets/README.md

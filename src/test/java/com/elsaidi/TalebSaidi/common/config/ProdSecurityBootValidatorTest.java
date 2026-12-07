@@ -7,6 +7,8 @@ import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAut
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 
@@ -46,6 +48,7 @@ class ProdSecurityBootValidatorTest {
         props.getEnrollment().setActivationCodeHmacSecret("ActCodeHmacSec_2wE4!rT6#yU8$iO0%pA3^sD5&fG7*hJ9");
         props.getEnrollment().setExportEncryptionSecret("ExportAes256Key_5mN7!bV9#cX1$zL3%kJ6^hG8&fD2*sA4");
         props.getAttachment().setHmacSecret("AttachDlHmacSec_9qA1!wS3#eD5$rF7%tG9^yH2&uJ4*iK6");
+        props.getObservability().setPrometheusScrapeToken("PromScrapeSvcTok_8mN4!bV6#cX2$zL9%kJ1^hG5&fD3*sA7");
 
         // Optional external services disabled/auto by default — must NOT block prod boot
         props.getRateLimit().setCaptchaEnabled(false);
@@ -70,6 +73,7 @@ class ProdSecurityBootValidatorTest {
     void defaultDevSecrets_allRejectedInProd() {
         AppProperties props = new AppProperties();
         props.getCors().setAllowedOrigins(List.of("https://app.talebsaidi.com"));
+        props.getObservability().setPrometheusScrapeToken("PromScrapeSvcTok_8mN4!bV6#cX2$zL9%kJ1^hG5&fD3*sA7");
         props.getSecurity().getJwt().setSecret(
                 "dGFsZWJfc2FpZGlfZGV2X3NlY3JldF9rZXlfZm9yX2p3dF90b2tlbl9nZW5lcmF0aW9uXzIwMjY=");
         props.getOtp().setProvider("http");
@@ -275,6 +279,48 @@ class ProdSecurityBootValidatorTest {
     }
 
     @Test
+    @DisplayName("Positive & Negative (PROD-CFG-09): Prometheus scraper token file/value validation and reuse rejection")
+    void prometheusScraperTokenValidation_supportsSecretFileAndRejectsWeakOrReused() throws Exception {
+        ProdSecurityBootValidator validator = new ProdSecurityBootValidator(validProdProperties());
+
+        // 1. Missing token and file -> FAIL
+        AppProperties missing = validProdProperties();
+        missing.getObservability().setPrometheusScrapeToken("");
+        missing.getObservability().setPrometheusScrapeTokenFile("");
+        assertThat(validator.collectViolations(missing))
+                .anyMatch(v -> v.contains("PROMETHEUS_SCRAPE_TOKEN"));
+
+        // 2. Non-existent secret file -> FAIL
+        AppProperties badFile = validProdProperties();
+        badFile.getObservability().setPrometheusScrapeToken("");
+        badFile.getObservability().setPrometheusScrapeTokenFile("/nonexistent/prometheus_scrape_token");
+        assertThat(validator.collectViolations(badFile))
+                .anyMatch(v -> v.contains("file does not exist"));
+
+        // 3. Reused secret (same as MEDIA_HMAC_SECRET) -> FAIL without leaking value
+        AppProperties reused = validProdProperties();
+        String mediaSec = reused.getMedia().getHmacSecret();
+        reused.getObservability().setPrometheusScrapeToken(mediaSec);
+        assertThatThrownBy(() -> validator.validate(reused))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Secret reuse detected")
+                .hasMessageContaining("PROMETHEUS_SCRAPE_TOKEN")
+                .hasMessageNotContaining(mediaSec);
+
+        // 4. Valid Docker Secret file -> PASS
+        Path secretFile = Files.createTempFile("prom-scraper-valid-", ".secret");
+        try {
+            Files.writeString(secretFile, "PromFileSecret_1qW2!eR3#tY4$uI5%oP6^aS7&dF8*gH9\n", StandardCharsets.UTF_8);
+            AppProperties fromFile = validProdProperties();
+            fromFile.getObservability().setPrometheusScrapeToken("");
+            fromFile.getObservability().setPrometheusScrapeTokenFile(secretFile.toAbsolutePath().toString());
+            assertThat(validator.collectViolations(fromFile)).isEmpty();
+        } finally {
+            Files.deleteIfExists(secretFile);
+        }
+    }
+
+    @Test
     @DisplayName("Spring Boot profile activation: active in 'prod', bypassed in 'local' and 'prod,migrate'")
     void springProfileActivation_behavesAsDesigned() {
         ApplicationContextRunner baseRunner = new ApplicationContextRunner()
@@ -312,7 +358,8 @@ class ProdSecurityBootValidatorTest {
                 "app.media.hmac-secret=" + valid.getMedia().getHmacSecret(),
                 "app.enrollment.activation-code-hmac-secret=" + valid.getEnrollment().getActivationCodeHmacSecret(),
                 "app.enrollment.export-encryption-secret=" + valid.getEnrollment().getExportEncryptionSecret(),
-                "app.attachment.hmac-secret=" + valid.getAttachment().getHmacSecret()
+                "app.attachment.hmac-secret=" + valid.getAttachment().getHmacSecret(),
+                "app.observability.prometheus-scrape-token=" + valid.getObservability().getPrometheusScrapeToken()
         ).run(ctx -> {
             assertThat(ctx).hasNotFailed();
             assertThat(ctx).hasSingleBean(ProdSecurityBootValidator.class);

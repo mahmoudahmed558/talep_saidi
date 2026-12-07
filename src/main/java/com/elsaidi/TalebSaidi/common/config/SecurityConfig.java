@@ -7,6 +7,7 @@ import com.elsaidi.TalebSaidi.common.security.CaptchaVerifier;
 import com.elsaidi.TalebSaidi.common.security.CorrelationIdFilter;
 import com.elsaidi.TalebSaidi.common.security.JsonSecurityErrorHandler;
 import com.elsaidi.TalebSaidi.common.security.PlatformRoles;
+import com.elsaidi.TalebSaidi.common.security.PrometheusScrapeAuthenticationFilter;
 import com.elsaidi.TalebSaidi.common.security.RateLimitStore;
 import com.elsaidi.TalebSaidi.common.security.TeacherScopeFilter;
 import com.elsaidi.TalebSaidi.common.security.TeacherScopeResolver;
@@ -64,6 +65,7 @@ public class SecurityConfig {
             // Filters are intentionally NOT Spring beans to avoid double registration as servlet filters.
             CorrelationIdFilter correlationIdFilter = new CorrelationIdFilter();
             AuthRateLimitFilter rateLimitFilter = new AuthRateLimitFilter(rateLimitStore, captchaVerifier, appProperties);
+            PrometheusScrapeAuthenticationFilter prometheusScrapeFilter = new PrometheusScrapeAuthenticationFilter(appProperties);
             BearerTokenAuthenticationFilter bearerFilter = new BearerTokenAuthenticationFilter(accessTokenAuthenticator);
             TeacherScopeFilter teacherScopeFilter = new TeacherScopeFilter(teacherScopeResolver);
             return http
@@ -74,7 +76,8 @@ public class SecurityConfig {
                             .authenticationEntryPoint(errorHandler)
                             .accessDeniedHandler(errorHandler))
                     .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
-                    .addFilterBefore(rateLimitFilter, BearerTokenAuthenticationFilter.class)
+                    .addFilterBefore(prometheusScrapeFilter, BearerTokenAuthenticationFilter.class)
+                    .addFilterBefore(rateLimitFilter, PrometheusScrapeAuthenticationFilter.class)
                     .addFilterBefore(correlationIdFilter, AuthRateLimitFilter.class)
                     .addFilterAfter(teacherScopeFilter, BearerTokenAuthenticationFilter.class)
                     .authorizeHttpRequests(auth -> auth
@@ -97,7 +100,9 @@ public class SecurityConfig {
                                     "/swagger-ui.html",
                                     "/v3/api-docs/**"
                             ).permitAll()
-                            // Restrict non-health actuator endpoints (metrics/info) to SUPER_ADMIN (ID-014)
+                            // Dedicated metrics-only service identity for Prometheus scraping (PROD-CFG-09)
+                            .requestMatchers("/actuator/prometheus").hasRole(PlatformRoles.METRICS_SCRAPER)
+                            // Restrict other non-health actuator endpoints (metrics/info) to SUPER_ADMIN (ID-014)
                             .requestMatchers("/actuator/**").hasRole(PlatformRoles.SUPER_ADMIN)
                             // Strict RBAC route namespaces (ID-011): SUPER_ADMIN separated from SUPPORT
                             .requestMatchers("/api/v1/admin/**").hasRole(PlatformRoles.SUPER_ADMIN)
