@@ -95,6 +95,67 @@ class SensitiveLogAndObservabilityUnitTest {
     }
 
     @Test
+    @DisplayName("PROD-CFG-12: MaskedJsonLogLayout redacts raw 3-segment JWT, OTP, password, and Egyptian phones on stdout NDJSON")
+    void maskedJsonLogLayout_redactsRawJwtOtpPasswordAndAllEgyptianPhoneFormats() throws Exception {
+        LoggerContext ctx = (LoggerContext) LoggerFactory.getILoggerFactory();
+        Logger logger = ctx.getLogger("com.elsaidi.TalebSaidi.ProdLoggingAudit");
+
+        String rawJwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwicm9sZSI6IlNUVURFTlQifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5-";
+        String msg = "Auth event rawJwt=" + rawJwt
+                + " otp=918273 json={\"otp\":445566,\"password\":\"MyProdPass#99\",\"apiKey\":\"live-key-778899\"} "
+                + "phones=01099887766, +201555443322, 00201112223344";
+
+        LoggingEvent event = new LoggingEvent(
+                Logger.class.getName(),
+                logger,
+                Level.INFO,
+                msg,
+                null,
+                null);
+        event.setTimeStamp(System.currentTimeMillis());
+        event.setMDCPropertyMap(Map.of("correlationId", "corr-wave-c3-001"));
+
+        MaskedJsonLogLayout layout = new MaskedJsonLogLayout();
+        layout.setServiceName("TalebSaidi");
+        layout.start();
+
+        String line = layout.doLayout(event);
+        assertThat(line).endsWith("\n");
+        assertThat(line.trim()).doesNotContain("\n");
+
+        JsonNode json = objectMapper.readTree(line);
+        String sanitized = json.get("message").asText();
+        assertThat(sanitized).contains("[JWT_REDACTED]");
+        assertThat(sanitized).doesNotContain(rawJwt);
+        assertThat(sanitized).doesNotContain("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9");
+        assertThat(sanitized).doesNotContain("918273");
+        assertThat(sanitized).doesNotContain("445566");
+        assertThat(sanitized).doesNotContain("MyProdPass#99");
+        assertThat(sanitized).doesNotContain("live-key-778899");
+        assertThat(sanitized).doesNotContain("01099887766");
+        assertThat(sanitized).doesNotContain("201555443322");
+        assertThat(sanitized).doesNotContain("00201112223344");
+        assertThat(sanitized).contains("010****7766");
+        assertThat(sanitized).contains("015****3322");
+        assertThat(sanitized).contains("011****3344");
+    }
+
+    @Test
+    @DisplayName("PROD-CFG-12: logback-spring.xml writes stdout-only NDJSON in staging,prod,migrate with zero file appenders")
+    void logbackSpringXml_usesStdoutOnlyNdjsonWithoutSharedFileAppender() throws Exception {
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream("logback-spring.xml")) {
+            assertThat(is).as("logback-spring.xml must exist on classpath").isNotNull();
+            String xml = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(xml).contains("name=\"staging,prod,migrate\"");
+            assertThat(xml).contains("CONSOLE_JSON");
+            assertThat(xml).contains("MaskedJsonLogLayout");
+            assertThat(xml).doesNotContain("RollingFileAppender");
+            assertThat(xml).doesNotContain("ROLLING_JSON_FILE");
+            assertThat(xml).doesNotContain("converterClass=");
+        }
+    }
+
+    @Test
     @DisplayName("OPS-008: ObservabilityErrorTracker groups UUID routes into one fingerprint and delivers real webhook alert")
     void observabilityErrorTracker_groupsExceptionsAndDeliversWebhookAlert() throws Exception {
         BlockingQueue<String> receivedPayloads = new LinkedBlockingQueue<>();

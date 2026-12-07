@@ -1,16 +1,25 @@
 # ==============================================================================
-# Taleb Saidi LMS — Production Docker Compose Stack (OPS-003, OPS-008)
+# Taleb Saidi LMS — Production Docker Compose Stack (OPS-003, OPS-008, PROD-CFG-12)
 # Reference: final.pdf pp. 109-111, 115-118
 # Rules:
 #   - Two stateless Spring Boot replicas (app-1, app-2) for rolling zero-downtime deploy
+#   - Structured NDJSON on stdout with bounded Docker json-file rotation (zero shared log file race)
 #   - PostgreSQL 18 (/var/lib/postgresql parent mount) & Redis 7 isolated on internal_net
 #   - Zero external host port bindings for PostgreSQL (5432), Redis (6379), or App (8080)
 #   - Prometheus, Alertmanager, and Grafana bound strictly to 127.0.0.1 (SSH tunnel only)
 # ==============================================================================
+x-default-logging: &default_logging
+  driver: "json-file"
+  options:
+    max-size: "50m"
+    max-file: "10"
+    compress: "true"
+
 services:
   nginx:
     image: nginx:1.27.3-alpine
     container_name: taleb_prod_nginx
+    logging: *default_logging
     ports:
       - "80:80"
       - "443:443"
@@ -35,6 +44,7 @@ services:
   db-migrate:
     image: ${APP_IMAGE:-ghcr.io/mahmoudahmed558/talep_saidi/backend}:${APP_VERSION:?APP_VERSION is required}
     profiles: ["migrate"]
+    logging: *default_logging
     environment:
       SPRING_PROFILES_ACTIVE: migrate
       DB_HOST: postgres
@@ -52,6 +62,7 @@ services:
 
   app-1: &prod_app
     image: ${APP_IMAGE:-ghcr.io/mahmoudahmed558/talep_saidi/backend}:${APP_VERSION:?APP_VERSION is required}
+    logging: *default_logging
     env_file:
       - ${ENV_FILE:-../.env}
     environment:
@@ -79,7 +90,6 @@ services:
       - prod_attachments:/app/data/attachments
       - prod_media:/app/data/media
       - prod_exports:/app/data/temp-code-exports
-      - prod_applogs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,6 +110,7 @@ services:
   postgres:
     image: postgres:18-bookworm
     container_name: taleb_prod_postgres
+    logging: *default_logging
     entrypoint: ["/bin/sh", "/etc/postgresql/entrypoint-wal.sh"]
     command: ["postgres"]
     environment:
@@ -129,6 +140,7 @@ services:
   redis:
     image: redis:7.4-alpine
     container_name: taleb_prod_redis
+    logging: *default_logging
     command:
       - "redis-server"
       - "--appendonly"
@@ -157,6 +169,7 @@ services:
   prometheus:
     image: prom/prometheus:v2.55.1
     container_name: taleb_prod_prometheus
+    logging: *default_logging
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
@@ -177,6 +190,7 @@ services:
   alertmanager:
     image: prom/alertmanager:v0.27.0
     container_name: taleb_prod_alertmanager
+    logging: *default_logging
     entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
     ports:
       - "127.0.0.1:9093:9093"
@@ -196,6 +210,7 @@ services:
   grafana:
     image: grafana/grafana:11.3.1
     container_name: taleb_prod_grafana
+    logging: *default_logging
     ports:
       - "127.0.0.1:3001:3000"
     environment:
@@ -224,7 +239,6 @@ volumes:
   prod_attachments:
   prod_media:
   prod_exports:
-  prod_applogs:
   promdata:
   grafanadata:
 

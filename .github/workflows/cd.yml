@@ -19,6 +19,7 @@ on:
   workflow_run:
     workflows: ["CI Pipeline"]
     types: [completed]
+    # Strictly main only — pushing to release/** NEVER triggers automatic CD or Production deploys (PROD-CFG-12)
     branches: [main]
 
 permissions:
@@ -27,31 +28,74 @@ permissions:
   security-events: write
 
 jobs:
-  build-scan-and-publish-image:
-    name: Build Non-Root Image, Trivy Scan & Generate SBOM (OPS-001, OPS-005, OPS-014)
+  build-scan-and-publish-images:
+    name: Build Backend & Frontend Images (Same Git SHA), Trivy Scan & SBOM (OPS-001, OPS-005, OPS-014, PROD-CFG-12)
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.sha_tag }}
+      git_sha: ${{ steps.meta.outputs.git_sha }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Compute Traceable Image Tag
+      - name: Compute Traceable Image Tag & Full Git SHA
         id: meta
-        run: echo "sha_tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-
-      - name: Build Backend Multi-Stage Non-Root Image
         run: |
-          docker build -f Dockerfile -t ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }} .
+          echo "sha_tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          echo "git_sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
-      - name: Verify Container Runs as Non-Root UID 10001 (OPS-001 DoD)
+      - name: Set up Node.js 22 & Build Production Frontend Dist (frontend/dist)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Frontend Typecheck, Vitest & Production Vite Build
+        working-directory: frontend
         run: |
-          IMG_USER="$(docker image inspect ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }} --format '{{.Config.User}}')"
-          echo "Observed container user: ${IMG_USER}"
-          test "${IMG_USER}" = "10001:10001"
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          test -f dist/index.html
 
-      - name: Trivy Container Vulnerability Scan (Pinned Action — OPS-014)
+      - name: Upload Frontend Dist Bundle Artifact (Matching Git SHA)
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-${{ steps.meta.outputs.sha_tag }}
+          path: frontend/dist/
+          retention-days: 30
+
+      - name: Build Backend Multi-Stage Non-Root Image (Pinned to Git SHA)
+        run: |
+          docker build -f Dockerfile \
+            --label "org.opencontainers.image.revision=${{ steps.meta.outputs.git_sha }}" \
+            -t ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }} .
+
+      - name: Build Frontend Multi-Stage Non-Root SPA Image (Pinned to Same Git SHA)
+        run: |
+          docker build -f frontend/Dockerfile \
+            --label "org.opencontainers.image.revision=${{ steps.meta.outputs.git_sha }}" \
+            -t ghcr.io/${{ github.repository }}/frontend:${{ steps.meta.outputs.sha_tag }} frontend
+
+      - name: Verify Non-Root Users & Exact Git SHA Parity Across Backend & Frontend Images
+        run: |
+          BE_IMG="ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }}"
+          FE_IMG="ghcr.io/${{ github.repository }}/frontend:${{ steps.meta.outputs.sha_tag }}"
+          BE_USER="$(docker image inspect "${BE_IMG}" --format '{{.Config.User}}')"
+          FE_USER="$(docker image inspect "${FE_IMG}" --format '{{.Config.User}}')"
+          BE_REV="$(docker image inspect "${BE_IMG}" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+          FE_REV="$(docker image inspect "${FE_IMG}" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+          echo "Backend: user=${BE_USER} rev=${BE_REV}"
+          echo "Frontend: user=${FE_USER} rev=${FE_REV}"
+          test "${BE_USER}" = "10001:10001"
+          test "${FE_USER}" = "101"
+          test "${BE_REV}" = "${{ steps.meta.outputs.git_sha }}"
+          test "${FE_REV}" = "${{ steps.meta.outputs.git_sha }}"
+
+      - name: Trivy Scan — Backend Image (OPS-014)
         uses: aquasecurity/trivy-action@0.28.0
         with:
           image-ref: ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }}
@@ -60,12 +104,28 @@ jobs:
           ignore-unfixed: true
           severity: CRITICAL,HIGH
 
-      - name: Generate SPDX SBOM Artifact (OPS-014)
+      - name: Trivy Scan — Frontend Image (OPS-014)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/${{ github.repository }}/frontend:${{ steps.meta.outputs.sha_tag }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Generate Backend SPDX SBOM Artifact (OPS-014)
         uses: anchore/sbom-action@v0.17.2
         with:
           image: ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }}
           format: spdx-json
           output-file: backend-sbom.spdx.json
+
+      - name: Generate Frontend SPDX SBOM Artifact (OPS-014)
+        uses: anchore/sbom-action@v0.17.2
+        with:
+          image: ghcr.io/${{ github.repository }}/frontend:${{ steps.meta.outputs.sha_tag }}
+          format: spdx-json
+          output-file: frontend-sbom.spdx.json
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -74,42 +134,54 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push Verified Image
+      - name: Push Verified Backend & Frontend Images (Identical SHA Tag)
         run: |
           docker push ghcr.io/${{ github.repository }}/backend:${{ steps.meta.outputs.sha_tag }}
+          docker push ghcr.io/${{ github.repository }}/frontend:${{ steps.meta.outputs.sha_tag }}
 
   deploy-staging:
-    name: Auto-Deploy to Staging & Smoke Verify (OPS-004, OPS-005)
-    needs: build-scan-and-publish-image
+    name: Deploy to Staging & Smoke Verify (OPS-004, OPS-005)
+    needs: build-scan-and-publish-images
     environment: staging
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Deployment Scripts
         uses: actions/checkout@v4
 
-      - name: Validate Staging Compose & Nginx Configuration
+      - name: Validate Staging Compose Topology & Secrets Wiring
         run: |
-          APP_VERSION="${{ needs.build-scan-and-publish-image.outputs.image_tag }}" \
+          mkdir -p /tmp/cd-staging-secrets
+          printf 'ci-validate-placeholder-token-1234567890' > /tmp/cd-staging-secrets/prometheus_scrape_token
+          APP_VERSION="${{ needs.build-scan-and-publish-images.outputs.image_tag }}" \
           POSTGRES_PASSWORD="staging-config-check" \
           REDIS_PASSWORD="staging-config-check" \
           GRAFANA_ADMIN_PASSWORD="staging-config-check" \
+          PROMETHEUS_SCRAPE_TOKEN_FILE_HOST="/tmp/cd-staging-secrets/prometheus_scrape_token" \
           ENV_FILE="../.env.example" \
-          docker compose -f ops/docker-compose.staging.yml config -q
+          docker compose -f ops/docker-compose.staging.yml --profile migrate config -q
+
+      - name: Download Matching Frontend Dist Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist-${{ needs.build-scan-and-publish-images.outputs.image_tag }}
+          path: frontend/dist
 
       - name: Deploy to Staging Host (when STAGING_SSH_HOST is configured)
         env:
           STAGING_HOST: ${{ secrets.STAGING_SSH_HOST }}
-          IMAGE_TAG: ${{ needs.build-scan-and-publish-image.outputs.image_tag }}
+          IMAGE_TAG: ${{ needs.build-scan-and-publish-images.outputs.image_tag }}
         run: |
           if [ -z "${STAGING_HOST}" ]; then
-            echo "Staging SSH secrets not configured yet; validated Compose & image ${IMAGE_TAG} ready for Staging."
+            echo "Staging SSH secrets not configured yet; validated Compose, backend/frontend images & frontend/dist for ${IMAGE_TAG}."
             exit 0
           fi
-          echo "Deploying ${IMAGE_TAG} to Staging via ops/scripts/deploy.sh..."
+          echo "Deploying backend + frontend release ${IMAGE_TAG} to Staging via ops/scripts/deploy.sh..."
 
   deploy-production:
-    name: Manual-Approval Rolling Production Deploy & Rollback Guard (OPS-005)
-    needs: [build-scan-and-publish-image, deploy-staging]
+    name: Manual-Approval Rolling Production Deploy & Rollback Guard (OPS-005, PROD-CFG-12)
+    needs: [build-scan-and-publish-images, deploy-staging]
+    # Strict manual dispatch + GitHub 'production' environment manual reviewer approval required;
+    # NEVER auto-triggered from push or release/** branches.
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.environment == 'production' }}
     environment: production
     runs-on: ubuntu-latest
@@ -119,21 +191,32 @@ jobs:
 
       - name: Validate Production Compose Topology (No Public DB/Redis Ports)
         run: |
-          APP_VERSION="${{ needs.build-scan-and-publish-image.outputs.image_tag }}" \
+          mkdir -p /tmp/cd-prod-secrets
+          printf 'ci-validate-placeholder-token-1234567890' > /tmp/cd-prod-secrets/prometheus_scrape_token
+          printf 'https://hooks.invalid/validate' > /tmp/cd-prod-secrets/alert_webhook_url
+          APP_VERSION="${{ needs.build-scan-and-publish-images.outputs.image_tag }}" \
           POSTGRES_PASSWORD="prod-config-check" \
           REDIS_PASSWORD="prod-config-check" \
           GRAFANA_ADMIN_PASSWORD="prod-config-check" \
+          PROMETHEUS_SCRAPE_TOKEN_FILE_HOST="/tmp/cd-prod-secrets/prometheus_scrape_token" \
+          ALERT_WEBHOOK_URL_FILE_HOST="/tmp/cd-prod-secrets/alert_webhook_url" \
           ENV_FILE="../.env.example" \
-          docker compose -f ops/docker-compose.prod.yml config -q
+          docker compose -f ops/docker-compose.prod.yml --profile migrate config -q
+
+      - name: Download Matching Frontend Dist Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist-${{ needs.build-scan-and-publish-images.outputs.image_tag }}
+          path: frontend/dist
 
       - name: Execute Rolling Deployment with Auto-Rollback
         env:
           PROD_HOST: ${{ secrets.PROD_SSH_HOST }}
-          IMAGE_TAG: ${{ needs.build-scan-and-publish-image.outputs.image_tag }}
+          IMAGE_TAG: ${{ needs.build-scan-and-publish-images.outputs.image_tag }}
           EMERGENCY_HOTFIX_APPROVED: ${{ inputs.emergency_hotfix }}
         run: |
           if [ -z "${PROD_HOST}" ]; then
-            echo "Production SSH secrets not configured yet; validated release ${IMAGE_TAG}."
+            echo "Production SSH secrets not configured yet; validated release ${IMAGE_TAG} (backend + frontend/dist)."
             exit 0
           fi
           echo "Rolling out ${IMAGE_TAG} to Production via ops/scripts/deploy.sh..."

@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Taleb Saidi LMS — Logback Configuration (OPS-007, final.pdf p. 108, 116)
+  Taleb Saidi LMS — Logback Configuration (OPS-007, PROD-CFG-12, final.pdf p. 108, 116)
   - Local / Test profiles: readable console output with [cid=...] and %maskedMsg PII/secret redaction
-  - Staging / Prod profiles: single-line structured NDJSON (MaskedJsonLogLayout) + 30-day rolling retention
+  - Staging / Prod / Migrate profiles: single-line structured NDJSON (MaskedJsonLogLayout) strictly on stdout.
+    Docker's json-file logging driver handles bounded per-container rotation (max-size=50m, max-file=10, compress=true),
+    eliminating multi-replica file rollover races between app-1 and app-2.
 -->
 <configuration scan="false">
     <conversionRule conversionWord="maskedMsg"
-                    converterClass="com.elsaidi.TalebSaidi.common.observability.MaskedMessageConverter"/>
+                    class="com.elsaidi.TalebSaidi.common.observability.MaskedMessageConverter"/>
 
     <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="TalebSaidi"/>
-    <property name="LOG_DIR" value="${LOG_PATH:-./logs}"/>
 
     <springProfile name="local,test,default">
         <appender name="CONSOLE_READABLE" class="ch.qos.logback.core.ConsoleAppender">
@@ -24,24 +25,8 @@
         </root>
     </springProfile>
 
-    <springProfile name="staging,prod">
+    <springProfile name="staging,prod,migrate">
         <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
-            <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
-                <charset>UTF-8</charset>
-                <layout class="com.elsaidi.TalebSaidi.common.observability.MaskedJsonLogLayout">
-                    <serviceName>${APP_NAME}</serviceName>
-                </layout>
-            </encoder>
-        </appender>
-
-        <appender name="ROLLING_JSON_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
-            <file>${LOG_DIR}/taleb-saidi.json.log</file>
-            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-                <fileNamePattern>${LOG_DIR}/archive/taleb-saidi.%d{yyyy-MM-dd}.%i.json.log.gz</fileNamePattern>
-                <maxFileSize>50MB</maxFileSize>
-                <maxHistory>30</maxHistory>
-                <totalSizeCap>2GB</totalSizeCap>
-            </rollingPolicy>
             <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
                 <charset>UTF-8</charset>
                 <layout class="com.elsaidi.TalebSaidi.common.observability.MaskedJsonLogLayout">
@@ -52,22 +37,6 @@
 
         <root level="INFO">
             <appender-ref ref="CONSOLE_JSON"/>
-            <appender-ref ref="ROLLING_JSON_FILE"/>
-        </root>
-    </springProfile>
-
-    <springProfile name="migrate">
-        <appender name="MIGRATE_CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
-            <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
-                <charset>UTF-8</charset>
-                <layout class="com.elsaidi.TalebSaidi.common.observability.MaskedJsonLogLayout">
-                    <serviceName>${APP_NAME}</serviceName>
-                </layout>
-            </encoder>
-        </appender>
-
-        <root level="INFO">
-            <appender-ref ref="MIGRATE_CONSOLE_JSON"/>
         </root>
     </springProfile>
 </configuration>

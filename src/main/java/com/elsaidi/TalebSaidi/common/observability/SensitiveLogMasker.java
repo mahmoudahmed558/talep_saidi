@@ -15,8 +15,14 @@ public final class SensitiveLogMasker {
     private static final Pattern BEARER_PATTERN = Pattern.compile(
             "(?i)(Bearer\\s+)[A-Za-z0-9._~+/=-]{8,}");
 
+    private static final Pattern RAW_JWT_PATTERN = Pattern.compile(
+            "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])");
+
     private static final Pattern JSON_SECRET_FIELD_PATTERN = Pattern.compile(
             "(?i)(\"(?:password|currentPassword|newPassword|confirmPassword|otp|otpCode|token|accessToken|refreshToken|secret|hmacSecret|apiKey|tokenAuthKey|passphrase|codeHash|fingerprintHash)\"\\s*:\\s*\")([^\"]*)(\")");
+
+    private static final Pattern JSON_NUMERIC_OTP_PATTERN = Pattern.compile(
+            "(?i)(\"(?:otp|otpCode)\"\\s*:\\s*)(\\d{4,8})\\b");
 
     private static final Pattern KV_SECRET_FIELD_PATTERN = Pattern.compile(
             "(?i)\\b(password|currentPassword|newPassword|otp|otpCode|accessToken|refreshToken|jwtSecret|secret|apiKey|passphrase|codeHash)=([^,\\s;\\]&\"']+)");
@@ -35,7 +41,9 @@ public final class SensitiveLogMasker {
             return raw;
         }
         String sanitized = BEARER_PATTERN.matcher(raw).replaceAll("$1[REDACTED]");
+        sanitized = RAW_JWT_PATTERN.matcher(sanitized).replaceAll("[JWT_REDACTED]");
         sanitized = JSON_SECRET_FIELD_PATTERN.matcher(sanitized).replaceAll("$1[REDACTED]$3");
+        sanitized = JSON_NUMERIC_OTP_PATTERN.matcher(sanitized).replaceAll("$1\"[REDACTED]\"");
         sanitized = KV_SECRET_FIELD_PATTERN.matcher(sanitized).replaceAll("$1=[REDACTED]");
         sanitized = ACTIVATION_CODE_PATTERN.matcher(sanitized).replaceAll("****-****-****-****");
 
