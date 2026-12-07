@@ -14,8 +14,12 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         var cors = appProperties.getCors();
+        String[] origins = cors.getAllowedOrigins().stream()
+                .filter(o -> o != null && !o.isBlank())
+                .map(String::trim)
+                .toArray(String[]::new);
         registry.addMapping("/api/**")
-                .allowedOrigins(cors.getAllowedOrigins().toArray(new String[0]))
+                .allowedOrigins(origins)
                 .allowedMethods(cors.getAllowedMethods().toArray(new String[0]))
                 .allowedHeaders("*")
                 .allowCredentials(true)

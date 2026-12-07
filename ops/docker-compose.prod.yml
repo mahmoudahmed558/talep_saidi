@@ -17,6 +17,7 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/proxy_common.conf:/etc/nginx/proxy_common.conf:ro
+      - ./nginx/security_headers.conf:/etc/nginx/security_headers.conf:ro
       - ${TLS_CERTS_DIR:-/etc/ssl/taleb-saidi}:/etc/nginx/certs:ro
       - ${FRONTEND_DIST_DIR:-/var/www/taleb-saidi/dist}:/usr/share/nginx/html:ro
     depends_on:

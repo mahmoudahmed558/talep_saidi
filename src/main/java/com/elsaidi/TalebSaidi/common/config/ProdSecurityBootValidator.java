@@ -96,8 +96,9 @@ public class ProdSecurityBootValidator implements InitializingBean {
         }
         log.info("[PROD_SECURITY_BOOT] Production security configuration validation PASSED "
                 + "(8 distinct >=256-bit crypto secrets verified, REFRESH_COOKIE_SECURE=true, "
-                + "bcryptStrength={}, OTP_PROVIDER=http, VIDEO_PROVIDER=bunny).",
-                props.getSecurity().getPassword().getBcryptStrength());
+                + "bcryptStrength={}, OTP_PROVIDER=http, VIDEO_PROVIDER=bunny, corsOrigins={}).",
+                props.getSecurity().getPassword().getBcryptStrength(),
+                props.getCors().getAllowedOrigins().size());
     }
 
     public List<String> collectViolations(AppProperties props) {
@@ -181,7 +182,10 @@ public class ProdSecurityBootValidator implements InitializingBean {
         // 4. Video Provider (must be Bunny Stream, never mock or local)
         validateVideoProvider(props.getVideo(), violations);
 
-        // 5. Optional feature-gated external services (validated ONLY when explicitly enabled/configured)
+        // 5. Production CORS strict HTTPS origin enforcement (PROD-CFG-11)
+        validateProductionCors(props.getCors(), violations);
+
+        // 6. Optional feature-gated external services (validated ONLY when explicitly enabled/configured)
         validateOptionalExternalFeatures(props, violations);
 
         return violations;
@@ -294,6 +298,56 @@ public class ProdSecurityBootValidator implements InitializingBean {
         }
     }
 
+    private void validateProductionCors(AppProperties.CorsProperties cors, List<String> violations) {
+        List<String> rawOrigins = cors == null ? null : cors.getAllowedOrigins();
+        if (rawOrigins == null || rawOrigins.isEmpty()) {
+            violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) must contain at least one explicit HTTPS production origin");
+            return;
+        }
+        int validCount = 0;
+        for (String raw : rawOrigins) {
+            if (isBlank(raw)) {
+                violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) must not contain blank entries");
+                continue;
+            }
+            String trimmed = raw.trim();
+            if (trimmed.contains("*")) {
+                violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) must not use wildcards ('*') with credentials enabled");
+                continue;
+            }
+            if (isForbiddenDefaultOrPlaceholder(trimmed)) {
+                violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) must not contain placeholder values");
+                continue;
+            }
+            URI uri;
+            try {
+                uri = URI.create(trimmed);
+            } catch (IllegalArgumentException ex) {
+                violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) contains an invalid URI origin");
+                continue;
+            }
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || isBlank(uri.getHost())) {
+                violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) must use https:// origins only in prod");
+                continue;
+            }
+            if (uri.getRawUserInfo() != null
+                    || (uri.getRawPath() != null && !uri.getRawPath().isEmpty())
+                    || uri.getRawQuery() != null
+                    || uri.getRawFragment() != null) {
+                violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) entries must be exact origins (scheme://host[:port]) without path, trailing slash, query, or fragment");
+                continue;
+            }
+            if (isExampleOrLoopbackHost(uri.getHost())) {
+                violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) must not allow localhost, loopback, or example origins in prod");
+                continue;
+            }
+            validCount++;
+        }
+        if (validCount == 0 && violations.stream().noneMatch(v -> v.contains("CORS_ALLOWED_ORIGINS"))) {
+            violations.add("app.cors.allowed-origins (CORS_ALLOWED_ORIGINS) must contain at least one valid HTTPS production origin");
+        }
+    }
+
     private void validateOptionalExternalFeatures(AppProperties props, List<String> violations) {
         // Cloudflare Turnstile CAPTCHA: validated strictly when enabled; not forced when explicitly disabled
         if (props.getRateLimit().isCaptchaEnabled()) {
@@ -389,8 +443,11 @@ public class ProdSecurityBootValidator implements InitializingBean {
     private static boolean isExampleOrLoopbackHost(String host) {
         String lower = host.toLowerCase(Locale.ROOT);
         return lower.equals("localhost")
+                || lower.endsWith(".localhost")
                 || lower.equals("127.0.0.1")
+                || lower.equals("0.0.0.0")
                 || lower.equals("::1")
+                || lower.equals("[::1]")
                 || lower.endsWith(".local")
                 || lower.endsWith(".example.com")
                 || lower.equals("example.com")

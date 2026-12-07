@@ -21,6 +21,7 @@ class ProdSecurityBootValidatorTest {
 
     private static AppProperties validProdProperties() {
         AppProperties props = new AppProperties();
+        props.getCors().setAllowedOrigins(List.of("https://app.talebsaidi.com"));
         String jwtRaw = "JwtProdSigningKey_9fA2!kL8#mQ4$zX7%vB1^nC5&pR0*wT3";
         props.getSecurity().getJwt().setSecret(Base64.getEncoder().encodeToString(jwtRaw.getBytes(StandardCharsets.UTF_8)));
         props.getSecurity().getJwt().getRefreshCookie().setSecure(true);
@@ -68,6 +69,7 @@ class ProdSecurityBootValidatorTest {
     @DisplayName("Negative: all shipped dev default secrets are rejected in prod")
     void defaultDevSecrets_allRejectedInProd() {
         AppProperties props = new AppProperties();
+        props.getCors().setAllowedOrigins(List.of("https://app.talebsaidi.com"));
         props.getSecurity().getJwt().setSecret(
                 "dGFsZWJfc2FpZGlfZGV2X3NlY3JldF9rZXlfZm9yX2p3dF90b2tlbl9nZW5lcmF0aW9uXzIwMjY=");
         props.getOtp().setProvider("http");
@@ -216,6 +218,63 @@ class ProdSecurityBootValidatorTest {
     }
 
     @Test
+    @DisplayName("Negative (PROD-CFG-11): empty, localhost, loopback, non-HTTPS, wildcard, placeholder, or path-containing CORS origins are rejected in prod")
+    void productionCorsValidation_rejectsUnsafeAndLocalOrigins() {
+        ProdSecurityBootValidator validator = new ProdSecurityBootValidator(validProdProperties());
+
+        // 1. Empty CORS origins -> FAIL
+        AppProperties emptyCors = validProdProperties();
+        emptyCors.getCors().setAllowedOrigins(List.of());
+        assertThat(validator.collectViolations(emptyCors))
+                .anyMatch(v -> v.contains("CORS_ALLOWED_ORIGINS"));
+
+        // 2. Localhost / loopback / .local / example origins -> FAIL
+        for (String badLocal : List.of(
+                "http://localhost:5173",
+                "https://localhost:5173",
+                "https://127.0.0.1",
+                "https://app.local",
+                "https://talebsaidi.example.eg")) {
+            AppProperties p = validProdProperties();
+            p.getCors().setAllowedOrigins(List.of(badLocal));
+            assertThat(validator.collectViolations(p))
+                    .as("Expected prod boot rejection for local/example origin '%s'", badLocal)
+                    .anyMatch(v -> v.contains("CORS_ALLOWED_ORIGINS"));
+        }
+
+        // 3. Plain HTTP production origin -> FAIL
+        AppProperties httpProd = validProdProperties();
+        httpProd.getCors().setAllowedOrigins(List.of("http://app.talebsaidi.com"));
+        assertThat(validator.collectViolations(httpProd))
+                .anyMatch(v -> v.contains("https://"));
+
+        // 4. Wildcard origin with credentials -> FAIL
+        for (String wildcard : List.of("*", "https://*.talebsaidi.com")) {
+            AppProperties p = validProdProperties();
+            p.getCors().setAllowedOrigins(List.of(wildcard));
+            assertThat(validator.collectViolations(p))
+                    .anyMatch(v -> v.contains("wildcards"));
+        }
+
+        // 5. Trailing slash / path / query / placeholder -> FAIL
+        for (String malformed : List.of(
+                "https://app.talebsaidi.com/",
+                "https://app.talebsaidi.com/api",
+                "https://<YOUR_PRODUCTION_DOMAIN>")) {
+            AppProperties p = validProdProperties();
+            p.getCors().setAllowedOrigins(List.of(malformed));
+            assertThat(validator.collectViolations(p))
+                    .as("Expected prod boot rejection for malformed/placeholder origin '%s'", malformed)
+                    .anyMatch(v -> v.contains("CORS_ALLOWED_ORIGINS"));
+        }
+
+        // 6. Multiple valid HTTPS production origins -> PASS
+        AppProperties multiValid = validProdProperties();
+        multiValid.getCors().setAllowedOrigins(List.of("https://app.talebsaidi.com", "https://admin.talebsaidi.com"));
+        assertThat(validator.collectViolations(multiValid)).isEmpty();
+    }
+
+    @Test
     @DisplayName("Spring Boot profile activation: active in 'prod', bypassed in 'local' and 'prod,migrate'")
     void springProfileActivation_behavesAsDesigned() {
         ApplicationContextRunner baseRunner = new ApplicationContextRunner()
@@ -235,6 +294,7 @@ class ProdSecurityBootValidatorTest {
         AppProperties valid = validProdProperties();
         baseRunner.withPropertyValues(
                 "spring.profiles.active=prod",
+                "app.cors.allowed-origins=https://app.talebsaidi.com,https://admin.talebsaidi.com",
                 "app.security.jwt.secret=" + valid.getSecurity().getJwt().getSecret(),
                 "app.security.jwt.refresh-cookie.secure=true",
                 "app.security.device.fingerprint-pepper=" + valid.getSecurity().getDevice().getFingerprintPepper(),
